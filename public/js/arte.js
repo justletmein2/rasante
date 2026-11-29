@@ -537,12 +537,12 @@ function drone(C) {
 }
 export const MODELOS = {
   jato: { nome: 'Jato', linhas: JATO, cab: 6 },
-  delta: { nome: 'Delta', linhas: DELTA, cab: 6 },
-  helice: { nome: 'Hélice', linhas: HELICE, cab: 6, helice: true },
-  foguete: { nome: 'Foguete', linhas: FOGUETE, cab: 8, fogoGrande: true },
+  delta: { nome: 'Delta', linhas: DELTA, cab: 5, vidro: [1, 3] },
+  helice: { nome: 'Hélice', linhas: HELICE, cab: 4, helice: true, vidro: [1, 2] },
+  foguete: { nome: 'Foguete', linhas: FOGUETE, cab: 7, fogoGrande: true, vidro: [3, 3] },
   disco: { nome: 'Disco', fazer: disco, cab: 5, semFogo: true, raio: true },
-  drone: { nome: 'Drone', fazer: drone, cab: 9, semFogo: true, rotores: [[4, 4], [16, 4], [4, 14], [16, 14]] },
-  morcego: { nome: 'Morcego', linhas: MORCEGO, cab: 5 },
+  drone: { nome: 'Drone', fazer: drone, cab: 9, vidro: [3, 2], semFogo: true, rotores: [[4, 4], [16, 4], [4, 14], [16, 14]] },
+  morcego: { nome: 'Morcego', linhas: MORCEGO, cab: 4, vidro: [1, 2] },
 };
 // qual nave combina com cada tipo de boneco
 export function modeloDoBoneco(look) {
@@ -572,7 +572,7 @@ export function aviao(modelo, cor) {
   if (!cacheAv.has(k)) {
     const M = MODELOS[m], C = CORES_AVIAO[c];
     const img = M.fazer ? M.fazer(C) : sprite(M.linhas, { o: C.o, y: C.y });
-    cacheAv.set(k, { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000'), cab: M.cab, helice: !!M.helice, semFogo: !!M.semFogo, fogoGrande: !!M.fogoGrande, rotores: M.rotores, raio: !!M.raio, cor: C.o });
+    cacheAv.set(k, { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000'), cab: M.cab, vidro: M.vidro, helice: !!M.helice, semFogo: !!M.semFogo, fogoGrande: !!M.fogoGrande, rotores: M.rotores, raio: !!M.raio, cor: C.o });
   }
   return cacheAv.get(k);
 }
@@ -617,7 +617,7 @@ export function cabecaDeSVG(svgTxt, tam = 11) {
   });
 }
 // desenha avião + piloto num contexto qualquer (jogo, hangar)
-export function desenharAviao(ctx, kit, cabeca, x, y, tempo = 0) {
+export function desenharAviao(ctx, kit, x, y, tempo = 0) {
   const w = kit.img.width, h = kit.img.height;
   const x0 = Math.round(x - w / 2), y0 = Math.round(y - h / 2);
   ctx.drawImage(kit.img, x0, y0);
@@ -638,6 +638,11 @@ export function desenharAviao(ctx, kit, cabeca, x, y, tempo = 0) {
     ctx.fillStyle = ['#ff6bd5', '#7dff8a', '#ffd23f', '#7fe3ff'][f];
     ctx.fillRect(x0 + [3, 6, 16, 19][f], y0 + [6, 3, 3, 6][f], 1, 1);
   }
-  const cab = cabeca || capacete();
-  ctx.drawImage(cab, Math.round(x - cab.width / 2), y0 + kit.cab - Math.floor(cab.height / 2));
+  // cabine de vidro (sem mostrar o piloto: a cabeça do boneco ficava grande demais)
+  if (kit.vidro) {
+    const [vw, vh] = kit.vidro, vx = Math.round(x) - (vw >> 1), vy = y0 + kit.cab - (vh >> 1);
+    ctx.fillStyle = '#14161c'; ctx.fillRect(vx - 1, vy - 1, vw + 2, vh + 2);
+    ctx.fillStyle = '#7fe3ff'; ctx.fillRect(vx, vy, vw, vh);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(vx, vy, 1, 1);
+  }
 }

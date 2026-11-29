@@ -23,7 +23,8 @@
   Se existir `public/musica.mp3`, o jogo toca o MP3 no lugar. Botões: Música (menu e ♪ no jogo) e Efeitos.
 - Hangar ("Meu avião"): modelo + cor, salvo no aparelho (`rs_aviao`) e mandado em `players/{uid}/aviao`.
   Padrão "auto": a nave combina com o boneco (alien = disco, robô = drone, Drácula = morcego, passarinho = delta,
-  bichinhos = hélice, astronauta = foguete, pessoa = jato). A cabeça do boneco vira o piloto (`cabecaDeSVG`).
+  bichinhos = hélice, astronauta = foguete, pessoa = jato). O Lucas NÃO quer a cabeça do boneco na nave (ficava grande demais):
+  as naves mostram só a cabine de vidro. (`cabecaDeSVG` continua no arte.js, sem uso.)
 - `public/js/rede.js`: Firebase (ou banco de teste no navegador com `?local=1`).
 - O boneco vem de `/forma-palavras/js/avatar.js` (mesmo endereço justletmein2.github.io).
 - `database.rules.json` tem as regras do projeto INTEIRO. ATENÇÃO: a regra da Palhetada guarda

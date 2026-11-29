@@ -84,16 +84,6 @@ const publico = () => ({ name: meuNome().slice(0, 14), look: PERFIL.look || null
 let MEU_AVIAO = { modelo: 'auto', cor: 'laranja' }; // 'auto' = a nave que combina com o boneco
 try { const v = JSON.parse(localStorage.getItem('rs_aviao') || 'null'); if (v && (v.modelo === 'auto' || A.MODELOS[v.modelo]) && A.CORES_AVIAO[v.cor]) MEU_AVIAO = v; } catch {}
 const modeloReal = (modelo, look) => (A.MODELOS[modelo] ? modelo : A.modeloDoBoneco(look));
-const CABECAS = new Map(); // look (texto) → canvas da cabeça do boneco (ou null)
-function cabecaDe(look) {
-  if (!look || !AV) return null;
-  const k = JSON.stringify(look);
-  if (!CABECAS.has(k)) {
-    CABECAS.set(k, null);
-    A.cabecaDeSVG(AV.avatarSVG(look, 64, { semFundo: true })).then(c => { CABECAS.set(k, c); if (fase === 'hangar') desenharHangar(); });
-  }
-  return CABECAS.get(k);
-}
 function cfgAviao(uid) {
   if (!J || uid === J.eu) return { modelo: modeloReal(MEU_AVIAO.modelo, PERFIL.look), cor: MEU_AVIAO.cor };
   const pl = M.players[uid] || {}, a = pl.aviao || {};
@@ -103,7 +93,6 @@ function cfgAviao(uid) {
 const meuKit = () => A.aviao(modeloReal(MEU_AVIAO.modelo, PERFIL.look), MEU_AVIAO.cor);
 const kitDe = uid => { const c = cfgAviao(uid); return A.aviao(c.modelo, c.cor); };
 const corHex = uid => kitDe(uid).cor;
-const lookDe = uid => (!J || uid === J.eu ? PERFIL.look : (M.players[uid] || {}).look);
 
 // ---------- tamanho da tela ----------
 function ajustar() {
@@ -812,7 +801,7 @@ function desenharJato(uid, x, y, tempo, eu) {
     ctx.fillStyle = f ? '#ffb347' : '#fff08a'; ctx.fillRect(Math.round(x) - 1 - (g >> 1), cauda - 1, 3 + g, 2 + f + g);
     ctx.fillStyle = '#ff6a1a'; ctx.fillRect(Math.round(x), cauda + 1 + f + g, 1, 2 + g);
   }
-  A.desenharAviao(ctx, k, cabecaDe(lookDe(uid)), x, y, tempo);
+  A.desenharAviao(ctx, k, x, y, tempo);
   if (eu && J.ids.length > 1) { ctx.fillStyle = k.cor; ctx.fillRect(Math.round(x) - 1, cauda + 5, 3, 1); }
 }
 function desenharChefe(e, t, tempo) {
@@ -838,7 +827,7 @@ function desenharVitrine() {
     ctx.globalAlpha = 0.3; desenhar(kv.sombra, x + 10, y + 14); ctx.globalAlpha = 1;
     const f = Math.floor(tempo * 20) % 2;
     ctx.fillStyle = f ? '#ffb347' : '#fff08a'; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 9, 3, 2 + f);
-    A.desenharAviao(ctx, kv, cabecaDe(PERFIL.look), x, y, tempo);
+    A.desenharAviao(ctx, kv, x, y, tempo);
   }
   desenharNuvens(S, false);
 }
@@ -1117,7 +1106,7 @@ function animarHangar() {
   x.fillStyle = '#1b5fc6'; for (let i = 0; i < 6; i++) x.fillRect((i * 13 + 5) % 44, Math.floor((i * 11 + t * 14) % 44) - 2, 6, 1);
   const k = meuKit(), y = 21 + Math.round(Math.sin(t * 2) * 1.5);
   x.globalAlpha = 0.3; x.drawImage(k.sombra, 24 - k.img.width / 2 + 7, y - k.img.height / 2 + 9); x.globalAlpha = 1;
-  A.desenharAviao(x, k, cabecaDe(PERFIL.look), 24, y, t);
+  A.desenharAviao(x, k, 24, y, t);
   requestAnimationFrame(animarHangar);
 }
 $('btnHangar').onclick = $('btnHangar2').onclick = () => { abrirHangar(); requestAnimationFrame(animarHangar); };
