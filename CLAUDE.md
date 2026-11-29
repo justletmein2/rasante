@@ -1,0 +1,45 @@
+# Instruções para o Claude neste repositório
+
+- Fale em português com o Lucas. Ele não é programador: explique em termos simples
+  e diga o que ele precisa fazer, se houver algo. Ele prefere que você discorde com franqueza.
+- Rasante é um jogo de nave de rolagem vertical (estilo Twin Cobra), cooperativo até 4 pessoas,
+  com visual pixel art 16-bit inspirado no clima do Storm (storm.game): mar azul com brilhos, ilhas
+  com pontilhado, jato preto com faixa laranja, painéis azul-marinho com detalhe laranja. Arte toda original, feita por código.
+- Usa o MESMO projeto Firebase do Forma Palavras (`caca-palavras-6cd16`), num caminho próprio
+  (`rasante/rooms/...`), e o mesmo perfil/boneco. Não quebre os outros jogos.
+- Nunca mexa no Aura Battle (`duels-game`) nem no Firebase dele.
+- `main` é o que está no ar: todo push em `main` publica o site no GitHub Pages (pasta `public/`).
+
+## Como funciona
+
+- `public/js/arte.js`: sprites (texto → pixels), terreno gerado por ruído (3 paisagens: Arquipélago,
+  Cânion, Fiorde), nuvens, explosões e itens.
+- `public/js/jogo.js`: tudo do jogo. O roteiro de inimigos sai da semente e a posição de cada inimigo é
+  uma conta em cima do relógio da etapa (`pos(e, tau)`), então todo celular vê o mesmo sem trocar mensagem.
+  Cada um manda a posição do avião (`estado/{uid}`) e o dano acumulado em cada inimigo (`dano/{uid}/{id}`);
+  a vida do inimigo = vida inicial − soma de todos. Itens: quem pega grava `pegos/{item}`.
+  Só o meu avião leva tiro na minha tela. O anfitrião avança a etapa (`meta.etapa`, `meta.inicio`).
+- `public/js/musica.js`: trilha sintetizada (Web Audio), rock anos 80, 140 BPM, Mi menor, no molde do "take 2" do Suno.
+  Se existir `public/musica.mp3`, o jogo toca o MP3 no lugar. Botões: Música (menu e ♪ no jogo) e Efeitos.
+- Hangar ("Meu avião"): modelo + cor, salvo no aparelho (`rs_aviao`) e mandado em `players/{uid}/aviao`.
+  Padrão "auto": a nave combina com o boneco (alien = disco, robô = drone, Drácula = morcego, passarinho = delta,
+  bichinhos = hélice, astronauta = foguete, pessoa = jato). A cabeça do boneco vira o piloto (`cabecaDeSVG`).
+- `public/js/rede.js`: Firebase (ou banco de teste no navegador com `?local=1`).
+- O boneco vem de `/forma-palavras/js/avatar.js` (mesmo endereço justletmein2.github.io).
+- `database.rules.json` tem as regras do projeto INTEIRO. ATENÇÃO: a regra da Palhetada guarda
+  uma senha que só existe no Console (no arquivo está `SENHA_SO_NO_CONSOLE`). Nunca peça pro Lucas colar
+  o arquivo inteiro por cima: só o bloco que mudou.
+
+## Testar
+
+- Sirva uma pasta com `rasante/` (= public) e `forma-palavras/` lado a lado e abra
+  `rasante/index.html?local=1` em duas abas (cada aba é um jogador).
+- `?local=1&imortal=1` não morre; `&dur=15` faz o chefão chegar em 15 s.
+- Fora do github.io (ex.: prévia como artefato do Claude) o jogo entra em modo "prévia": só sozinho.
+
+## Detalhes do jogo
+
+- Armas (item muda de cor sozinho): laranja = Leque, azul = Laser (atravessa), verde = Míssil teleguiado.
+  Mesma cor = nível +1 (até 4). Morrer tira 1 nível. Itens B (bomba) e + (vida).
+- Aviões vermelhos ("portadores") soltam os itens. Chefão a cada 96 s; vida dos inimigos cresce com
+  o número de jogadores e com a etapa. Em grupo, quem perde todas as vidas volta na etapa seguinte com 2.

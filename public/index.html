@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1226">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Rasante</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Pixelify+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="palco">
+  <div id="caixa">
+    <canvas id="tela"></canvas>
+
+    <!-- painel durante a partida -->
+    <div id="hud" hidden>
+      <div id="hudTopo">
+        <div id="hudEu">
+          <div id="pts">0</div>
+          <div id="vidas"></div>
+          <div id="bombas"></div>
+        </div>
+        <div id="equipe"></div>
+        <button id="btnMusicaJogo" class="miniBtn" aria-label="Ligar ou desligar a música">♪</button>
+        <button id="btnSairJogo" class="miniBtn" aria-label="Sair da partida">✕</button>
+      </div>
+      <div id="arma"></div>
+      <div id="banner" hidden></div>
+      <div id="contagem" hidden></div>
+      <div id="fora" hidden>SEM VIDAS<small>você volta na próxima etapa</small></div>
+      <button id="btnBomba" aria-label="Soltar bomba"><b>B</b><span id="nBomba">3</span></button>
+      <div id="pausa" hidden><div class="painel"><h2>PAUSA</h2><button id="btnContinuar" class="btn laranja">Continuar</button><button id="btnDesistir" class="btn">Sair</button></div></div>
+    </div>
+  </div>
+
+  <!-- INÍCIO -->
+  <section id="telaInicio" class="tela">
+    <div class="painel">
+      <div class="logo" aria-label="Rasante">
+        <svg class="risco" viewBox="0 0 280 48" aria-hidden="true"><path id="rota" d="M8 44 C 90 44, 190 36, 270 6" /></svg>
+        <canvas class="jatinho" width="19" height="17" aria-hidden="true"></canvas>
+        <h1 class="titulo" aria-hidden="true"><span style="--i:0">R</span><span style="--i:1">A</span><span style="--i:2">S</span><span style="--i:3">A</span><span style="--i:4">N</span><span style="--i:5">T</span><span style="--i:6">E</span></h1>
+        <div class="sub"><i></i>ESQUADRILHA<i></i></div>
+      </div>
+      <div id="eu" class="eu" role="button" tabindex="0" aria-label="Personalizar seu boneco" hidden></div>
+      <input id="nome" placeholder="Seu nome" maxlength="14" autocomplete="off" hidden>
+      <button id="btnBoneco" class="btn" hidden>🎨 Montar meu boneco</button>
+      <button id="btnHangar" class="btn">✈ Meu avião</button>
+      <div class="bloco">
+        <div class="rot2">JOGAR JUNTO</div>
+        <button id="btnCriar" class="btn laranja grande">Criar sala</button>
+        <div class="entrar"><input id="codigo" placeholder="CÓDIGO" maxlength="4" autocomplete="off" autocapitalize="characters"><button id="btnEntrar" class="btn">Entrar</button></div>
+        <p id="notaPrevia" class="peq" hidden>Na prévia só dá pra voar sozinho.</p>
+      </div>
+      <div class="bloco">
+        <div class="rot2">SOZINHO</div>
+        <button id="btnSolo" class="btn grande">Decolar</button>
+      </div>
+      <div class="fileira">
+        <button id="btnComo" class="btn peq2">Como jogar</button>
+        <button id="btnSom" class="btn peq2">Efeitos: sim</button>
+        <button id="btnMusica" class="btn peq2">Música: sim</button>
+      </div>
+      <a id="linkPortal" class="voltarHub" href="../">◂ Outros jogos</a>
+    </div>
+  </section>
+
+  <!-- HANGAR -->
+  <section id="telaHangar" class="tela" hidden>
+    <div class="painel">
+      <h2>MEU AVIÃO</h2>
+      <canvas id="hangarCv" width="48" height="40"></canvas>
+      <p class="peq">Seu boneco é o piloto. Mudou o boneco, muda aqui também.</p>
+      <div class="rot2">MODELO</div>
+      <div id="hangarModelos" class="fileira"></div>
+      <div class="rot2">COR</div>
+      <div id="hangarCores" class="cores"></div>
+      <button id="btnHangarOk" class="btn laranja grande">Pronto</button>
+    </div>
+  </section>
+
+  <!-- COMO JOGAR -->
+  <section id="telaComo" class="tela" hidden>
+    <div class="painel texto">
+      <h2>COMO JOGAR</h2>
+      <p><b>Arraste o dedo</b> em qualquer lugar da tela pra mover o avião. Ele atira sozinho.</p>
+      <p>Derrube os <b class="ver">aviões vermelhos</b>: eles soltam itens. O item <b>muda de cor</b> sozinho, pegue na cor que quiser:</p>
+      <p class="itens"><span class="it l">L</span> Leque &nbsp; <span class="it z">Z</span> Laser &nbsp; <span class="it m">M</span> Míssil</p>
+      <p>Mesma cor de novo = arma mais forte (até o nível 4). <span class="it b">B</span> bomba extra, <span class="it v">+</span> vida extra.</p>
+      <p>Aperte <b>B</b> pra soltar a bomba: limpa os tiros da tela e acerta todo mundo.</p>
+      <p>No fim de cada etapa vem um <b>chefão</b>. Em grupo, quem perder as vidas volta na etapa seguinte.</p>
+      <p class="peq">No computador: setas ou WASD, X ou espaço solta bomba, P pausa (sozinho).</p>
+      <button id="btnComoOk" class="btn laranja grande">Entendi</button>
+    </div>
+  </section>
+
+  <!-- SALA -->
+  <section id="telaSala" class="tela" hidden>
+    <div class="painel">
+      <h2>SALA <span id="salaCodigo" class="codigo"></span></h2>
+      <button id="btnCopiar" class="btn">Copiar convite</button>
+      <button id="btnHangar2" class="btn">✈ Meu avião</button>
+      <div id="listaJog" class="lista"></div>
+      <p class="peq">Até 4 aviões, todo mundo do mesmo lado.</p>
+      <button id="btnComecar" class="btn laranja grande" hidden>Decolar</button>
+      <p id="salaEspera" class="peq" hidden>Esperando quem criou a sala…</p>
+      <button id="btnSairSala" class="link">Sair da sala</button>
+    </div>
+  </section>
+
+  <!-- FIM -->
+  <section id="telaFim" class="tela" hidden>
+    <div class="painel">
+      <h2 id="fimTitulo">FIM DE JOGO</h2>
+      <p id="fimSub" class="peq"></p>
+      <div id="fimLista" class="lista"></div>
+      <button id="btnDeNovo" class="btn laranja grande">Jogar de novo</button>
+      <p id="fimEspera" class="peq" hidden>Esperando quem criou a sala…</p>
+      <button id="btnFimSair" class="link">Sair</button>
+    </div>
+  </section>
+
+  <div id="toast" hidden></div>
+</div>
+<script type="module" src="js/jogo.js"></script>
+</body>
+</html>

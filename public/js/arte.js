@@ -1,0 +1,643 @@
+// Rasante — toda a arte em pixel art, desenhada por código (nada de imagem baixada).
+// Inspiração de clima: jatos 16-bit voando baixo sobre ilhas, cânions e fiordes.
+
+// ---------- utilidades ----------
+export function hash2(x, y, s) {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function vnoise(x, y, s) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi, s), b = hash2(xi + 1, yi, s), c = hash2(xi, yi + 1, s), d = hash2(xi + 1, yi + 1, s);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+export function fbm(x, y, s, oct = 4) {
+  let t = 0, a = 0.5, f = 1, n = 0;
+  for (let i = 0; i < oct; i++) { t += a * vnoise(x * f, y * f, s + i * 17); n += a; a *= 0.5; f *= 2.03; }
+  return t / n;
+}
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => v / 16 - 0.47);
+const bayer = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
+const rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+export function tela(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; return [c, x]; }
+
+// ---------- paleta ----------
+export const COR = {
+  k: '#14161c', d: '#2b2f3a', g: '#4a5060', l: '#7a8294', s: '#b9c0cc', w: '#f3ead8',
+  o: '#ff6a1a', y: '#ffb347', c: '#7fe3ff', C: '#2f8fd8', r: '#e8344e', R: '#8f1d2c',
+  e: '#55603a', f: '#86955a', F: '#b5c27a', b: '#5a3a24', B: '#8a5a34', n: '#0b1226',
+};
+// cor principal de cada jogador (o laranja é o clássico)
+export const TIMES = [
+  { nome: 'laranja', o: '#ff6a1a', y: '#ffb347' },
+  { nome: 'azul', o: '#2f9bff', y: '#8fd3ff' },
+  { nome: 'amarelo', o: '#f2c21b', y: '#fff08a' },
+  { nome: 'rosa', o: '#ff4f8b', y: '#ffb0cc' },
+];
+
+// sprite a partir de texto; com espelho, cada linha é a metade esquerda + coluna do meio
+function sprite(linhas, troca = {}, espelho = true) {
+  const rows = linhas.map(l => espelho ? l + [...l.slice(0, -1)].reverse().join('') : l);
+  const w = Math.max(...rows.map(r => r.length)), h = rows.length;
+  const [c, x] = tela(w, h);
+  rows.forEach((r, j) => [...r].forEach((ch, i) => {
+    if (ch === '.' || ch === ' ') return;
+    x.fillStyle = troca[ch] || COR[ch] || '#f0f';
+    x.fillRect(i, j, 1, 1);
+  }));
+  return c;
+}
+function pintar(img, cor) {
+  const [c, x] = tela(img.width, img.height);
+  x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = cor; x.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
+// ---------- jato do jogador (preto com faixa colorida, nariz pra cima) ----------
+const JATO = [
+  '........k',
+  '.......kw',
+  '.......kg',
+  '......kgc',
+  '......kcc',
+  '......kgc',
+  '......kdg',
+  '.....kddo',
+  '....kddgo',
+  '...kddggo',
+  '..kydgggo',
+  '.kyodgggo',
+  'kyoodddgo',
+  'kkkkkddgo',
+  '.....kdgo',
+  '....kddgg',
+  '...kyddkk',
+  '...kook..',
+  '....kk...',
+];
+export function jatos() {
+  return TIMES.map(t => {
+    const img = sprite(JATO, { o: t.o, y: t.y });
+    return { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000') };
+  });
+}
+
+// ---------- inimigos (nariz pra baixo) ----------
+const CACA = [
+  '...kk.',
+  '...kek',
+  '....ke',
+  'kkkkke',
+  'kfeeee',
+  'kffeee',
+  '.kkkke',
+  '....ke',
+  '....kr',
+  '....kr',
+  '.....k',
+];
+const HELI = [
+  '.....k',
+  '.....d',
+  '.....d',
+  '...kkd',
+  '.....d',
+  '.....d',
+  '....kd',
+  '...kde',
+  '..kdee',
+  '..kdef',
+  '..kdef',
+  '..kdec',
+  '...kcc',
+  '....kc',
+  '.....k',
+];
+const BOMB = [
+  '............k',
+  '...........kd',
+  '.......kkkkkd',
+  '.......kddddd',
+  '...........ke',
+  '...........ke',
+  '...........ke',
+  'kkkkkkkkkkkee',
+  'kfffffffffeee',
+  'kffkkfffffeef',
+  '.kkddkkkkkeef',
+  '...kk.....kef',
+  '..........kef',
+  '..........kee',
+  '..........kee',
+  '...........kr',
+  '...........kr',
+  '............k',
+];
+const PORT = [ // "portador": vermelho, larga item quando cai
+  '...kk.',
+  '...krk',
+  '....kr',
+  'kkkkkr',
+  'kyrrrr',
+  'kyyrrr',
+  '.kkkkr',
+  '....kr',
+  '....kc',
+  '....kc',
+  '.....k',
+];
+const TANQ = [
+  '.kkkkk',
+  'kbBBBB',
+  'kbkkkk',
+  'kbkeee',
+  'kbkeff',
+  'kbkeff',
+  'kbkeee',
+  'kbkkkk',
+  'kbBBBB',
+  '.kkkkk',
+];
+const BARCO = [
+  '...k',
+  '..ks',
+  '..ks',
+  '.ksl',
+  '.ksl',
+  'kslg',
+  'kslg',
+  'kslg',
+  'kslk',
+  'ksld',
+  'ksld',
+  'kslg',
+  'kslg',
+  'ksll',
+  'kssl',
+  '.kss',
+  '..kk',
+];
+function kit(linhas, troca) { const img = sprite(linhas, troca); return { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000') }; }
+export function inimigos() {
+  return {
+    caca: kit(CACA), heli: kit(HELI), bomb: kit(BOMB), port: kit(PORT),
+    tanq: kit(TANQ), barco: kit(BARCO), chefe: kit(CHEFE_LINHAS()),
+  };
+}
+// fortaleza voadora do chefão (47 de largura, nariz pra baixo, 4 motores)
+const CHEFE = [
+  '...................kkkkk',
+  '..............kkkkkdddgg',
+  '..........kkkkddddddgglg',
+  '.........kgggggggggggllg',
+  '.........kkkkkkkkkkdglls',
+  '...................kdgls',
+  '...................kdgls',
+  '...................kdgls',
+  '..................kddgls',
+  '..................kdggls',
+  'kk................kdggls',
+  'krkkkk............kdggls',
+  'kRrggdkkkkk.......kdggls',
+  '.kgggggggggkkkkk..kdggls',
+  '.kdgggkgggggggggkkkdggls',
+  '..kdgkokgggkokggggggggls',
+  '..kdgkdkgggkdkgggggggggs',
+  '...kdkdkdddkdkddddddgggs',
+  '...kkkdkkkkkdkkkkkkddggs',
+  '.....kdk...kdk....kddggs',
+  '.....kgk...kgk....kdggls',
+  '.....kgk...kgk....kdggls',
+  '.....klk...klk....kdggls',
+  '......k.....k.....kdgrrs',
+  '..................kdgrrs',
+  '..................kdggls',
+  '..................kdggls',
+  '..................kdggls',
+  '...................kdgcc',
+  '...................kdccc',
+  '....................kdcc',
+  '.....................kkk',
+];
+function CHEFE_LINHAS() { return CHEFE; }
+
+// ---------- tiros ----------
+export function tiros() {
+  const bolinha = (c1, c2) => sprite(['.kk', 'k' + c1 + c1, 'k' + c1 + c2], { 1: c1, 2: c2 });
+  const inim = sprite(['.kk.', 'krrk', 'krwk', '.kk.'].map(l => l), { }, false);
+  const inim2 = (() => { const [c, x] = tela(6, 6); x.fillStyle = '#14161c'; x.fillRect(1, 0, 4, 6); x.fillRect(0, 1, 6, 4); x.fillStyle = '#ff3b6b'; x.fillRect(1, 1, 4, 4); x.fillStyle = '#ffd0dc'; x.fillRect(2, 2, 2, 2); return c; })();
+  const leque = (() => { const [c, x] = tela(3, 6); x.fillStyle = '#ff6a1a'; x.fillRect(0, 1, 3, 5); x.fillStyle = '#fff08a'; x.fillRect(1, 0, 1, 5); return c; })();
+  const missil = (() => { const [c, x] = tela(3, 7); x.fillStyle = '#14161c'; x.fillRect(0, 1, 3, 5); x.fillStyle = '#7dff8a'; x.fillRect(1, 0, 1, 6); x.fillStyle = '#ffffff'; x.fillRect(1, 0, 1, 1); return c; })();
+  return { inim: inim2, inimP: inim, leque, missil, bolinha };
+}
+
+// ---------- itens ----------
+export const ITENS = {
+  laranja: { cor: '#ff6a1a', claro: '#ffd27a', letra: 'L' },
+  azul: { cor: '#2f9bff', claro: '#bfe6ff', letra: 'Z' },
+  verde: { cor: '#2fbf5a', claro: '#b6ffc8', letra: 'M' },
+  bomba: { cor: '#e8344e', claro: '#ffc0c8', letra: 'B' },
+  vida: { cor: '#f2c21b', claro: '#fff6b0', letra: '+' },
+};
+const LETRAS = {
+  L: ['1..', '1..', '1..', '1..', '111'],
+  Z: ['111', '..1', '.1.', '1..', '111'],
+  M: ['1.1', '111', '111', '1.1', '1.1'],
+  B: ['11.', '1.1', '11.', '1.1', '11.'],
+  '+': ['...', '.1.', '111', '.1.', '...'],
+};
+export function itens() {
+  const o = {};
+  for (const [k, v] of Object.entries(ITENS)) {
+    const [c, x] = tela(11, 11);
+    x.fillStyle = '#14161c'; x.fillRect(2, 0, 7, 11); x.fillRect(0, 2, 11, 7); x.fillRect(1, 1, 9, 9);
+    x.fillStyle = v.cor; x.fillRect(2, 1, 7, 9); x.fillRect(1, 2, 9, 7);
+    x.fillStyle = v.claro; x.fillRect(2, 2, 2, 1); x.fillRect(2, 2, 1, 2);
+    x.fillStyle = '#ffffff';
+    LETRAS[v.letra].forEach((l, j) => [...l].forEach((ch, i) => { if (ch === '1') x.fillRect(4 + i, 3 + j, 1, 1); }));
+    o[k] = c;
+  }
+  return o;
+}
+
+// ---------- explosões (quadros prontos, com pontilhado) ----------
+export function explosoes() {
+  const Q = [];
+  const N = 10, T = 32;
+  const fogo = ['#ffffff', '#fff3a8', '#ffc23a', '#ff7a1a', '#d8361f', '#6b2a24', '#3a3a44'].map(rgb);
+  for (let f = 0; f < N; f++) {
+    const [c, x] = tela(T, T);
+    const id = x.createImageData(T, T);
+    const r = 3 + f * 1.45, buraco = f > 5 ? (f - 5) * 2.2 : 0;
+    for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
+      const dx = i - T / 2 + 0.5, dy = j - T / 2 + 0.5;
+      const ang = Math.atan2(dy, dx);
+      const rr = r * (0.82 + 0.28 * fbm(Math.cos(ang) * 2 + 3, Math.sin(ang) * 2 + 3, f * 7 + 1, 2));
+      const d = Math.hypot(dx, dy);
+      if (d > rr || d < buraco) continue;
+      let k = (d / rr) * 2.2 + f * 0.48 + bayer(i, j) * 1.1;
+      k = Math.max(0, Math.min(fogo.length - 1, Math.round(k)));
+      if (f >= 8 && bayer(i, j) > 0.1) continue;
+      const p = (j * T + i) * 4, cc = fogo[k];
+      id.data[p] = cc[0]; id.data[p + 1] = cc[1]; id.data[p + 2] = cc[2]; id.data[p + 3] = 255;
+    }
+    x.putImageData(id, 0, 0);
+    Q.push(c);
+  }
+  return Q;
+}
+export function cratera() {
+  const [c, x] = tela(14, 12);
+  const id = x.createImageData(14, 12);
+  const cs = [rgb('#1a1612'), rgb('#3a2c22'), rgb('#5a4630')];
+  for (let j = 0; j < 12; j++) for (let i = 0; i < 14; i++) {
+    const d = Math.hypot((i - 6.5) / 7, (j - 5.5) / 6);
+    if (d > 1 || (d > 0.75 && bayer(i, j) > 0)) continue;
+    const cc = cs[Math.max(0, Math.min(2, Math.floor(d * 2.6 + bayer(i, j))))];
+    const p = (j * 14 + i) * 4; id.data[p] = cc[0]; id.data[p + 1] = cc[1]; id.data[p + 2] = cc[2]; id.data[p + 3] = 230;
+  }
+  x.putImageData(id, 0, 0);
+  return c;
+}
+
+// ---------- terreno ----------
+// três paisagens: ilhas tropicais, cânion e fiorde gelado
+export const TEMAS = [
+  {
+    nome: 'Arquipélago',
+    agua: ['#071f5e', '#0a2f84', '#0e43a8', '#1b5fc6', '#2f80dc', '#58a8ee'],
+    espuma: '#d8f3ff',
+    bandas: [ // [altura mínima, cores escuro→claro]
+      [0.535, ['#c8ad6c', '#e2cc8c', '#f2e2ad']],  // areia
+      [0.56, ['#2f7a2e', '#46a03a', '#6cc24a']],   // grama
+      [0.66, ['#1d4f22', '#2a6b2c', '#3f8f35']],   // mata
+      [0.76, ['#5c5a52', '#7d7a6e', '#a29e8e']],   // pedra
+    ],
+    mar: 0.5, fundo: 0.43, sujeira: '#4fb04a',
+  },
+  {
+    nome: 'Cânion',
+    agua: ['#0b3a6e', '#0f4f8c', '#1665a6', '#2a80bf', '#4a9fd4', '#7cc3ea'],
+    espuma: '#cfeaf2',
+    bandas: [
+      [0.43, ['#9c6a3e', '#c28a52', '#dca86c']],
+      [0.5, ['#a04c2a', '#c8653a', '#e0854e']],
+      [0.62, ['#7a3a22', '#a24f2e', '#c86a3c']],
+      [0.72, ['#d08a4a', '#e8a860', '#f6c886']],
+    ],
+    mar: 0.4, fundo: 0.33, sujeira: '#e09a58',
+  },
+  {
+    nome: 'Fiorde',
+    agua: ['#061a2e', '#0a2846', '#0f3a5e', '#1a5076', '#2d6a8e', '#5a92b0'],
+    espuma: '#e6f2f8',
+    bandas: [
+      [0.53, ['#4a4e56', '#666b74', '#878d96']],
+      [0.57, ['#22402c', '#2f5a3a', '#44754c']],
+      [0.67, ['#4c535e', '#6a727e', '#8e96a2']],
+      [0.75, ['#b8c4d0', '#dce5ee', '#ffffff']],
+    ],
+    mar: 0.5, fundo: 0.42, sujeira: '#5c8a62',
+  },
+];
+const TEMAS_RGB = TEMAS.map(t => ({ ...t, agua: t.agua.map(rgb), espuma: rgb(t.espuma), bandas: t.bandas.map(([h, cs]) => [h, cs.map(rgb)]) }));
+
+function altura(tema, x, wy, s, W) {
+  let h;
+  if (tema === 1) {
+    // cânion: um rio serpenteando, paredões dos dois lados
+    const rio = W / 2 + Math.sin(wy / 95) * 42 + (fbm(0.5, wy / 260, s + 5, 2) - 0.5) * 90;
+    const d = Math.abs(x - rio) / 34;
+    h = 0.3 + Math.min(1, d) * 0.28 + (fbm(x / 46, wy / 46, s) - 0.5) * 0.34 + Math.max(0, d - 1) * 0.06;
+  } else if (tema === 2) {
+    h = fbm(x / 58, wy / 80, s) * 0.9 + fbm(x / 20, wy / 20, s + 9, 2) * 0.12 + (Math.abs(x - W / 2) / W) * 0.22 - 0.06;
+  } else {
+    h = fbm(x / 64, wy / 64, s);
+  }
+  // começo de cada etapa: mar aberto pra decolar com calma
+  if (wy < 340) h -= (1 - Math.max(0, wy) / 340) * 0.32;
+  return h;
+}
+
+// gera um pedaço de chão (W x CH) que fica em [k*CH, (k+1)*CH) no mundo
+export function gerarPedaco(k, semente, tema, W, CH) {
+  const T = TEMAS_RGB[tema];
+  const [c, x] = tela(W, CH);
+  const id = x.createImageData(W, CH);
+  const GW = W + 2, GH = CH + 2;
+  const hs = new Float32Array(GW * GH);
+  const wy0 = (k + 1) * CH; // y=0 do canvas é o ponto mais "à frente"
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) hs[j * GW + i] = altura(tema, i - 1, wy0 - (j - 1), semente, W);
+  const agua = [], spots = [];
+  for (let j = 0; j < CH; j++) {
+    const wy = wy0 - j;
+    for (let i = 0; i < W; i++) {
+      const h = hs[(j + 1) * GW + i + 1];
+      const hn = hs[j * GW + i]; // vizinho de cima/esquerda (luz vem de lá)
+      const dh = bayer(i, wy) * 0.022;
+      let cc;
+      if (h + dh < T.mar) {
+        // água: mais escura no fundo, ondinhas horizontais
+        let p = (h - T.fundo) / (T.mar - T.fundo);
+        p = Math.max(0, Math.min(1, p)) * 4.2 + bayer(i, wy) * 0.9;
+        let n = Math.max(0, Math.min(4, Math.floor(p)));
+        const onda = vnoise(i / 7, wy / 1.6, semente + 3);
+        if (onda > 0.8) n = Math.min(5, n + 1);
+        if (h + dh > T.mar - 0.012) cc = T.espuma;
+        else cc = T.agua[n];
+        if (n <= 2 && (i * 7 + j * 13) % 23 === 0) agua.push(i, j);
+      } else {
+        let b = 0;
+        for (let q = 0; q < T.bandas.length; q++) if (h + dh >= T.bandas[q][0]) b = q;
+        const sh = (h - hn) * 34 + bayer(i, wy) * 0.9;
+        let t = sh > 0.45 ? 2 : sh < -0.45 ? 0 : 1;
+        // copas de árvore / pedrinhas
+        const rr = hash2(i, wy, semente + 11);
+        if (b >= 1 && rr > 0.93) t = Math.min(2, t + 1);
+        else if (b >= 1 && rr < 0.05) t = 0;
+        cc = T.bandas[b][1][t];
+        // lugar plano o bastante pra um tanque
+        if (b === 1 && i > 12 && i < W - 12 && j % 22 === 11 && i % 26 === 13 && Math.abs(h - hn) < 0.004) spots.push({ x: i, j, tipo: 'tanq' });
+      }
+      const p = (j * W + i) * 4;
+      id.data[p] = cc[0]; id.data[p + 1] = cc[1]; id.data[p + 2] = cc[2]; id.data[p + 3] = 255;
+    }
+  }
+  // barcos em mar fundo
+  for (let q = 0; q < 2; q++) {
+    const i = 20 + Math.floor(hash2(k, q, semente + 21) * (W - 40)), j = 20 + Math.floor(hash2(q, k, semente + 22) * (CH - 40));
+    if (hs[(j + 1) * GW + i + 1] < T.mar - 0.07 && tema !== 1) spots.push({ x: i, j, tipo: 'barco' });
+  }
+  x.putImageData(id, 0, 0);
+  return { c, agua, spots, wy0 };
+}
+
+// ---------- nuvens ----------
+export function nuvens(W, H, semente) {
+  const [c, x] = tela(W, H), [s, sx] = tela(W, H);
+  const id = x.createImageData(W, H), is = sx.createImageData(W, H);
+  const cs = [rgb('#dfe9f6'), rgb('#f2f7fc'), rgb('#ffffff')];
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    // repete na vertical sem emenda: mistura duas amostras
+    // repete sem emenda: no fim da textura a mistura volta pro começo
+    const a = fbm(i / 44, j / 44, semente + 40), b2 = fbm(i / 44, (j - H) / 44, semente + 40);
+    const m = j / H;
+    const v = a * (1 - m) + b2 * m;
+    const d = v + bayer(i, j) * 0.025;
+    if (d < 0.63) continue;
+    const t = Math.min(2, Math.floor((d - 0.63) * 22));
+    const p = (j * W + i) * 4;
+    id.data[p] = cs[t][0]; id.data[p + 1] = cs[t][1]; id.data[p + 2] = cs[t][2]; id.data[p + 3] = 255;
+    is.data[p] = 0; is.data[p + 1] = 10; is.data[p + 2] = 30; is.data[p + 3] = 255;
+  }
+  x.putImageData(id, 0, 0); sx.putImageData(is, 0, 0);
+  return { c, sombra: s };
+}
+
+// ---------- hangar: modelos e cores do avião do jogador ----------
+const DELTA = [
+  '.........k',
+  '........kw',
+  '........kg',
+  '.......kgg',
+  '.......kgg',
+  '......kdgg',
+  '......kdgo',
+  '.....kddgo',
+  '....kyddgo',
+  '...kyoddgo',
+  '..kyoodddo',
+  '.kyooodddo',
+  'kyoooodddo',
+  'kkkkkkkddg',
+  '......kddg',
+  '.....koddk',
+  '.....kook.',
+  '......kk..',
+];
+const HELICE = [
+  '........kk',
+  '........ko',
+  '.......kgo',
+  '.......kgg',
+  '.......kgg',
+  'kkkkkkkkgg',
+  'kyyyyyyyoo',
+  'koooooooog',
+  'kddddddddg',
+  '.kkkkkkkdg',
+  '.......kdg',
+  '.......kdg',
+  '.......kdg',
+  '....kkkkdg',
+  '....kyyood',
+  '....kkkkkk',
+];
+const FOGUETE = [
+  '.....k',
+  '....ko',
+  '....ko',
+  '...koo',
+  '...kyo',
+  '..kwww',
+  '..kwww',
+  '..kwww',
+  '..kwww',
+  '..kwww',
+  '..kooo',
+  '..kwww',
+  '..kwww',
+  '.kokww',
+  'kookww',
+  'kookdd',
+  'kk.kkk',
+];
+const MORCEGO = [
+  '..........k',
+  '.........kd',
+  '.........kd',
+  '........kdd',
+  'k......kddo',
+  'kk....kdddo',
+  'kdk..kddddo',
+  'kddkkdddddo',
+  'kdddddddddo',
+  'kdkdddkdddo',
+  'kk.kdk.kddo',
+  'k...k...kdk',
+];
+// disco voador e drone são desenhados por código
+function disco(C) {
+  const W2 = 23, H2 = 13, [c, x] = tela(W2, H2);
+  const cx = 11, cy = 6;
+  for (let j = 0; j < H2; j++) for (let i = 0; i < W2; i++) {
+    const d = Math.hypot((i - cx) / 11.4, (j - cy) / 6.4);
+    if (d > 1) continue;
+    x.fillStyle = d > 0.86 ? COR.k : d > 0.72 ? C.y : j < cy ? C.o : COR.d;
+    if (d <= 0.72 && j >= cy && j <= cy + 1) x.fillStyle = C.o;
+    x.fillRect(i, j, 1, 1);
+  }
+  // luzinhas na borda
+  [[3, 6], [6, 3], [16, 3], [19, 6], [6, 9], [16, 9], [11, 11]].forEach(([i, j], k) => { x.fillStyle = k % 2 ? '#fff08a' : '#ffffff'; x.fillRect(i, j, 1, 1); });
+  // cúpula de vidro
+  x.fillStyle = COR.k; x.fillRect(7, 2, 9, 7); x.fillStyle = '#9fe9ff'; x.fillRect(8, 3, 7, 5); x.fillStyle = '#ffffff'; x.fillRect(9, 3, 2, 1);
+  return c;
+}
+function drone(C) {
+  const [c, x] = tela(21, 19);
+  x.fillStyle = COR.k;
+  for (let i = 0; i < 8; i++) { x.fillRect(4 + i, 4 + i, 2, 1); x.fillRect(15 - i, 4 + i, 2, 1); x.fillRect(4 + i, 14 - i, 2, 1); x.fillRect(15 - i, 14 - i, 2, 1); }
+  [[4, 4], [16, 4], [4, 14], [16, 14]].forEach(([i, j]) => { x.fillStyle = COR.k; x.fillRect(i - 2, j - 2, 5, 5); x.fillStyle = C.o; x.fillRect(i - 1, j - 1, 3, 3); x.fillStyle = COR.k; x.fillRect(i, j, 1, 1); });
+  x.fillStyle = COR.k; x.fillRect(5, 5, 11, 9); x.fillStyle = COR.g; x.fillRect(6, 6, 9, 7); x.fillStyle = C.o; x.fillRect(6, 12, 9, 1); x.fillStyle = C.y; x.fillRect(6, 6, 9, 1);
+  x.fillStyle = '#ff3b6b'; x.fillRect(10, 13, 1, 1);
+  return c;
+}
+export const MODELOS = {
+  jato: { nome: 'Jato', linhas: JATO, cab: 6 },
+  delta: { nome: 'Delta', linhas: DELTA, cab: 6 },
+  helice: { nome: 'Hélice', linhas: HELICE, cab: 6, helice: true },
+  foguete: { nome: 'Foguete', linhas: FOGUETE, cab: 8, fogoGrande: true },
+  disco: { nome: 'Disco', fazer: disco, cab: 5, semFogo: true, raio: true },
+  drone: { nome: 'Drone', fazer: drone, cab: 9, semFogo: true, rotores: [[4, 4], [16, 4], [4, 14], [16, 14]] },
+  morcego: { nome: 'Morcego', linhas: MORCEGO, cab: 5 },
+};
+// qual nave combina com cada tipo de boneco
+export function modeloDoBoneco(look) {
+  const t = (look && look.tipo) || 'pessoa';
+  if (t === 'alien') return 'disco';
+  if (t === 'robo') return 'drone';
+  if (t === 'morcego') return 'morcego';
+  if (t === 'passaro') return 'delta';
+  if (t !== 'pessoa') return 'helice';
+  return look && look.roupa === 'astronauta' ? 'foguete' : 'jato';
+}
+export const CORES_AVIAO = {
+  laranja: { nome: 'Laranja', o: '#ff6a1a', y: '#ffb347' },
+  azul: { nome: 'Azul', o: '#2f9bff', y: '#8fd3ff' },
+  amarelo: { nome: 'Amarelo', o: '#f2c21b', y: '#fff08a' },
+  rosa: { nome: 'Rosa', o: '#ff4f8b', y: '#ffb0cc' },
+  verde: { nome: 'Verde', o: '#2fbf5a', y: '#a6f2b4' },
+  vermelho: { nome: 'Vermelho', o: '#e8344e', y: '#ff9aa5' },
+  branco: { nome: 'Branco', o: '#dfe6ee', y: '#ffffff' },
+  grafite: { nome: 'Grafite', o: '#6b7385', y: '#aeb6c4' },
+};
+export const PADRAO_COR = ['laranja', 'azul', 'amarelo', 'rosa'];
+const cacheAv = new Map();
+export function aviao(modelo, cor) {
+  const m = MODELOS[modelo] ? modelo : 'jato', c = CORES_AVIAO[cor] ? cor : 'laranja';
+  const k = m + '|' + c;
+  if (!cacheAv.has(k)) {
+    const M = MODELOS[m], C = CORES_AVIAO[c];
+    const img = M.fazer ? M.fazer(C) : sprite(M.linhas, { o: C.o, y: C.y });
+    cacheAv.set(k, { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000'), cab: M.cab, helice: !!M.helice, semFogo: !!M.semFogo, fogoGrande: !!M.fogoGrande, rotores: M.rotores, raio: !!M.raio, cor: C.o });
+  }
+  return cacheAv.get(k);
+}
+// piloto padrão (capacete com óculos), quando não há boneco
+let _capacete = null;
+export function capacete() {
+  if (!_capacete) _capacete = sprite([
+    '..kkkkk..',
+    '.kwwwwwk.',
+    'kwwowwwwk',
+    'kkkkkkkkk',
+    'kccwkccwk',
+    'kcckkcckk',
+    'kpppppppk',
+    '.kpprppk.',
+    '..kkkkk..',
+  ], { p: '#f2c29b' }, false);
+  return _capacete;
+}
+// cabeça do boneco (SVG do Forma Palavras) virando um pixel art pequeno com contorno
+export function cabecaDeSVG(svgTxt, tam = 11) {
+  return new Promise(res => {
+    let svg = svgTxt.replace(/viewBox="[^"]*"/, 'viewBox="21 11 58 58"').replace(/width="\d+" height="\d+"/, 'width="64" height="64"');
+    if (!/xmlns=/.test(svg)) svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+    const img = new Image();
+    img.onload = () => {
+      const N = tam + 2, [c, x] = tela(N, N);
+      const [g, gx] = tela(tam * 4, tam * 4); gx.imageSmoothingEnabled = true; gx.drawImage(img, 0, 0, tam * 4, tam * 4);
+      x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(g, 1, 1, tam, tam);
+      const d = x.getImageData(0, 0, N, N), a = d.data, op = new Uint8Array(N * N);
+      for (let i = 0; i < N * N; i++) { op[i] = a[i * 4 + 3] > 120 ? 1 : 0; a[i * 4 + 3] = op[i] ? 255 : 0; }
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const p = j * N + i; if (op[p]) continue;
+        const viz = (i > 0 && op[p - 1]) || (i < N - 1 && op[p + 1]) || (j > 0 && op[p - N]) || (j < N - 1 && op[p + N]);
+        if (viz) { a[p * 4] = 20; a[p * 4 + 1] = 22; a[p * 4 + 2] = 28; a[p * 4 + 3] = 255; }
+      }
+      x.putImageData(d, 0, 0);
+      res(c);
+    };
+    img.onerror = () => res(null);
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  });
+}
+// desenha avião + piloto num contexto qualquer (jogo, hangar)
+export function desenharAviao(ctx, kit, cabeca, x, y, tempo = 0) {
+  const w = kit.img.width, h = kit.img.height;
+  const x0 = Math.round(x - w / 2), y0 = Math.round(y - h / 2);
+  ctx.drawImage(kit.img, x0, y0);
+  if (kit.helice) { // hélice girando no nariz
+    ctx.fillStyle = 'rgba(230,236,245,.85)';
+    const f = Math.floor(tempo * 30) % 3;
+    if (f === 0) ctx.fillRect(x0 + Math.floor(w / 2) - 5, y0 - 1, 11, 1);
+    else if (f === 1) ctx.fillRect(x0 + Math.floor(w / 2) - 2, y0 - 1, 5, 1);
+    else { ctx.fillRect(x0 + Math.floor(w / 2) - 4, y0 - 2, 3, 1); ctx.fillRect(x0 + Math.floor(w / 2) + 2, y0, 3, 1); }
+  }
+  if (kit.rotores) { // hélices do drone
+    ctx.fillStyle = 'rgba(230,236,245,.8)';
+    const f = Math.floor(tempo * 24) % 2;
+    kit.rotores.forEach(([i, j]) => { if (f) ctx.fillRect(x0 + i - 3, y0 + j, 7, 1); else ctx.fillRect(x0 + i, y0 + j - 3, 1, 7); });
+  }
+  if (kit.raio) { // luzinhas do disco piscando em volta
+    const f = Math.floor(tempo * 8) % 4;
+    ctx.fillStyle = ['#ff6bd5', '#7dff8a', '#ffd23f', '#7fe3ff'][f];
+    ctx.fillRect(x0 + [3, 6, 16, 19][f], y0 + [6, 3, 3, 6][f], 1, 1);
+  }
+  const cab = cabeca || capacete();
+  ctx.drawImage(cab, Math.round(x - cab.width / 2), y0 + kit.cab - Math.floor(cab.height / 2));
+}
