@@ -574,9 +574,12 @@ function renascer() {
 let ultQuadro = performance.now();
 function quadro(agora) {
   const dt = Math.min(0.05, (agora - ultQuadro) / 1000); ultQuadro = agora;
-  if (J && (fase === 'jogo' || fase === 'fimjogo')) { if (!J.pausa) atualizar(dt); desenharJogo(dt); }
-  else desenharVitrine();
+  // o próximo quadro é pedido ANTES: se algo der erro num quadro, o jogo segue em vez de congelar
   requestAnimationFrame(quadro);
+  try {
+    if (J && (fase === 'jogo' || fase === 'fimjogo')) { if (!J.pausa) atualizar(dt); desenharJogo(dt); }
+    else desenharVitrine();
+  } catch (e) { console.error(e); try { ctx.restore(); ctx.globalAlpha = 1; } catch {} }
 }
 
 function atualizar(dt) {
@@ -859,8 +862,8 @@ function desenharJogo(dt) {
   // ondas da bomba
   for (const o of J.ondas) {
     ctx.globalAlpha = Math.min(1, o.vida * 1.4);
-    ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 3, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(o.x, o.y, Math.max(0, o.r), 0, Math.PI * 2); ctx.stroke();
+    if (o.r > 3) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 3, 0, Math.PI * 2); ctx.stroke(); }
     ctx.globalAlpha = Math.max(0, o.vida - 0.6) * 0.5; ctx.fillStyle = '#ff6a1a'; ctx.fillRect(0, 0, W, H);
   }
   ctx.globalAlpha = 1;
