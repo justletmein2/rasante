@@ -8,6 +8,8 @@
 import * as rede from './rede.js';
 import * as A from './arte.js';
 import { criarMusica } from './musica.js';
+import * as CF from './chefes.js';
+import * as CL from './clima.js';
 
 const PREVIA = !rede.LOCAL && !/(^|\.)github\.io$|^localhost$|^127\./.test(location.hostname);
 const $ = id => document.getElementById(id);
@@ -65,6 +67,7 @@ function tocarMusica(on, doComeco) {
 function alternarMusica() {
   musicaLigada = !musicaLigada;
   try { localStorage.setItem('rs_musica', musicaLigada ? '1' : '0'); } catch {}
+  $('btnClima').textContent = 'Clima extremo: ' + (climaSolo ? 'sim' : 'não');
   $('btnMusica').textContent = 'Música: ' + (musicaLigada ? 'sim' : 'não');
   $('btnMusicaJogo').classList.toggle('desligado', !musicaLigada);
   tocarMusica(musicaQuer);
@@ -134,6 +137,12 @@ function som(tipo, forca = 1) {
     const o = a.createOscillator(); o.type = 'sawtooth'; o.connect(g);
     for (let i = 0; i < 6; i++) o.frequency.setValueAtTime(i % 2 ? 520 : 760, t + i * 0.22);
     g.gain.setValueAtTime(0.04, t); g.gain.setValueAtTime(0.04, t + 1.2); g.gain.exponentialRampToValueAtTime(0.001, t + 1.35); o.start(t); o.stop(t + 1.4);
+  } else if (tipo === 'giro') {
+    const dur = 0.35, buf = a.createBuffer(1, a.sampleRate * dur, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / d.length);
+    const s = a.createBufferSource(); s.buffer = buf;
+    const f = a.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(3000, t + dur);
+    s.connect(f); f.connect(g); g.gain.setValueAtTime(0.12, t); s.start(t);
   } else if (tipo === 'morte') {
     const o = a.createOscillator(); o.type = 'triangle'; o.connect(g);
     o.frequency.setValueAtTime(600, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.6);
@@ -196,12 +205,14 @@ function gerarRoteiro(semente, etapa, n) {
   let np = 0;
   for (let tp = 7; tp < DUR - 6; tp += 10 + r() * 4) {
     np++;
-    const drop = np % 5 === 0 ? 'vida' : np % 3 === 0 ? 'bomba' : 'arma';
+    const drop = ['arma', 'escudo', 'arma', 'ala', 'bomba', 'arma', 'furia', 'arma', 'vida', 'escudo'][(np - 1) % 10];
     add('port', tp, 'curva', { x0: 40 + r() * (W - 80), dx: (r() - 0.5) * 60, T: 6, yMax: H * 0.42, drop, fogo: nada });
   }
   // chefão
   const chefe = TIPO.chefe;
-  L.push({ id: `chefe${etapa}`, tipo: 'chefe', t0: DUR, mov: 'chefe', hp: Math.ceil(chefe.hp * hpM), r: chefe.r, pts: chefe.pts, fogo: { p: 'chefe', ini: 3.2, per: 0.5, n: 99999 } });
+  const qual = CF.chefeDaEtapa(etapa);
+  L.push({ id: `chefe${etapa}`, tipo: 'chefe', chefe: qual, t0: DUR, mov: 'chefe', hp: Math.ceil(CF.HP[qual] * hpM), r: chefe.r, pts: chefe.pts, fogo: { p: 'chefe', ini: 3.2, per: 0.25, n: 99999 } });
+  for (const a of CF.ajudantes(qual, DUR, W)) add(a.tipo, a.t0, a.mov, { ...a, doChefe: `chefe${etapa}` });
   L.sort((a, b) => a.t0 - b.t0);
   for (const e of L) e.dur = duracao(e);
   return L;
@@ -236,6 +247,7 @@ function pos(e, tau) {
     }
     case 'bomb': return [e.x0 + Math.sin(tau * 0.6) * 18, -30 + e.v * tau];
     case 'chefe': {
+      if (e.chefe && e.chefe !== 'fortaleza') return CF.pos(e.chefe, tau, W, H);
       if (tau < 3) { const k = tau / 3; return [W / 2, -40 + 112 * (1 - (1 - k) * (1 - k))]; }
       const q = tau - 3; return [W / 2 + Math.sin(q * 0.45) * (W / 2 - 40), 72 + Math.sin(q * 0.9) * 12];
     }
@@ -299,13 +311,13 @@ const VIT = { semente: 4242, tema: 0, pedacos: new Map(), t0: performance.now() 
 // =====================================================================
 //                              PARTIDA
 // =====================================================================
-function novaPartida({ semente, inicio, online, ids, etapa = 1 }) {
+function novaPartida({ semente, inicio, online, ids, etapa = 1, clima = false }) {
   ajustar();
   const eu = online ? rede.meuId() : 'eu';
   ids = ids || [eu];
   J = {
-    online, ids, eu, euIdx: Math.max(0, ids.indexOf(eu)), semente, etapa, inicio,
-    p: { x: W / 2, y: H - 40, vivo: true, vidas: 3, bombas: 3, arma: 'laranja', nivel: 1, inv: 0, morteEm: 0, pts: 0, kills: 0, bombaN: 0, cd: 0, cdM: 0, fora: false },
+    clima, online, ids, eu, euIdx: Math.max(0, ids.indexOf(eu)), semente, etapa, inicio,
+    p: { x: W / 2, y: H - 40, vivo: true, vidas: 3, bombas: 3, arma: 'laranja', nivel: 1, inv: 0, morteEm: 0, pts: 0, kills: 0, bombaN: 0, cd: 0, cdM: 0, fora: false, escudo: false, alaAte: 0, furiaAte: 0, cdAla: 0, ala: [{ x: W / 2, y: H }, { x: W / 2, y: H }], giroAte: 0, giroCd: 0, giroDir: 1, ultDir: 1 },
     rem: {}, balas: [], balasRem: [], balasInim: [], part: [], ondas: [], crateras: [],
     itens: new Map(), pegos: new Set(), mortos: new Set(), meuDano: {}, danoPend: {}, ultHit: {}, flash: {},
     chao: new Map(), tUlt: null, fim: false, chefeMorto: 0, alertou: false, envT: 0, danoT: 0, hudT: 0, fade: 1, tremer: 0,
@@ -323,6 +335,7 @@ function comecarEtapa(etapa, inicio) {
   J.roteiro = gerarRoteiro(J.semente, etapa, J.ids.length);
   J.cena = { semente: J.semente + etapa * 101, tema: J.tema, pedacos: new Map(), onPedaco: (k, p) => criarTerrestres(k, p) };
   J.chao.clear(); J.mortos.clear(); J.itens.clear(); J.balasInim = []; J.crateras = [];
+  J.climaTipo = J.clima ? CL.climaDaEtapa(J.semente, etapa, J.tema) : null; J.avisouClima = false; J.raioVisto = 0;
   J.chefeMorto = 0; J.alertou = false; J.tUlt = null; J.fade = 1; J.mostrouEtapa = false;
   const p = J.p;
   if (p.vidas <= 0) { p.vidas = 2; p.vivo = false; p.morteEm = 0; } // quem estava fora volta
@@ -383,7 +396,9 @@ function dispararInimigo(e, x, y, k, t) {
   if (f.p === 'mira') balaInim(x, y, a, v);
   else if (f.p === 'mira3') [-0.26, 0, 0.26].forEach(d => balaInim(x, y, a + d, v));
   else if (f.p === 'anel') for (let i = 0; i < f.k; i++) balaInim(x, y, i / f.k * Math.PI * 2 + k * 0.3, v * 0.85);
+  else if (f.p === 'chefe' && e.chefe && e.chefe !== 'fortaleza') CF.disparo(e.chefe, k, t - e.t0, x, y - 4, [tx, ty], balaInim, v, W, H);
   else if (f.p === 'chefe') {
+    if (k % 2) return; k >>= 1; // a Fortaleza atira a cada 0,5 s
     const c = k % 12;
     if (c < 4) { [-20, 20].forEach(dx => [-0.18, 0, 0.18].forEach(d => balaInim(x + dx, y + 6, Math.atan2(ty - y, tx - x - dx) + d, v))); }
     else if (c < 8) { for (let i = 0; i < 8; i++) balaInim(x, y + 4, i / 8 * Math.PI * 2 + k * 0.33, v * 0.8); }
@@ -419,6 +434,7 @@ function atirar(p, lista, visual, x, y) {
       }
     }
   }
+  if (p.furiaAte > agoraMs() || p.fu) { p.cd *= 0.55; if (p.cdM > 0.2) p.cdM *= 0.6; }
   if (!visual && Math.random() < 0.3) som('tiro');
 }
 
@@ -440,6 +456,9 @@ function pegar(it) {
   if (J.online && M.code) rede.pegarItem(M.code, it.id).catch(() => {});
   som('item');
   if (c === 'bomba') { p.bombas = Math.min(6, p.bombas + 1); texto(it.x, it.y, 'BOMBA!'); }
+  else if (c === 'escudo') { p.escudo = true; texto(it.x, it.y, 'ESCUDO!'); }
+  else if (c === 'ala') { p.alaAte = agoraMs() + 20000; p.ala = [{ x: p.x, y: p.y }, { x: p.x, y: p.y }]; texto(it.x, it.y, 'ALAS!'); }
+  else if (c === 'furia') { p.furiaAte = agoraMs() + 8000; texto(it.x, it.y, 'FÚRIA!'); }
   else if (c === 'vida') { p.vidas = Math.min(6, p.vidas + 1); texto(it.x, it.y, '+1 VIDA'); }
   else {
     if (p.arma === c) { p.nivel = Math.min(4, p.nivel + 1); texto(it.x, it.y, p.nivel === 4 ? 'NÍVEL MÁX!' : 'FORÇA +1'); }
@@ -484,6 +503,15 @@ function proximaEtapa() {
   else comecarEtapa(J.etapa + 1, ini);
 }
 
+// ---------- esquiva ----------
+function esquivar() {
+  const p = J && J.p, agora = J ? agoraMs() : 0;
+  if (!p || !p.vivo || fase !== 'jogo' || J.pausa || tempoEtapa() < 0 || agora < p.giroCd) return;
+  p.giroAte = agora + 450; p.giroCd = agora + 2200; p.giroDir = p.ultDir || 1;
+  p.inv = Math.max(p.inv, p.giroAte);
+  som('giro');
+}
+
 // ---------- bomba ----------
 function soltarBomba() {
   const p = J && J.p;
@@ -518,6 +546,12 @@ function ativos(t) {
 function morrer() {
   const p = J.p;
   if (rede.LOCAL && PARAMS.has('imortal')) { p.inv = agoraMs() + 500; return; }
+  if (p.escudo) {
+    p.escudo = false; p.inv = agoraMs() + 1200; som('item');
+    for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; J.part.push({ tipo: 'p', x: p.x + Math.cos(a) * 11, y: p.y + Math.sin(a) * 11, vx: Math.cos(a) * 50, vy: Math.sin(a) * 50, vida: 0.4, max: 0.4, cor: '#7fe3ff' }); }
+    texto(p.x, p.y - 12, 'ESCUDO QUEBROU');
+    atualizarHud(true); return;
+  }
   p.vivo = false; p.morteEm = agoraMs(); p.vidas--;
   explodir(p.x, p.y, 2); som('morte');
   if (p.vidas <= 0) {
@@ -530,7 +564,7 @@ function morrer() {
 function renascer() {
   const p = J.p;
   p.vivo = true; p.x = W / 2; p.y = H - 56; p.inv = agoraMs() + 2600;
-  p.nivel = Math.max(1, p.nivel - 1); p.bombas = Math.max(p.bombas, 3);
+  p.nivel = Math.max(1, p.nivel - 1); p.bombas = Math.max(p.bombas, 3); p.alaAte = 0; p.furiaAte = 0;
   atualizarHud(true);
 }
 
@@ -556,14 +590,35 @@ function atualizar(dt) {
   else if (t < 1) { cont.hidden = false; cont.textContent = 'JÁ!'; }
   else cont.hidden = true;
   if (t >= 0 && !J.mostrouEtapa) { J.mostrouEtapa = true; banner(`ETAPA ${J.etapa}`, A.TEMAS[J.tema].nome, 2200); }
-  if (t > DUR - 4.5 && !J.alertou) { J.alertou = true; banner('ALERTA', 'chefão chegando', 3500, true); som('alerta'); }
+  if (t > DUR - 4.5 && !J.alertou) { J.alertou = true; const q = CF.chefeDaEtapa(J.etapa); banner('ALERTA: ' + CF.NOME[q].toUpperCase(), CF.DICA[q], 3800, true); som('alerta'); }
+  // clima
+  const fc = J.climaTipo ? CL.forca(t) : 0, vento = fc ? CL.vento(J.climaTipo, t, fc) : 0;
+  J.fc = fc;
+  if (J.climaTipo && t > 7.5 && !J.avisouClima) { J.avisouClima = true; const c = CL.CLIMAS[J.climaTipo]; banner(c.nome + '!', c.dica, 3000); }
+  if (J.climaTipo === 'tempestade' && CL.raio(J.climaTipo, t, J.semente, fc) === 1 && agora - J.raioVisto > 500) { J.raioVisto = agora; som('boom', 0.6); }
 
   // meu avião
   if (p.vivo) {
     const k = J.teclas; let dx = 0, dy = 0;
     if (k.ArrowLeft || k.a) dx--; if (k.ArrowRight || k.d) dx++; if (k.ArrowUp || k.w) dy--; if (k.ArrowDown || k.s) dy++;
-    if (dx || dy) { const n = Math.hypot(dx, dy); p.x += dx / n * 115 * dt; p.y += dy / n * 115 * dt; }
+    const gelo = J.climaTipo === 'nevasca' && fc > 0;
+    if (gelo) { // no gelo o avião embala e demora pra parar
+      p.vx = (p.vx || 0) + ((dx ? dx * 105 : 0) - (p.vx || 0)) * Math.min(1, dt * 2.2);
+      p.vy = (p.vy || 0) + ((dy ? dy * 105 : 0) - (p.vy || 0)) * Math.min(1, dt * 2.2);
+      p.x += p.vx * dt; p.y += p.vy * dt;
+    } else if (dx || dy) { const n = Math.hypot(dx, dy); p.x += dx / n * 115 * dt; p.y += dy / n * 115 * dt; }
+    if (dx) p.ultDir = dx;
+    // vento empurra (e o dedo acompanha)
+    if (vento) { p.x += vento * dt; if (J.toques) J.toques.px += vento * dt; }
+    // esquiva: giro rápido pro lado
+    if (agora < p.giroAte) { const d = p.giroDir * 170 * dt * ((p.giroAte - agora) / 450); p.x += d; if (J.toques) J.toques.px += d; }
     p.x = clamp(p.x, 8, W - 8); p.y = clamp(p.y, 14, H - 12);
+    // alas (aviõezinhos ajudantes)
+    if (agora < p.alaAte) {
+      p.ala.forEach((a, i) => { const ox = i ? 16 : -16; a.x += (p.x + ox - a.x) * Math.min(1, dt * 9); a.y += (p.y + 6 - a.y) * Math.min(1, dt * 9); });
+      p.cdAla -= dt;
+      if (p.cdAla <= 0 && t >= 0) { p.cdAla = 0.2; p.ala.forEach(a => J.balas.push({ x: a.x, y: a.y - 4, vx: 0, vy: -300, tipo: 'l', dmg: 0.8 })); }
+    }
     if (t >= 0) { p.cd -= dt; if (p.cd <= 0) atirar(p, J.balas, false, p.x, p.y); }
   } else if (!p.fora && agora - p.morteEm > 1600) renascer();
   else if (p.fora && J.ids.length > 1 && !J.online) {} // (só acontece online)
@@ -574,14 +629,16 @@ function atualizar(dt) {
     const r = J.rem[uid]; if (!r) continue;
     r.x += (r.tx - r.x) * Math.min(1, dt * 12); r.y += (r.ty - r.y) * Math.min(1, dt * 12);
     if (r.v && t >= 0) { r.cd = (r.cd || 0) - dt; if (r.cd <= 0) atirar(r, J.balasRem, true, r.x, r.y); }
+    if (r.v && r.al && t >= 0) { r.cdAla = (r.cdAla || 0) - dt; if (r.cdAla <= 0) { r.cdAla = 0.2; [-16, 16].forEach(ox => J.balasRem.push({ x: r.x + ox, y: r.y + 2, vx: 0, vy: -300, tipo: 'l', dmg: 0 })); } }
   }
 
   // inimigos no ar
   const vivos = ativos(t);
   const alvosTiro = [];
   for (const e of vivos) {
+    if (e.doChefe && J.mortos.has(e.doChefe)) continue;
     const tau = t - e.t0, [x, y] = pos(e, tau);
-    e.x = x; e.y = y;
+    e.x = x; e.y = y; e.tau = tau;
     alvosTiro.push(e);
     const f = e.fogo;
     if (f && f.n && y > 4 && y < H * 0.72 && x > 0 && x < W) {
@@ -590,7 +647,8 @@ function atualizar(dt) {
       for (let k = k0; k <= k1; k++) if (f.ini + k * f.per > a0) dispararInimigo(e, x, y + 4, k, t);
     }
     // trombou em mim
-    if (p.vivo && agora > p.inv && Math.hypot(p.x - x, p.y - y) < e.r * 0.7 + 3) { morrer(); if (e.tipo !== 'chefe') danificar(e, 99); }
+    const especial = e.tipo === 'chefe' && e.chefe !== 'fortaleza';
+    if (p.vivo && agora > p.inv && (especial ? CF.toca(e.chefe, e, p.x, p.y, tau, W, H) : Math.hypot(p.x - x, p.y - y) < e.r * 0.7 + 3)) { morrer(); if (e.tipo !== 'chefe') danificar(e, 99); }
   }
   // inimigos no chão
   for (const g of J.chao.values()) {
@@ -627,6 +685,15 @@ function atualizar(dt) {
       if (!colide) continue;
       for (const e of alvosTiro) {
         if (J.mortos.has(e.id)) continue;
+        if (e.tipo === 'chefe' && e.chefe !== 'fortaleza') {
+          const m = CF.acerto(e.chefe, e, b.x, b.y, e.tau, W, H);
+          if (m == null) continue;
+          if (b.fura && b.fura.has(e.id)) continue;
+          if (m > 0) danificar(e, b.dmg * m);
+          J.part.push({ tipo: 'p', x: b.x, y: b.y, vx: (Math.random() - .5) * 50, vy: -25, vida: 0.15, max: 0.15, cor: m > 0.5 ? '#fff3a8' : '#9aa3b4' });
+          if (b.fura && m > 0) b.fura.add(e.id); else { lista.splice(i, 1); break; }
+          continue;
+        }
         const rx = e.r + (b.larg || 1.5), ry = e.r + (b.tipo === 'z' ? 6 : 2);
         if (Math.abs(b.x - e.x) < rx && Math.abs(b.y - e.y) < ry) {
           if (b.fura) { if (b.fura.has(e.id)) continue; b.fura.add(e.id); danificar(e, b.dmg); }
@@ -644,7 +711,7 @@ function atualizar(dt) {
   // tiros dos inimigos
   for (let i = J.balasInim.length - 1; i >= 0; i--) {
     const b = J.balasInim[i];
-    b.x += b.vx * dt; b.y += b.vy * dt;
+    b.x += (b.vx + vento * 0.5) * dt; b.y += b.vy * dt;
     if (b.x < -8 || b.x > W + 8 || b.y < -8 || b.y > H + 8) { J.balasInim.splice(i, 1); continue; }
     if (p.vivo && agora > p.inv && Math.abs(b.x - p.x) < 3.2 && Math.abs(b.y - (p.y + 1)) < 3.2) { J.balasInim.splice(i, 1); morrer(); }
   }
@@ -675,7 +742,7 @@ function atualizar(dt) {
     J.envT -= dt; J.danoT -= dt;
     if (J.envT <= 0) {
       J.envT = 0.1;
-      rede.enviarEstado(M.code, { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, v: p.vivo ? 1 : 0, vi: p.vidas, pts: p.pts, a: ARMAS.indexOf(p.arma), n: p.nivel, bo: p.bombaN, k: p.kills, e: J.etapa }).catch(() => {});
+      rede.enviarEstado(M.code, { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, v: p.vivo ? 1 : 0, vi: p.vidas, pts: p.pts, a: ARMAS.indexOf(p.arma), n: p.nivel, bo: p.bombaN, k: p.kills, e: J.etapa, es: p.escudo ? 1 : 0, al: agora < p.alaAte ? 1 : 0, fu: agora < p.furiaAte ? 1 : 0, g: agora < p.giroAte ? 1 : 0, gd: p.giroDir }).catch(() => {});
     }
     if (J.danoT <= 0 && Object.keys(J.danoPend).length) { J.danoT = 0.15; rede.enviarDano(M.code, J.danoPend).catch(() => {}); J.danoPend = {}; }
   }
@@ -688,6 +755,8 @@ function atualizar(dt) {
   }
 
   J.hudT -= dt; if (J.hudT <= 0) { J.hudT = 0.2; atualizarHud(); }
+  const cdG = clamp((p.giroCd - agora) / 2200, 0, 1);
+  if (Math.abs((J.cdGVisto ?? -1) - cdG) > 0.04 || (cdG === 0 && J.cdGVisto !== 0)) { J.cdGVisto = cdG; $('btnGiro').style.setProperty('--cd', (cdG * 100).toFixed(0) + '%'); $('btnGiro').classList.toggle('pronto', cdG === 0); }
 }
 
 function desenharJogo(dt) {
@@ -716,7 +785,11 @@ function desenharJogo(dt) {
   // sombras de quem voa
   const vivos = ativos(t);
   ctx.globalAlpha = 0.3;
-  for (const e of vivos) { if (e.x == null) continue; const k = SPR.ini[e.tipo === 'kami' ? 'caca' : e.tipo]; const off = e.tipo === 'chefe' ? 22 : 10; desenhar(k.sombra, e.x + off, e.y + off + 4, angInim(e, t)); }
+  for (const e of vivos) {
+    if (e.x == null || (e.doChefe && J.mortos.has(e.doChefe))) continue;
+    if (e.tipo === 'chefe' && e.chefe !== 'fortaleza') { CF.sombra(ctx, e.chefe, e, t - e.t0, W, H); continue; }
+    const k = SPR.ini[e.tipo === 'kami' ? 'caca' : e.tipo]; const off = e.tipo === 'chefe' ? 22 : 10; desenhar(k.sombra, e.x + off, e.y + off + 4, angInim(e, t));
+  }
   for (const uid of J.ids) { const r = uid === J.eu ? (J.p.vivo ? J.p : null) : (J.rem[uid] && J.rem[uid].v ? J.rem[uid] : null); if (r) desenhar(kitDe(uid).sombra, r.x + 10, r.y + 14); }
   ctx.globalAlpha = 1;
   // itens
@@ -728,24 +801,32 @@ function desenharJogo(dt) {
   desenharNuvens(S, false);
   // inimigos no ar
   for (const e of vivos) {
-    if (e.x == null) continue;
+    if (e.x == null || (e.doChefe && J.mortos.has(e.doChefe))) continue;
+    if (e.tipo === 'chefe' && e.chefe !== 'fortaleza') { CF.desenhar(ctx, e.chefe, e, t - e.t0, tempo, J.flash[e.id] > performance.now(), W, H); continue; }
     const k = SPR.ini[e.tipo === 'kami' ? 'caca' : e.tipo], fl = J.flash[e.id] > performance.now();
     const ang = angInim(e, t);
     desenhar(fl ? k.flash : k.img, e.x, e.y, ang);
     if (e.tipo === 'heli') {
       ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y + 1)); ctx.rotate(tempo * 22); ctx.fillStyle = 'rgba(210,218,230,.75)'; ctx.fillRect(-9, 0, 18, 1); ctx.fillRect(0, -9, 1, 18); ctx.restore();
     }
-    if (e.tipo === 'chefe') desenharChefe(e, t, tempo);
+    if (e.tipo === 'chefe') desenharChefe(e, t, tempo); // Fortaleza
     if (e.tipo === 'kami' && t - e.t0 < 0.7 && Math.floor(tempo * 10) % 2) { ctx.fillStyle = '#ff3b6b'; ctx.fillRect(Math.round(e.x) - 1, Math.round(e.y) + 8, 2, 2); }
   }
   // aviões da equipe
   for (const uid of J.ids) {
     if (uid === J.eu) continue;
     const r = J.rem[uid]; if (!r || !r.v) continue;
-    ctx.globalAlpha = 0.85; desenharJato(uid, r.x, r.y, tempo, false); ctx.globalAlpha = 1;
+    ctx.globalAlpha = 0.85;
+    const gp = r.g && r.giroIni ? clamp((performance.now() - r.giroIni) / 450, 0, 1) : 1;
+    desenharPiloto(uid, r.x, r.y, tempo, false, { escudo: r.es, ala: r.al ? [{ x: r.x - 16, y: r.y + 6 }, { x: r.x + 16, y: r.y + 6 }] : null, furia: r.fu, giro: gp < 1 ? gp : 0, giroDir: r.giroDir });
+    ctx.globalAlpha = 1;
   }
   const p = J.p;
-  if (p.vivo) { const piscando = agora < p.inv && Math.floor(tempo * 14) % 2; if (!piscando) desenharJato(J.eu, p.x, p.y, tempo, true); }
+  if (p.vivo) {
+    const girando = agora < p.giroAte;
+    const piscando = !girando && agora < p.inv && Math.floor(tempo * 14) % 2;
+    if (!piscando) desenharPiloto(J.eu, p.x, p.y, tempo, true, { escudo: p.escudo, ala: agora < p.alaAte ? p.ala : null, furia: agora < p.furiaAte, giro: girando ? 1 - (p.giroAte - agora) / 450 : 0, giroDir: p.giroDir });
+  }
   // meus tiros e dos amigos
   const desenhaBalas = (lista, alpha) => {
     ctx.globalAlpha = alpha;
@@ -766,8 +847,15 @@ function desenharJogo(dt) {
       ctx.drawImage(img, Math.round(q.x - 16 * s), Math.round(q.y - 16 * s), 32 * s, 32 * s);
     } else if (q.tipo === 'p') { ctx.fillStyle = q.cor; ctx.fillRect(Math.round(q.x), Math.round(q.y), 1, 1); }
   }
-  // tiros inimigos por cima de tudo (pra enxergar bem)
-  for (const b of J.balasInim) ctx.drawImage(SPR.tiros.inim, Math.round(b.x - 3), Math.round(b.y - 3));
+  // clima por cima do mundo
+  if (J.climaTipo && J.fc > 0) CL.desenhar(ctx, J.climaTipo, t, J.fc, tempo, W, H, p.x, p.y, J.semente);
+  // tiros inimigos por cima de tudo (pra enxergar bem; na neblina, os longe ficam fraquinhos)
+  const nebl = J.climaTipo === 'neblina' && J.fc > 0;
+  for (const b of J.balasInim) {
+    if (nebl) ctx.globalAlpha = CL.visibilidade('neblina', J.fc, Math.hypot(b.x - p.x, b.y - p.y));
+    ctx.drawImage(SPR.tiros.inim, Math.round(b.x - 3), Math.round(b.y - 3));
+  }
+  ctx.globalAlpha = 1;
   // ondas da bomba
   for (const o of J.ondas) {
     ctx.globalAlpha = Math.min(1, o.vida * 1.4);
@@ -782,7 +870,10 @@ function desenharJogo(dt) {
   ctx.globalAlpha = 1;
   // barra de vida do chefão
   const chefe = vivos.find(e => e.tipo === 'chefe');
-  if (chefe) { const v = clamp(vidaDe(chefe) / chefe.hp, 0, 1); ctx.fillStyle = '#14161c'; ctx.fillRect(30, H - 7, W - 60, 4); ctx.fillStyle = '#e8344e'; ctx.fillRect(31, H - 6, Math.round((W - 62) * v), 2); }
+  if (chefe) {
+    const v = clamp(vidaDe(chefe) / chefe.hp, 0, 1); ctx.fillStyle = '#14161c'; ctx.fillRect(30, H - 7, W - 60, 4); ctx.fillStyle = '#e8344e'; ctx.fillRect(31, H - 6, Math.round((W - 62) * v), 2);
+    ctx.font = '8px Silkscreen, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2 + 1, H - 10); ctx.fillStyle = '#f3ead8'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2, H - 11);
+  }
   ctx.restore();
   if (J.fade > 0) { ctx.globalAlpha = J.fade; ctx.fillStyle = '#0b1226'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
 }
@@ -803,6 +894,26 @@ function desenharJato(uid, x, y, tempo, eu) {
   }
   A.desenharAviao(ctx, k, x, y, tempo);
   if (eu && J.ids.length > 1) { ctx.fillStyle = k.cor; ctx.fillRect(Math.round(x) - 1, cauda + 5, 3, 1); }
+}
+// avião + extras: escudo, alas, fúria e o giro da esquiva
+function desenharPiloto(uid, x, y, tempo, eu, ex) {
+  const cor = corHex(uid);
+  if (ex.furia) { ctx.fillStyle = Math.floor(tempo * 16) % 2 ? '#ff3d7f' : '#ffb347'; for (let i = 0; i < 3; i++) ctx.fillRect(Math.round(x + (A.hash2(i, Math.floor(tempo * 12), 3) - 0.5) * 14), Math.round(y + 6 + A.hash2(i, Math.floor(tempo * 12), 5) * 8), 1, 2); }
+  if (ex.ala) ex.ala.forEach(a => {
+    ctx.fillStyle = '#14161c'; ctx.fillRect(Math.round(a.x - 3), Math.round(a.y - 2), 7, 5); ctx.fillRect(Math.round(a.x - 2), Math.round(a.y - 3), 5, 7);
+    ctx.fillStyle = cor; ctx.fillRect(Math.round(a.x - 2), Math.round(a.y - 1), 5, 3); ctx.fillRect(Math.round(a.x - 1), Math.round(a.y - 2), 3, 5);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(a.x - 1), Math.round(a.y - 1), 1, 1);
+  });
+  if (ex.giro) {
+    const sx = Math.max(0.15, Math.abs(Math.cos(ex.giro * Math.PI * 2)));
+    ctx.save(); const ga = ctx.globalAlpha;
+    [2, 1].forEach(k => { ctx.globalAlpha = ga * 0.18 * k; ctx.save(); ctx.translate(Math.round(x - ex.giroDir * k * 7), Math.round(y)); ctx.scale(sx, 1); desenharJato(uid, 0, 0, tempo, false); ctx.restore(); });
+    ctx.globalAlpha = ga; ctx.translate(Math.round(x), Math.round(y)); ctx.scale(sx, 1); desenharJato(uid, 0, 0, tempo, false); ctx.restore();
+  } else desenharJato(uid, x, y, tempo, eu);
+  if (ex.escudo) {
+    ctx.strokeStyle = Math.floor(tempo * 6) % 2 ? 'rgba(127,227,255,.9)' : 'rgba(191,243,255,.7)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(Math.round(x) + 0.5, Math.round(y) + 0.5, 12, 0, Math.PI * 2); ctx.stroke();
+  }
 }
 function desenharChefe(e, t, tempo) {
   // 4 canhões que giram atrás do alvo + luzes piscando
@@ -846,6 +957,11 @@ function atualizarHud(forcar) {
     $('nBomba').textContent = p.bombas;
     $('btnBomba').classList.toggle('vazio', p.bombas <= 0);
   }
+  const ag = agoraMs(), efs = [];
+  if (p.escudo) efs.push('<b class="ef es">ESCUDO</b>');
+  if (ag < p.alaAte) efs.push(`<b class="ef al">ALAS ${Math.ceil((p.alaAte - ag) / 1000)}</b>`);
+  if (ag < p.furiaAte) efs.push(`<b class="ef fu">FÚRIA ${Math.ceil((p.furiaAte - ag) / 1000)}</b>`);
+  $('efeitos').innerHTML = efs.join('');
   $('arma').textContent = `${NOME_ARMA[p.arma]} ${'▮'.repeat(p.nivel)}${'▯'.repeat(4 - p.nivel)}`;
   $('arma').style.color = A.ITENS[p.arma].claro;
   if (J.online) {
@@ -928,6 +1044,7 @@ caixa.addEventListener('pointermove', e => {
   const T = J && J.toques; if (!T || T.id !== e.pointerId || !J.p.vivo) return;
   const s = 1.25;
   const nx = T.px + (e.clientX - T.fx) * T.k * s, ny = T.py + (e.clientY - T.fy) * T.k * s;
+  if (Math.abs(nx - J.p.x) > 0.6) J.p.ultDir = Math.sign(nx - J.p.x);
   J.p.x = clamp(nx, 8, W - 8); J.p.y = clamp(ny, 14, H - 12);
   // se bateu na borda, a referência acompanha (não fica "preso")
   if (J.p.x !== nx) T.px = J.p.x - (e.clientX - T.fx) * T.k * s;
@@ -935,11 +1052,13 @@ caixa.addEventListener('pointermove', e => {
 });
 ['pointerup', 'pointercancel'].forEach(ev => caixa.addEventListener(ev, e => { if (J && J.toques && J.toques.id === e.pointerId) J.toques = null; }));
 $('btnBomba').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); soltarBomba(); });
+$('btnGiro').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); esquivar(); });
 addEventListener('keydown', e => {
   if (!J || fase !== 'jogo') return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd'].includes(k)) { J.teclas[k] = true; e.preventDefault(); audio(); }
   else if (k === 'x' || k === ' ' || k === 'b') { soltarBomba(); e.preventDefault(); }
+  else if (k === 'Shift' || k === 'c' || k === 'z') { esquivar(); e.preventDefault(); }
   else if ((k === 'p' || k === 'Escape') && !J.online) pausar(!J.pausa);
 });
 addEventListener('keyup', e => { if (!J) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; J.teclas[k] = false; });
@@ -959,9 +1078,11 @@ $('btnSairJogo').onclick = () => {
 // =====================================================================
 //                         SOZINHO E SALAS
 // =====================================================================
+let climaSolo = false;
+try { climaSolo = localStorage.getItem('rs_clima') === '1'; } catch {}
 function comecarSolo() {
   M.code = null;
-  novaPartida({ semente: Math.floor(Math.random() * 1e9), inicio: Date.now() + 3200, online: false });
+  novaPartida({ semente: Math.floor(Math.random() * 1e9), inicio: Date.now() + 3200, online: false, clima: climaSolo });
 }
 const linkSala = code => location.origin + location.pathname + '?sala=' + code + (rede.LOCAL ? '&local=1' : '');
 async function garantirNome() {
@@ -1014,7 +1135,8 @@ function recebeuPartida(k) {
       if (!r.v && e.v) { r.x = e.x; r.y = e.y; }
       if (r.v && !e.v) explodir(r.x, r.y, 2);
       if (r.bo != null && e.bo > r.bo) efeitoBomba(e.x, e.y, false);
-      Object.assign(r, { tx: e.x, ty: e.y, v: e.v, vi: e.vi, pts: e.pts, arma: ARMAS[e.a] || 'laranja', nivel: e.n || 1, bo: e.bo, k: e.k });
+      if (e.g && !r.g) r.giroIni = performance.now();
+      Object.assign(r, { tx: e.x, ty: e.y, v: e.v, vi: e.vi, pts: e.pts, arma: ARMAS[e.a] || 'laranja', nivel: e.n || 1, bo: e.bo, k: e.k, es: e.es, al: e.al, fu: e.fu, g: e.g, giroDir: e.gd || 1 });
     }
   } else if (k === 'pegos') {
     for (const [id, uid] of Object.entries(st.pegos || {})) { if (uid !== J.eu) { J.itens.delete(id); J.pegos.add(id); } }
@@ -1030,7 +1152,7 @@ function atualizouSala() {
   }
   if (meta.status === 'playing' && meta.rodada !== M.rodadaVista) {
     M.rodadaVista = meta.rodada;
-    if ((meta.ids || []).includes(rede.meuId())) { novaPartida({ semente: meta.semente, inicio: meta.inicio, online: true, ids: meta.ids, etapa: meta.etapa || 1 }); return; }
+    if ((meta.ids || []).includes(rede.meuId())) { novaPartida({ semente: meta.semente, inicio: meta.inicio, online: true, ids: meta.ids, etapa: meta.etapa || 1, clima: !!meta.clima }); return; }
   }
   if (J && J.online && meta.status === 'playing' && meta.rodada === M.rodadaVista && (meta.etapa || 1) !== J.etapa && !J.fim) comecarEtapa(meta.etapa, meta.inicio);
   if (fase === 'sala') desenharSala();
@@ -1049,6 +1171,8 @@ function desenharSala() {
     return `<div class="jog" style="border-left-color:${av}"><div class="av">${bonecoSVG(p.look, 40) || '🙂'}</div><div class="nm">${esc(p.name)}${id === M.meta.host ? ' <small>comandante</small>' : ''}${id === rede.meuId() ? ' <small>você</small>' : ''}</div></div>`;
   }).join('');
   $('btnComecar').hidden = !M.host; $('salaEspera').hidden = M.host;
+  $('btnClimaSala').textContent = 'Clima extremo: ' + (M.meta.clima ? 'sim' : 'não');
+  $('btnClimaSala').disabled = !M.host;
 }
 async function comecarOnline() {
   if (!M.host) return;
@@ -1133,6 +1257,8 @@ $('btnMusicaJogo').onclick = () => alternarMusica();
 $('btnCopiar').onclick = async () => { try { await navigator.clipboard.writeText(`Bora voar no Rasante! Sala ${M.code}: ${linkSala(M.code)}`); toast('Convite copiado!'); } catch { toast(linkSala(M.code), 4000); } };
 $('btnComecar').onclick = () => { audio(); comecarOnline().catch(e => toast('Não deu: ' + (e.message || e))); };
 $('btnSairSala').onclick = () => sairSala();
+$('btnClimaSala').onclick = () => { if (M.host && M.meta) rede.atualizarMeta(M.code, { clima: !M.meta.clima }).catch(() => {}); };
+$('btnClima').onclick = () => { climaSolo = !climaSolo; try { localStorage.setItem('rs_clima', climaSolo ? '1' : '0'); } catch {} $('btnClima').textContent = 'Clima extremo: ' + (climaSolo ? 'sim' : 'não'); };
 $('btnDeNovo').onclick = () => { audio(); if (!J || !J.online) comecarSolo(); else comecarOnline().catch(() => {}); };
 $('btnFimSair').onclick = () => { if (M.code) sairSala(); else { J = null; fase = 'inicio'; mostrar('telaInicio'); } };
 
@@ -1160,4 +1286,4 @@ async function iniciar() {
 iniciar();
 
 // pra testes automáticos
-window.__rs = { get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; } };
+window.__rs = { esquivar, pular: n => comecarEtapa(n, agoraMs() + 300), dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; } };

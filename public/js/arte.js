@@ -241,6 +241,9 @@ export const ITENS = {
   verde: { cor: '#2fbf5a', claro: '#b6ffc8', letra: 'M' },
   bomba: { cor: '#e8344e', claro: '#ffc0c8', letra: 'B' },
   vida: { cor: '#f2c21b', claro: '#fff6b0', letra: '+' },
+  escudo: { cor: '#18c2e8', claro: '#bff3ff', letra: 'S' },
+  ala: { cor: '#14b8a6', claro: '#a7f3e8', letra: 'A' },
+  furia: { cor: '#ff3d7f', claro: '#ffc2d6', letra: 'F' },
 };
 const LETRAS = {
   L: ['1..', '1..', '1..', '1..', '111'],
@@ -248,6 +251,9 @@ const LETRAS = {
   M: ['1.1', '111', '111', '1.1', '1.1'],
   B: ['11.', '1.1', '11.', '1.1', '11.'],
   '+': ['...', '.1.', '111', '.1.', '...'],
+  S: ['111', '1..', '111', '..1', '111'],
+  A: ['.1.', '1.1', '111', '1.1', '1.1'],
+  F: ['111', '1..', '11.', '1..', '1..'],
 };
 export function itens() {
   const o = {};

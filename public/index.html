@@ -24,16 +24,18 @@
           <div id="pts">0</div>
           <div id="vidas"></div>
           <div id="bombas"></div>
+          <div id="arma"></div>
+          <div id="efeitos"></div>
         </div>
         <div id="equipe"></div>
         <button id="btnMusicaJogo" class="miniBtn" aria-label="Ligar ou desligar a música">♪</button>
         <button id="btnSairJogo" class="miniBtn" aria-label="Sair da partida">✕</button>
       </div>
-      <div id="arma"></div>
       <div id="banner" hidden></div>
       <div id="contagem" hidden></div>
       <div id="fora" hidden>SEM VIDAS<small>você volta na próxima etapa</small></div>
       <button id="btnBomba" aria-label="Soltar bomba"><b>B</b><span id="nBomba">3</span></button>
+      <button id="btnGiro" class="pronto" aria-label="Esquivar (giro)"><b>↻</b></button>
       <div id="pausa" hidden><div class="painel"><h2>PAUSA</h2><button id="btnContinuar" class="btn laranja">Continuar</button><button id="btnDesistir" class="btn">Sair</button></div></div>
     </div>
   </div>
@@ -60,6 +62,7 @@
       <div class="bloco">
         <div class="rot2">SOZINHO</div>
         <button id="btnSolo" class="btn grande">Decolar</button>
+        <button id="btnClima" class="btn peq2">Clima extremo: não</button>
       </div>
       <div class="fileira">
         <button id="btnComo" class="btn peq2">Como jogar</button>
@@ -93,8 +96,11 @@
       <p class="itens"><span class="it l">L</span> Leque &nbsp; <span class="it z">Z</span> Laser &nbsp; <span class="it m">M</span> Míssil</p>
       <p>Mesma cor de novo = arma mais forte (até o nível 4). <span class="it b">B</span> bomba extra, <span class="it v">+</span> vida extra.</p>
       <p>Aperte <b>B</b> pra soltar a bomba: limpa os tiros da tela e acerta todo mundo.</p>
-      <p>No fim de cada etapa vem um <b>chefão</b>. Em grupo, quem perder as vidas volta na etapa seguinte.</p>
-      <p class="peq">No computador: setas ou WASD, X ou espaço solta bomba, P pausa (sozinho).</p>
+      <p>Aperte <b>↻</b> pra <b>esquivar</b>: o avião gira pro lado e fica intocável por um instante (recarrega em 2 s).</p>
+      <p>Outros itens: <span class="it s">S</span> escudo (aguenta 1 tiro), <span class="it a">A</span> alas (2 ajudantes atirando por 20 s), <span class="it f">F</span> fúria (tiro dobrado por 8 s).</p>
+      <p><b>Clima extremo</b> (opcional): tempestade, neblina, areia ou nevasca, com vento e pouca visão.</p>
+      <p>No fim de cada etapa vem um <b>chefão</b> diferente: Fortaleza, Tufão, Serpente de Aço e Nave-Mãe. Em grupo, quem perder as vidas volta na etapa seguinte.</p>
+      <p class="peq">No computador: setas ou WASD, X ou espaço solta bomba, Shift ou C esquiva, P pausa (sozinho).</p>
       <button id="btnComoOk" class="btn laranja grande">Entendi</button>
     </div>
   </section>
@@ -106,7 +112,8 @@
       <button id="btnCopiar" class="btn">Copiar convite</button>
       <button id="btnHangar2" class="btn">✈ Meu avião</button>
       <div id="listaJog" class="lista"></div>
-      <p class="peq">Até 4 aviões, todo mundo do mesmo lado.</p>
+      <button id="btnClimaSala" class="btn peq2">Clima extremo: não</button>
+      <p class="peq">Até 4 aviões, todo mundo do mesmo lado. Quem criou a sala escolhe o clima.</p>
       <button id="btnComecar" class="btn laranja grande" hidden>Decolar</button>
       <p id="salaEspera" class="peq" hidden>Esperando quem criou a sala…</p>
       <button id="btnSairSala" class="link">Sair da sala</button>

@@ -87,7 +87,10 @@ input { font-family: var(--px); font-size: 16px; background: #070b18; color: var
 .mate .av { width: 22px; height: 22px; display: grid; place-items: center; font-size: 14px; }
 .mate.fora { opacity: .45; }
 #btnSairJogo, .miniBtn { pointer-events: auto; background: rgba(6,10,22,.7); border: 2px solid #33405f; border-radius: 4px; width: 30px; height: 30px; font-size: 14px; padding: 0; flex: none; }
-#arma { position: absolute; left: 6px; bottom: calc(8px + env(safe-area-inset-bottom)); font-size: 11px; text-shadow: 1px 1px 0 #000; opacity: .9; }
+#arma { font-size: 10px; text-shadow: 1px 1px 0 #000; opacity: .9; }
+#efeitos { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.ef { font-size: 9px; padding: 1px 4px; border: 2px solid #000; border-radius: 3px; color: #fff; text-shadow: 1px 1px 0 #000; font-weight: 700; }
+.ef.es { background: #18c2e8; } .ef.al { background: #14b8a6; } .ef.fu { background: #ff3d7f; }
 #btnBomba { pointer-events: auto; position: absolute; right: 10px; bottom: calc(12px + env(safe-area-inset-bottom)); width: 54px; height: 54px; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #ff8a8f, #e8344e 45%, #8f1d2c); border: 3px solid #14161c; box-shadow: 0 4px 0 #000, inset 0 -3px 0 rgba(0,0,0,.3);
   display: grid; place-items: center; font-family: var(--px); opacity: .72; }
@@ -117,3 +120,12 @@ input { font-family: var(--px); font-size: 16px; background: #070b18; color: var
 .cores { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .cor { height: 40px; border: 3px solid #14161c; border-radius: 4px; box-shadow: 0 3px 0 #04060c; padding: 0; }
 .cor.sel, #hangarModelos .btn.sel { outline: 3px solid var(--creme); outline-offset: 1px; }
+
+#btnGiro { pointer-events: auto; position: absolute; left: 10px; bottom: calc(12px + env(safe-area-inset-bottom)); width: 54px; height: 54px; border-radius: 50%;
+  background: conic-gradient(rgba(6,10,22,.75) var(--cd, 0%), transparent 0), radial-gradient(circle at 35% 30%, #8fd3ff, #2f9bff 45%, #0f4f8c);
+  border: 3px solid #14161c; box-shadow: 0 4px 0 #000; display: grid; place-items: center; font-family: var(--px); opacity: .72; padding: 0; }
+#btnGiro b { font-size: 24px; color: #fff; text-shadow: 2px 2px 0 #000; line-height: 1; }
+#btnGiro:not(.pronto) { opacity: .5; }
+#btnGiro:active { transform: scale(.94); }
+.it.s { background: #18c2e8; } .it.a { background: #14b8a6; } .it.f { background: #ff3d7f; }
+#btnClimaSala:disabled { opacity: .7; }

@@ -25,6 +25,15 @@
   Padrão "auto": a nave combina com o boneco (alien = disco, robô = drone, Drácula = morcego, passarinho = delta,
   bichinhos = hélice, astronauta = foguete, pessoa = jato). O Lucas NÃO quer a cabeça do boneco na nave (ficava grande demais):
   as naves mostram só a cabine de vidro. (`cabecaDeSVG` continua no arte.js, sem uso.)
+- `public/js/chefes.js`: chefões em rodízio por etapa: Fortaleza (desenhada no jogo.js) → Tufão (helicóptero com laser
+  e helicópteros ajudantes) → Serpente de Aço (só a cabeça leva dano cheio, gomos 30%) → Nave-Mãe (escudo; núcleo abre
+  a cada 7 s, kamikazes ajudantes). Tudo em função de tau; tiros a cada 0,25 s (`disparo`), acerto/colisão próprios.
+- `public/js/clima.js`: clima extremo opcional (menu "Clima extremo" no solo; na sala o anfitrião liga, vai em `meta.clima`).
+  Tempestade (raios, escuro, vento), Neblina (só enxerga perto do avião), Areia (ventania, visão laranja), Nevasca
+  (avião escorrega no teclado). Clima por paisagem, 30% de chance de neblina. Vento empurra o avião e os tiros inimigos.
+- Power-ups extras: S escudo (1 golpe), A alas (2 ajudantes por 20 s), F fúria (tiro ~2x por 8 s). Esquiva ↻ (Shift/C):
+  giro de 0,45 s intocável com empurrão pro lado, recarga 2,2 s. Estado manda `es/al/fu/g` pros outros verem.
+- Testes: `__rs.pular(n)` vai pra etapa n, `__rs.dar('escudo')` dá item (só pra teste local).
 - `public/js/rede.js`: Firebase (ou banco de teste no navegador com `?local=1`).
 - O boneco vem de `/forma-palavras/js/avatar.js` (mesmo endereço justletmein2.github.io).
 - `database.rules.json` tem as regras do projeto INTEIRO. ATENÇÃO: a regra da Palhetada guarda
