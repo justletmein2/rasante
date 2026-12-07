@@ -64,9 +64,14 @@ fetch('musica.mp3', { method: 'HEAD' }).then(r => {
 let MENU = null;
 // 1º tenta o arquivo do próprio site; se não tiver, toca direto do servidor da Suno (streaming)
 const MENU_SUNO = 'https://cdn1.suno.ai/52b29050-fdb3-40fc-b4e2-387d99133c86.mp3';
+const MENU_SUNO2 = 'https://audiopipe.suno.ai/?item_id=52b29050-fdb3-40fc-b4e2-387d99133c86';
 function prepararMenu(src) {
   const a = new Audio(); a.loop = true; a.volume = 0.4; a.preload = 'auto';
-  a.addEventListener('error', () => { if (MENU === a) { a.pause(); MENU = null; } });
+  a.addEventListener('error', () => {
+    if (MENU !== a) return;
+    a.pause(); MENU = null;
+    if (src === MENU_SUNO) prepararMenu(MENU_SUNO2);  // 2ª tentativa: outro endereço da Suno
+  });
   a.src = src; MENU = a; trilhaMenu();
 }
 fetch('musica-menu.mp3', { method: 'HEAD' }).then(r => {
