@@ -78,9 +78,9 @@ function prepararMenu(src) {
   });
   a.src = src; MENU = a; trilhaMenu();
 }
-fetch('musica-menu.mp3', { method: 'HEAD' }).then(r => {
+fetch('musica/menu.mp3', { method: 'HEAD' }).then(r => (r.ok && /audio|mpeg|octet/.test(r.headers.get('content-type') || '')) ? r : fetch('musica-menu.mp3', { method: 'HEAD' })).then(r => {
   const ok = r.ok && /audio|mpeg|octet/.test(r.headers.get('content-type') || '');
-  prepararMenu(ok ? 'musica-menu.mp3' : MENU_SUNO);
+  prepararMenu(ok ? r.url : MENU_SUNO);
 }).catch(() => prepararMenu(MENU_SUNO));
 function trilhaMenu() {
   if (!MENU) return;
@@ -90,9 +90,27 @@ function trilhaMenu() {
 // navegador só deixa tocar som depois que a pessoa toca na tela
 addEventListener('pointerdown', () => { if (MENU && MENU.paused) trilhaMenu(); });
 window.__rsMenu = () => !!MENU && !MENU.paused;
+// uma música por paisagem: public/musica/<nome>.mp3 (se não existir, toca a geral)
+const FAIXAS = ['arquipelago', 'canion', 'fiorde', 'cidade', 'vulcao'], faixa = {};
+function faixaDe(tema) {
+  const s = FAIXAS[tema]; if (!s) return null;
+  if (faixa[s] === undefined) {
+    faixa[s] = null;
+    fetch(`musica/${s}.mp3`, { method: 'HEAD' }).then(r => {
+      if (r.ok && /audio|mpeg|octet/.test(r.headers.get('content-type') || '')) {
+        const a = new Audio(`musica/${s}.mp3`); a.loop = true; a.volume = 0.45; a.preload = 'auto'; faixa[s] = a;
+        if (musicaQuer && J && FAIXAS[J.tema] === s) tocarMusica(true, true);
+      } else faixa[s] = false;
+    }).catch(() => { faixa[s] = false; });
+  }
+  return faixa[s] || null;
+}
 function tocarMusica(on, doComeco) {
   musicaQuer = on;
   const quer = on && musicaLigada;
+  const F = J ? faixaDe(J.tema) : null;
+  for (const s of FAIXAS) if (faixa[s] && faixa[s] !== F) faixa[s].pause();
+  if (F) { if (MP3) MP3.pause(); if (SYN) SYN.parar(); if (doComeco) F.currentTime = 0; if (quer) F.play().catch(() => {}); else F.pause(); return; }
   if (MP3) { if (doComeco) MP3.currentTime = 0; if (quer) MP3.play().catch(() => {}); else MP3.pause(); return; }
   const a = audio(); if (!a) return;
   if (!SYN) SYN = criarMusica(a, a.destination);
@@ -426,7 +444,7 @@ function novaPartida({ semente, inicio, online, ids, etapa = 1, clima = false })
 }
 function comecarEtapa(etapa, inicio) {
   J.etapa = etapa; J.inicio = inicio;
-  J.tema = A.temaDaEtapa(J.semente, etapa);
+  J.tema = A.temaDaEtapa(J.semente, etapa); faixaDe(J.tema);
   J.roteiro = gerarRoteiro(J.semente, etapa, J.ids.length);
   J.cena = { semente: J.semente + etapa * 101, tema: J.tema, pedacos: new Map(), onPedaco: (k, p) => criarTerrestres(k, p) };
   J.chao.clear(); J.mortos.clear(); J.itens.clear(); J.balasInim = []; J.crateras = [];
