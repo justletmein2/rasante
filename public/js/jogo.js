@@ -79,7 +79,7 @@ function trilhaMenu() {
   if (foraDoJogo && musicaLigada) MENU.play().catch(() => {}); else MENU.pause();
 }
 // navegador só deixa tocar som depois que a pessoa toca na tela
-addEventListener('pointerdown', () => trilhaMenu(), { once: true });
+addEventListener('pointerdown', () => { if (MENU && MENU.paused) trilhaMenu(); });
 window.__rsMenu = () => !!MENU && !MENU.paused;
 function tocarMusica(on, doComeco) {
   musicaQuer = on;

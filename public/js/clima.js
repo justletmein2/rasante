@@ -74,12 +74,19 @@ function queda(n, tempo, W, H, cfg) {
   for (let i = 0; i < n; i++) {
     const per = cfg.per * (0.8 + hash(i, 5) * 0.4);
     const ciclo = Math.floor((tempo + hash(i, 1) * per) / per), u = ((tempo + hash(i, 1) * per) % per) / per;
-    const sx = hash(i, ciclo * 3 + 1) * (W + 20) - 10, sy = hash(i, ciclo * 3 + 2) * (H + 20) - 10;
+    const sx = hash(i, ciclo * 3 + 1) * (W + 20) - 10, sy = hash(i, ciclo * 3 + 2) * (H + 40) - 10 - per * cfg.cai * cfg.chao * 3.5;
     const ex = sx + (cx - sx) * cfg.perto + cfg.vento * 0.25, ey = sy + (cy - sy) * cfg.perto + cfg.desce;
+    // o avião voa pra frente: o ar (e a chuva nele) fica pra trás junto com o chão.
+    // gota perto da câmera passa mais rápido que o chão (paralaxe), no chão anda igual ao cenário.
+    const arrasto = (k) => per * cfg.cai * cfg.chao * (k + 5 * (k - k * k / 2));  // velocidade: 6x o chão no alto → 1x no chão
+    const fim = arrasto(1);
     if (u < cfg.cai) {
       const k = u / cfg.cai, k2 = Math.max(0, k - cfg.rastro);
-      cfg.gota(sx + (ex - sx) * k2, sy + (ey - sy) * k2, sx + (ex - sx) * k, sy + (ey - sy) * k, k, i);
-    } else if (cfg.respingo) cfg.respingo(ex, ey + (u - cfg.cai) * per * cfg.chao, (u - cfg.cai) / (1 - cfg.cai), i);
+      const d2 = arrasto(k2), d = arrasto(k);
+      // trilha da gota mostra o movimento pra trás
+      const ra = Math.min(d - d2, 14);
+      cfg.gota(sx + (ex - sx) * k2, sy + (ey - sy) * k2 + d - ra, sx + (ex - sx) * k, sy + (ey - sy) * k + d, k, i);
+    } else if (cfg.respingo) cfg.respingo(ex, ey + fim + (u - cfg.cai) * per * cfg.chao, (u - cfg.cai) / (1 - cfg.cai), i);
   }
 }
 export function desenhar(ctx, tipo, t, f, tempo, W, H, px, py, semente, VEL = 24) {
