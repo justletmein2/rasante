@@ -781,7 +781,7 @@ export const MODELOS = {
   foguete: { nome: 'Foguete', linhas: FOGUETE, cab: 7, fogoGrande: true, vidro: [3, 3], m3d: 'foguetec', tam3d: 1.25 },
   disco: { nome: 'Disco', fazer: disco, cab: 5, semFogo: true, raio: true, m3d: 'discob', tam3d: 0.9 },
   drone: { nome: 'Drone', fazer: drone, cab: 9, vidro: [3, 2], semFogo: true, rotores: [[4, 4], [16, 4], [4, 14], [16, 14]], m3d: 'droneb' },
-  morcego: { nome: 'Morcego', linhas: MORCEGO, cab: 4, vidro: [1, 2] },
+  morcego: { nome: 'Morcego', linhas: MORCEGO, cab: 4, vidro: [1, 2], m3d: 'morcego', tam3d: 1.0 },
   naveb: { nome: 'Nave B (3D)', linhas: JATO, cab: 6, m3d: 'naveb' },
 };
 // qual nave combina com cada tipo de boneco

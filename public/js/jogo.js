@@ -8,7 +8,7 @@
 import * as rede from './rede.js';
 import * as C from './camera.js';
 import * as N3 from './nave3d.js';
-N3.carregar('naveb', 'modelos/nave_b.glb'); N3.carregar('jatoa', 'modelos/jato_a.glb'); N3.carregar('foguetec', 'modelos/foguete_c.glb'); N3.carregar('discob', 'modelos/disco_b.glb'); N3.carregar('droneb', 'modelos/drone_b.glb'); N3.carregar('monob', 'modelos/monomotor_b.glb');
+N3.carregar('naveb', 'modelos/nave_b.glb'); N3.carregar('jatoa', 'modelos/jato_a.glb'); N3.carregar('foguetec', 'modelos/foguete_c.glb'); N3.carregar('discob', 'modelos/disco_b.glb'); N3.carregar('droneb', 'modelos/drone_b.glb'); N3.carregar('monob', 'modelos/monomotor_b.glb'); N3.carregar('morcego', 'modelos/morcego.glb');
 import * as NV from './nuvens.js';
 import * as A from './arte.js';
 import { criarMusica } from './musica.js';
