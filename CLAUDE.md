@@ -50,6 +50,7 @@
 - Paisagens: 5 (Arquipélago, Cânion, Fiorde, Cidade à noite, Vulcão). A etapa 1 é sempre o Arquipélago; as 3 seguintes saem
   sorteadas pela semente (`A.temaDaEtapa`). Cidade: quarteirões de 26 px, prédios em camadas com janelas acesas, holofotes.
   Vulcão: a "água" é lava (borbulha), cones de vulcão soltando fumaça, brasas subindo; clima próprio "chuva de cinzas".
+- Sombra das naves: o Lucas quer BEM pequena e discreta (a nave voa alto). Sombra grande parece maquete com a nave rente ao chão.
 - Profundidade: objetos altos em camadas (palmeira, farol, pilar, pinheiro, iceberg) com perspectiva a partir do centro
   da tela, nuvens altas passando por cima, avião inclina nas curvas, fumaça subindo das crateras.
 - Climas vistos de cima: chuva/neve caem rumo ao chão e respingam; raios com círculo de aviso no chão (acertam quem
