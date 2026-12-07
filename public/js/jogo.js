@@ -62,9 +62,17 @@ fetch('musica.mp3', { method: 'HEAD' }).then(r => {
 }).catch(() => {});
 // trilha do menu e do hangar: public/musica-menu.mp3 (se existir), toca fora da partida
 let MENU = null;
+// 1º tenta o arquivo do próprio site; se não tiver, toca direto do servidor da Suno (streaming)
+const MENU_SUNO = 'https://cdn1.suno.ai/52b29050-fdb3-40fc-b4e2-387d99133c86.mp3';
+function prepararMenu(src) {
+  const a = new Audio(); a.loop = true; a.volume = 0.4; a.preload = 'auto';
+  a.addEventListener('error', () => { if (MENU === a) { a.pause(); MENU = null; } });
+  a.src = src; MENU = a; trilhaMenu();
+}
 fetch('musica-menu.mp3', { method: 'HEAD' }).then(r => {
-  if (r.ok && /audio|mpeg|octet/.test(r.headers.get('content-type') || '')) { MENU = new Audio('musica-menu.mp3'); MENU.loop = true; MENU.volume = 0.4; MENU.preload = 'auto'; trilhaMenu(); }
-}).catch(() => {});
+  const ok = r.ok && /audio|mpeg|octet/.test(r.headers.get('content-type') || '');
+  prepararMenu(ok ? 'musica-menu.mp3' : MENU_SUNO);
+}).catch(() => prepararMenu(MENU_SUNO));
 function trilhaMenu() {
   if (!MENU) return;
   const foraDoJogo = !['jogo', 'fimjogo'].includes(fase);
