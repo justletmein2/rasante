@@ -8,7 +8,7 @@
 import * as rede from './rede.js';
 import * as C from './camera.js';
 import * as N3 from './nave3d.js';
-N3.carregar('naveb', 'modelos/nave_b.glb'); N3.carregar('jatoa', 'modelos/jato_a.glb');
+N3.carregar('naveb', 'modelos/nave_b.glb'); N3.carregar('jatoa', 'modelos/jato_a.glb'); N3.carregar('foguetec', 'modelos/foguete_c.glb');
 import * as NV from './nuvens.js';
 import * as A from './arte.js';
 import { criarMusica } from './musica.js';
@@ -1162,7 +1162,7 @@ function desenharJato(uid, x, y, tempo, eu) {
   const k = kitDe(uid);
   if (k.m3d && N3.pronto(k.m3d)) {
     const r = ROT || {};
-    N3.desenhar(ctx, k.m3d, x, y + (r.dy || 0), 21.6 * (r.esc || 1), { cor: k.cor, roll: r.roll || 0, pitch: r.pitch || 0, tempo, fy: FY });
+    N3.desenhar(ctx, k.m3d, x, y + (r.dy || 0), 21.6 * (r.esc || 1) * (k.tam3d || 1), { cor: k.cor, roll: r.roll || 0, pitch: r.pitch || 0, tempo, fy: FY });
     if (eu && J && J.ids.length > 1) { ctx.fillStyle = k.cor; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 9, 3, 1); }
     return;
   }
@@ -1258,7 +1258,7 @@ function desenharVitrine() {
     noPlano(x, y, C.CAM.ALT, () => {
       const f = Math.floor(tempo * 20) % 2;
       ctx.fillStyle = f ? '#ffb347' : '#fff08a'; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 9, 3, 2 + f);
-      if (!(kv.m3d && N3.desenhar(ctx, kv.m3d, x, y, 21.6, { cor: kv.cor, roll: Math.cos(tempo * 0.7) * 0.35, tempo, fy: FY }))) A.desenharAviao(ctx, kv, x, y, tempo);
+      if (!(kv.m3d && N3.desenhar(ctx, kv.m3d, x, y, 21.6 * (kv.tam3d || 1), { cor: kv.cor, roll: Math.cos(tempo * 0.7) * 0.35, tempo, fy: FY }))) A.desenharAviao(ctx, kv, x, y, tempo);
     });
   }
   ctx.imageSmoothingEnabled = true; NV.desenharNuvens(ctx, nuvs, telaY, S, null, H, -999, -999); ctx.imageSmoothingEnabled = false;

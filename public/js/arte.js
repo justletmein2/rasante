@@ -778,7 +778,7 @@ export const MODELOS = {
   jato: { nome: 'Jato', linhas: JATO, cab: 6, m3d: 'jatoa' },
   delta: { nome: 'Delta', linhas: DELTA, cab: 5, vidro: [1, 3] },
   helice: { nome: 'Hélice', linhas: HELICE, cab: 4, helice: true, vidro: [1, 2] },
-  foguete: { nome: 'Foguete', linhas: FOGUETE, cab: 7, fogoGrande: true, vidro: [3, 3] },
+  foguete: { nome: 'Foguete', linhas: FOGUETE, cab: 7, fogoGrande: true, vidro: [3, 3], m3d: 'foguetec', tam3d: 1.25 },
   disco: { nome: 'Disco', fazer: disco, cab: 5, semFogo: true, raio: true },
   drone: { nome: 'Drone', fazer: drone, cab: 9, vidro: [3, 2], semFogo: true, rotores: [[4, 4], [16, 4], [4, 14], [16, 14]] },
   morcego: { nome: 'Morcego', linhas: MORCEGO, cab: 4, vidro: [1, 2] },
@@ -816,7 +816,7 @@ export function aviao(modelo, cor, vis) {
     const M = MODELOS[m], C = CORES_AVIAO[c];
     const base = M.fazer ? M.fazer(C) : sprite(M.linhas, { o: C.o, y: C.y });
     const img = suavizar(decorar(base, C, v));
-    cacheAv.set(k, { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000'), pad: PAD, cab: M.cab + PAD, vidro: M.vidro, helice: !!M.helice, semFogo: !!M.semFogo, fogoGrande: !!M.fogoGrande, rotores: M.rotores, raio: !!M.raio, cor: C.o, m3d: M.m3d });
+    cacheAv.set(k, { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000'), pad: PAD, cab: M.cab + PAD, vidro: M.vidro, helice: !!M.helice, semFogo: !!M.semFogo, fogoGrande: !!M.fogoGrande, rotores: M.rotores, raio: !!M.raio, cor: C.o, m3d: M.m3d, tam3d: M.tam3d || 1 });
   }
   return cacheAv.get(k);
 }
