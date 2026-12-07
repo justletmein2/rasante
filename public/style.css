@@ -139,7 +139,7 @@ input { font-family: var(--px); font-size: 16px; background: #070b18; color: var
 .cred { display: flex; align-items: center; gap: 6px; background: #14161c; border: 2px solid #ffb347; border-radius: 20px; padding: 4px 12px 4px 8px; font-family: var(--px); font-size: 16px; color: #fff08a; box-shadow: 0 3px 0 #000; white-space: nowrap; }
 .cred i { width: 12px; height: 12px; background: #ffb347; transform: rotate(45deg); box-shadow: inset -3px -3px 0 #ff6a1a; }
 .portaCena { position: relative; }
-#portaCv { width: 100%; aspect-ratio: 320 / 200; image-rendering: pixelated; border: 3px solid var(--aco); border-radius: 6px; display: block; box-shadow: 0 6px 0 #04060c; }
+#portaCv { width: 100%; aspect-ratio: 320 / 200; image-rendering: auto; border: 3px solid var(--aco); border-radius: 6px; display: block; box-shadow: 0 6px 0 #04060c; }
 .ganho { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: rgba(6,10,22,.85); border: 2px solid #ffb347; border-radius: 6px; padding: 6px 12px; font-family: var(--px); font-size: 14px; color: #fff08a; text-align: center; white-space: nowrap; animation: ganho 3.5s ease-out forwards; }
 .ganho small { display: block; font-family: var(--txt); font-size: 11px; color: var(--creme); }
 @keyframes ganho { 0% { opacity: 0; transform: translate(-50%, -8px) scale(.9); } 10%, 80% { opacity: 1; transform: translate(-50%, 0) scale(1); } 100% { opacity: 0; } }

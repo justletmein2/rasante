@@ -1,3 +1,4 @@
+import * as A from './arte.js';
 // Chefões do Rasante. Um por etapa, em rodízio: Fortaleza → Tufão → Serpente de Aço → Nave-Mãe.
 // Tudo aqui é conta em cima de "tau" (segundos desde que o chefão apareceu), então todo celular
 // vê o chefão no mesmo lugar, atirando no mesmo ritmo.
@@ -58,7 +59,7 @@ function sprites() {
     const p = (j * 59 + i) * 4; id.data[p] = c[0]; id.data[p + 1] = c[1]; id.data[p + 2] = c[2]; id.data[p + 3] = 255;
   }
   mx.putImageData(id, 0, 0);
-  SPR = { tufao: kit(t), cabeca: kit(h), gomo: kit(s), mae: kit(m) };
+  SPR = A.suavizarTudo({ tufao: kit(t), cabeca: kit(h), gomo: kit(s), mae: kit(m) });
   return SPR;
 }
 
@@ -163,7 +164,7 @@ export function toca(tipo, e, px, py, tau, W, H) {
 }
 
 // ---------- desenho ----------
-function blit(ctx, img, x, y) { ctx.drawImage(img, Math.round(x - img.width / 2), Math.round(y - img.height / 2)); }
+function blit(ctx, img, x, y) { const w = img.lw || img.width, h = img.lh || img.height, sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true; ctx.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h); ctx.imageSmoothingEnabled = sm; }
 export function sombra(ctx, tipo, e, tau, W, H) {
   const S = sprites();
   if (tipo === 'tufao') blit(ctx, S.tufao.sombra, e.x + 20, e.y + 26);

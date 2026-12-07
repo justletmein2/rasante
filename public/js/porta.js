@@ -20,11 +20,10 @@ function fundo() {
   const id = x.createImageData(PW, PH), d = id.data;
   const ceu = ['#0b1226', '#152043', '#26305e', '#4a3f6e', '#8a4a5c', '#d8613a', '#ff8a3d', '#ffc06a'].map(rgb);
   const mar = ['#2a3f7a', '#1d3168', '#152657', '#0f1d47', '#0b1638'].map(rgb);
+  const grad = (cs, t) => { t = Math.max(0, Math.min(cs.length - 1.001, t)); const i = Math.floor(t), f = t - i; return cs[i].map((v, k) => v + (cs[i + 1][k] - v) * f); };
   for (let j = 0; j < PH; j++) for (let i = 0; i < PW; i++) {
-    const p = (j * PW + i) * 4, b = BAYER[(j & 3) * 4 + (i & 3)];
-    let cc;
-    if (j < VPY) { const t = Math.pow(j / VPY, 1.6) * (ceu.length - 1); cc = ceu[Math.min(ceu.length - 1, Math.floor(t + b * 0.9))]; }
-    else { const t = Math.pow((j - VPY) / (PH - VPY), 0.7) * (mar.length - 1); cc = mar[Math.min(mar.length - 1, Math.floor(t + b * 0.9))]; }
+    const p = (j * PW + i) * 4;
+    const cc = j < VPY ? grad(ceu, Math.pow(j / VPY, 1.6) * (ceu.length - 1)) : grad(mar, Math.pow((j - VPY) / (PH - VPY), 0.7) * (mar.length - 1));
     d[p] = cc[0]; d[p + 1] = cc[1]; d[p + 2] = cc[2]; d[p + 3] = 255;
   }
   x.putImageData(id, 0, 0);
@@ -46,11 +45,9 @@ function fundo() {
     const z = (PH - VPY) / (j - VPY);
     const xa = px(-meia, z), xb = px(meia * 1.15, z);
     for (let i = Math.max(0, Math.floor(xa)); i < Math.min(PW, Math.ceil(xb)); i++) {
-      const b = BAYER[(j & 3) * 4 + (i & 3)];
       const xm = (i - VPX) * z;
       const borda = Math.abs(xm + meia) < 5 * z ** 0.3 || Math.abs(xm - meia * 1.15) < 5 * z ** 0.3;
       let cor = (z > 4 ? '#3b414f' : z > 2 ? '#454c5c' : '#4f5668');
-      if (b > 0.85 && z < 3) cor = '#596174';
       if (hash(Math.floor(xm / 18), Math.floor(z * 6)) > 0.93 && z < 5) cor = '#3d4352'; // marcas de pneu
       if (borda) cor = '#2b2f3a';
       x.fillStyle = cor; x.fillRect(i, j, 1, 1);
@@ -105,7 +102,7 @@ function ilha(ctx, tempo) {
 
 // sprite visto "deitado" no convés (achatado pela perspectiva)
 function noConves(ctx, img, xc, yc, sx, sy) {
-  ctx.drawImage(img, Math.round(xc - img.width * sx / 2), Math.round(yc - img.height * sy / 2), img.width * sx, img.height * sy);
+  const iw = img.lw || img.width, ih = img.lh || img.height; ctx.drawImage(img, Math.round(xc - iw * sx / 2), Math.round(yc - ih * sy / 2), iw * sx, ih * sy);
 }
 
 // opts: { kit: avião do jogador, sombra, piloto: {quadros, deLado}, quadro, amigos: [{kit, piloto}] }
@@ -145,7 +142,7 @@ export function desenhar(ctx, tempo, opts) {
     const X = px(xm, z), Y = py(z);
     ctx.globalAlpha = 0.35; noConves(ctx, a.kit.sombra, X + 3, Y + 3, 2, 1.5); ctx.globalAlpha = 1;
     noConves(ctx, a.kit.img, X, Y, 2, 1.5);
-    if (a.piloto) { const q = a.piloto.quadros[a.quadro || 0], f = q.width >= 60 ? 0.5 : 0.75, w = Math.round(q.width * f), h = Math.round(q.height * f); ctx.drawImage(q, Math.round(X + a.kit.img.width + 2), Math.round(Y + 6 - h), w, h); }
+    if (a.piloto) { const q = a.piloto.quadros[a.quadro || 0], f = q.width >= 60 ? 0.5 : 0.75, w = Math.round(q.width * f), h = Math.round(q.height * f); ctx.drawImage(q, Math.round(X + (a.kit.img.lw || a.kit.img.width) + 2), Math.round(Y + 6 - h), w, h); }
   });
   // tripulação no convés (coletes amarelos, acenando)
   [[30, 2.2], [-120, 2.9], [120, 1.9]].forEach(([xm, z], i) => {
@@ -167,7 +164,7 @@ export function desenhar(ctx, tempo, opts) {
     ctx.globalAlpha = 0.4; noConves(ctx, opts.kit.sombra, X + 6, Y + 5, 3, 2); ctx.globalAlpha = 1;
     noConves(ctx, opts.kit.img, X, Y, 3, 2);
     // luzinha da cabine e do motor
-    if (Math.floor(tempo * 2) % 2) { ctx.fillStyle = '#ff3b6b'; ctx.fillRect(Math.round(X - opts.kit.img.width * 1.5), Math.round(Y), 2, 1); ctx.fillStyle = '#7dff8a'; ctx.fillRect(Math.round(X + opts.kit.img.width * 1.5 - 2), Math.round(Y), 2, 1); }
+    if (Math.floor(tempo * 2) % 2) { ctx.fillStyle = '#ff3b6b'; ctx.fillRect(Math.round(X - (opts.kit.img.lw || opts.kit.img.width) * 1.5), Math.round(Y), 2, 1); ctx.fillStyle = '#7dff8a'; ctx.fillRect(Math.round(X + (opts.kit.img.lw || opts.kit.img.width) * 1.5 - 2), Math.round(Y), 2, 1); }
   }
   // luzes nas bordas do convés, piscando em sequência rumo à proa
   for (let k = 0; k < 12; k++) {
