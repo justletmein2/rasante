@@ -168,3 +168,22 @@ input { font-family: var(--px); font-size: 16px; background: #070b18; color: var
 .portaAcoes { display: flex; gap: 8px; margin-top: 4px; }
 .portaAcoes .btn { flex: 1; }
 .portaAcoes .btn.grande { flex: 2; }
+
+/* botões trocados de lado (opção do menu) */
+body.trocados #btnBomba { right: auto; left: 10px; }
+body.trocados #btnGiro { left: auto; right: 10px; }
+
+/* treino da primeira vez */
+#treino { position: absolute; left: 0; right: 0; top: 46px; display: flex; justify-content: center; pointer-events: none; z-index: 5; }
+.treinoCard { pointer-events: none; width: min(330px, 90%); background: rgba(6,10,22,.88); border: 2px solid var(--laranja); border-radius: 10px; padding: 10px 12px; color: var(--creme); text-align: center; }
+.treinoCard small { display: block; color: var(--laranja2); font-size: 11px; letter-spacing: 1px; }
+.treinoCard b { display: block; font-size: 18px; letter-spacing: 1px; margin: 2px 0 4px; }
+.treinoCard p { margin: 0 0 8px; font-size: 13px; line-height: 1.35; }
+.treinoBot { display: flex; gap: 6px; justify-content: center; }
+.treinoBot button { pointer-events: auto; }
+.destaque { animation: destaque .6s ease-in-out infinite alternate; }
+@keyframes destaque { from { box-shadow: 0 0 0 0 rgba(255,240,138,.9); } to { box-shadow: 0 0 0 10px rgba(255,240,138,0); transform: scale(1.12); } }
+#dica { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.6); z-index: 50; }
+#dica h2 { margin: 0 0 8px; }
+#dica #dicaTxt { font-size: 13px; line-height: 1.4; text-align: left; margin-bottom: 10px; }
+#dica #dicaTxt p { margin: 0 0 7px; }

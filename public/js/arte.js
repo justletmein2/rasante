@@ -816,7 +816,7 @@ export function aviao(modelo, cor, vis) {
     const M = MODELOS[m], C = CORES_AVIAO[c];
     const base = M.fazer ? M.fazer(C) : sprite(M.linhas, { o: C.o, y: C.y });
     const img = suavizar(decorar(base, C, v));
-    cacheAv.set(k, { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000'), pad: PAD, cab: M.cab + PAD, vidro: M.vidro, helice: !!M.helice, semFogo: !!M.semFogo, fogoGrande: !!M.fogoGrande, rotores: M.rotores, raio: !!M.raio, cor: C.o, m3d: M.m3d, tam3d: M.tam3d || 1 });
+    cacheAv.set(k, { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000'), pad: PAD, cab: M.cab + PAD, vidro: M.vidro, helice: !!M.helice, semFogo: !!M.semFogo, fogoGrande: !!M.fogoGrande, rotores: M.rotores, raio: !!M.raio, cor: C.o, m3d: M.m3d, tam3d: M.tam3d || 1, cor2: C.y, vis: { pintura: v.pintura, emblema: v.emblema, peca: v.peca } });
   }
   return cacheAv.get(k);
 }

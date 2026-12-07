@@ -33,12 +33,17 @@
       </div>
       <div id="banner" hidden></div>
       <div id="contagem" hidden></div>
+      <div id="treino" hidden><div class="treinoCard"><small id="treinoPasso"></small><b id="treinoTit"></b><p id="treinoTxt"></p>
+        <div class="treinoBot"><button id="treinoOk" class="btn laranja" hidden>Bora!</button><button id="treinoPular" class="btn peq2">Pular treino</button></div></div></div>
       <div id="fora" hidden>SEM VIDAS<small>você volta na próxima etapa</small></div>
       <button id="btnBomba" aria-label="Soltar bomba"><b>B</b><span id="nBomba">3</span></button>
       <button id="btnGiro" class="pronto" aria-label="Esquivar (giro)"><b>↻</b></button>
       <div id="pausa" hidden><div class="painel"><h2>PAUSA</h2><button id="btnContinuar" class="btn laranja">Continuar</button><button id="btnDesistir" class="btn">Sair</button></div></div>
     </div>
   </div>
+
+  <!-- DICA (explicação que aparece uma vez só) -->
+  <div id="dica" hidden><div class="painel"><h2 id="dicaTit"></h2><div id="dicaTxt"></div><button id="dicaOk" class="btn laranja">Entendi</button></div></div>
 
   <!-- INÍCIO -->
   <section id="telaInicio" class="tela">
@@ -68,6 +73,10 @@
         <button id="btnComo" class="btn peq2">Como jogar</button>
         <button id="btnSom" class="btn peq2">Efeitos: sim</button>
         <button id="btnMusica" class="btn peq2">Música: sim</button>
+      </div>
+      <div class="fileira">
+        <button id="btnLados" class="btn peq2">Botões: esquiva ◂ · bomba ▸</button>
+        <button id="btnTutorial" class="btn peq2">Rever o treino</button>
       </div>
       <a id="linkPortal" class="voltarHub" href="../">◂ Outros jogos</a>
     </div>

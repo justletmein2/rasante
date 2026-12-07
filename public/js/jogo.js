@@ -237,12 +237,13 @@ const TIPO = {
   tanq: { hp: 6, r: 6, pts: 200 },
   barco: { hp: 9, r: 6, pts: 300 },
 };
-function gerarRoteiro(semente, etapa, n) {
+function gerarRoteiro(semente, etapa, n, facil = false) {
+  // facil: etapa 1 sem clima extremo — pensada pra quem está jogando pela primeira vez
   const r = rng(semente + etapa * 7919);
   const L = [];
   const dif = 1 + (etapa - 1) * 0.22;
-  const hpM = (1 + 0.55 * (n - 1)) * (1 + 0.22 * (etapa - 1));
-  let t = 3.2, w = 0;
+  const hpM = (1 + 0.55 * (n - 1)) * (1 + 0.22 * (etapa - 1)) * (facil ? 0.75 : 1);
+  let t = facil ? 4.5 : 3.2, w = 0;
   const add = (tipo, t0, mov, extra = {}) => {
     const base = TIPO[tipo];
     L.push({ id: `a${etapa}x${L.length}`, tipo, t0, mov, hp: Math.ceil(base.hp * hpM), r: base.r, pts: base.pts, ...extra });
@@ -251,12 +252,13 @@ function gerarRoteiro(semente, etapa, n) {
   while (t < DUR - 5) {
     const fr = t / DUR;
     const op = ['fila', 'fila', 'lados', 'v'];
-    if (t > 10) op.push('heli', 'kami');
-    if (t > 22) op.push('bomb', 'heli', 'fila');
-    if (fr > 0.5) op.push('kami', 'lados', 'bomb', 'v');
+    if (t > (facil ? 25 : 10)) op.push('heli', facil ? 'fila' : 'kami');
+    if (t > (facil ? 50 : 22)) op.push('bomb', 'heli', 'fila');
+    if (fr > 0.5 && !facil) op.push('kami', 'lados', 'bomb', 'v');
+    if (fr > 0.6 && facil) op.push('kami', 'lados');
     const q = op[Math.floor(r() * op.length)];
     w++;
-    const atira = r() < 0.35 + fr * 0.4;
+    const atira = r() < (facil ? 0.15 + fr * 0.2 : 0.35 + fr * 0.4);
     if (q === 'fila') {
       const x0 = 30 + r() * (W - 60), A2 = 18 + r() * 40, ph = r() * 6;
       for (let i = 0; i < 5; i++) add('caca', t + i * 0.38, 'mergulho', { x0, A: A2, w: 1.6 + r() * 0.3, ph, v: 70 + 10 * dif, fogo: atira && i % 2 === 0 ? { p: 'mira', ini: 0.9 + r() * 0.5, per: 9, n: 1 } : nada });
@@ -268,18 +270,18 @@ function gerarRoteiro(semente, etapa, n) {
       for (let i = 0; i < 4; i++) add('caca', t + i * 0.42, 'lado', { lado, y0: y0 + i * 6, v: 80, fogo: atira && i === 1 ? { p: 'mira', ini: 1.2, per: 9, n: 1 } : nada });
     } else if (q === 'heli') {
       const k = r() < 0.4 ? 2 : 1;
-      for (let i = 0; i < k; i++) add('heli', t + i * 0.8, 'heli', { x0: k === 2 ? (i ? W * 0.72 : W * 0.28) : 40 + r() * (W - 80), yP: 55 + r() * 60, fica: 6 + r() * 2, saiLado: r() < 0.5 ? -1 : 1, fogo: { p: 'mira3', ini: 1.8, per: 1.7 / Math.min(1.5, dif), n: 4 } });
+      for (let i = 0; i < k; i++) add('heli', t + i * 0.8, 'heli', { x0: k === 2 ? (i ? W * 0.72 : W * 0.28) : 40 + r() * (W - 80), yP: 55 + r() * 60, fica: 6 + r() * 2, saiLado: r() < 0.5 ? -1 : 1, fogo: { p: facil ? 'mira' : 'mira3', ini: 1.8, per: (facil ? 2.6 : 1.7) / Math.min(1.5, dif), n: facil ? 2 : 4 } });
     } else if (q === 'kami') {
       const k = 3 + Math.floor(r() * 3);
       for (let i = 0; i < k; i++) add('kami', t + i * 0.35, 'kami', { x0: 20 + r() * (W - 40), alvoX: 20 + r() * (W - 40), fogo: nada });
     } else if (q === 'bomb') {
       add('bomb', t, 'bomb', { x0: 50 + r() * (W - 100), v: 15, drop: r() < 0.5 ? 'bomba' : null, fogo: { p: 'anel', ini: 2.4, per: 2.4 / Math.min(1.4, dif), n: 5, k: 10 } });
     }
-    t += (2.5 + r() * 2.2) / Math.min(1.7, dif * (0.85 + fr * 0.55));
+    t += (2.5 + r() * 2.2) / Math.min(1.7, dif * (0.85 + fr * 0.55)) * (facil ? 1.45 : 1);
   }
   // portadores (vermelhos): soltam os itens
   let np = 0;
-  for (let tp = 7; tp < DUR - 6; tp += 10 + r() * 4) {
+  for (let tp = 7; tp < DUR - 6; tp += (facil ? 8 : 10) + r() * 4) {
     np++;
     const drop = ['arma', 'escudo', 'arma', 'ala', 'bomba', 'arma', 'furia', 'arma', 'vida', 'escudo'][(np - 1) % 10];
     add('port', tp, 'curva', { x0: 40 + r() * (W - 80), dx: (r() - 0.5) * 60, T: 6, yMax: H * 0.42, drop, fogo: nada });
@@ -287,7 +289,7 @@ function gerarRoteiro(semente, etapa, n) {
   // chefão
   const chefe = TIPO.chefe;
   const qual = CF.chefeDaEtapa(etapa);
-  L.push({ id: `chefe${etapa}`, tipo: 'chefe', chefe: qual, t0: DUR, mov: 'chefe', hp: Math.ceil(CF.HP[qual] * hpM), r: chefe.r, pts: chefe.pts, fogo: { p: 'chefe', ini: 3.2, per: 0.25, n: 99999 } });
+  L.push({ id: `chefe${etapa}`, tipo: 'chefe', chefe: qual, t0: DUR, mov: 'chefe', hp: Math.ceil(CF.HP[qual] * hpM * (facil ? 0.75 : 1)), r: chefe.r, pts: chefe.pts, fogo: { p: 'chefe', ini: 3.2, per: 0.25, n: 99999 } });
   for (const a of CF.ajudantes(qual, DUR, W)) add(a.tipo, a.t0, a.mov, { ...a, doChefe: `chefe${etapa}` });
   L.sort((a, b) => a.t0 - b.t0);
   for (const e of L) e.dur = duracao(e);
@@ -454,6 +456,7 @@ const VIT = { semente: 4242, tema: 0, pedacos: new Map(), t0: performance.now() 
 // =====================================================================
 function novaPartida({ semente, inicio, online, ids, etapa = 1, clima = false }) {
   ajustar();
+  $('treino').hidden = true; ['btnGiro', 'btnBomba'].forEach(b => $(b).classList.remove('destaque'));
   const eu = online ? rede.meuId() : 'eu';
   ids = ids || [eu];
   J = {
@@ -475,7 +478,9 @@ function novaPartida({ semente, inicio, online, ids, etapa = 1, clima = false })
 function comecarEtapa(etapa, inicio) {
   J.etapa = etapa; J.inicio = inicio;
   J.tema = A.temaDaEtapa(J.semente, etapa); faixaDe(J.tema);
-  J.roteiro = gerarRoteiro(J.semente, etapa, J.ids.length);
+  J.facil = etapa === 1 && !J.clima;
+  if (J.online && etapa === 1 && !jaFez('rs_treino')) setTimeout(() => { if (J && J.online) iniciarTreino(true); }, 50);
+  J.roteiro = gerarRoteiro(J.semente, etapa, J.ids.length, J.facil);
   J.cena = { semente: J.semente + etapa * 101, tema: J.tema, pedacos: new Map(), onPedaco: (k, p) => criarTerrestres(k, p) };
   J.chao.clear(); J.mortos.clear(); J.itens.clear(); J.balasInim = []; J.crateras = [];
   J.climaTipo = J.clima ? CL.climaDaEtapa(J.semente, etapa, J.tema) : null; J.avisouClima = false; J.raioVisto = 0;
@@ -495,18 +500,18 @@ function comecarEtapa(etapa, inicio) {
   if (fase === 'porta') { fase = 'jogo'; mostrar(null); tocarMusica(true); montarEquipe(); }
 }
 function criarTerrestres(k, p) {
-  if (k < 2) return;
-  const dif = Math.min(1, 0.45 + J.etapa * 0.12);
+  if (k < 2 || (J && J.treino)) return;
+  const dif = J.facil ? 0.35 : Math.min(1, 0.45 + J.etapa * 0.12);
   p.spots.forEach((s, i) => {
     if (A.hash2(k, i, J.semente + 5) > dif * (s.tipo === 'tanq' ? 0.55 : 0.7)) return;
     const id = `g${J.etapa}x${k}x${i}`, base = TIPO[s.tipo];
     const hpM = (1 + 0.55 * (J.ids.length - 1)) * (1 + 0.22 * (J.etapa - 1));
-    J.chao.set(id, { id, tipo: s.tipo, wx: s.x, wy: p.wy0 - s.j, hp: Math.ceil(base.hp * hpM), r: base.r, pts: base.pts, ang: Math.floor(A.hash2(i, k, 9) * 4) * Math.PI / 2, per: 2.4 + A.hash2(k, i, 3) * 1.2, ph: A.hash2(i, k, 4) * 3, chao: true });
+    J.chao.set(id, { id, tipo: s.tipo, wx: s.x, wy: p.wy0 - s.j, hp: Math.ceil(base.hp * hpM), r: base.r, pts: base.pts, ang: Math.floor(A.hash2(i, k, 9) * 4) * Math.PI / 2, per: (J.facil ? 3.6 : 2.4) + A.hash2(k, i, 3) * 1.2, ph: A.hash2(i, k, 4) * 3, chao: true });
   });
 }
 const agoraMs = () => (J && J.online ? rede.agora() : Date.now());
 const tempoEtapa = () => (agoraMs() - J.inicio) / 1000;
-const rolagem = t => t * VEL;
+const rolagem = t => t * VEL + (J && J.rolX || 0);   // rolX: o quanto o chão andou durante o treino
 const telaY = (wy, S) => S + H - wy;
 
 function vidaDe(e) {
@@ -540,7 +545,8 @@ function alvoPara(id, k) {
 function balaInim(x, y, ang, v) { J.balasInim.push({ x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, zc: J.deChao ? performance.now() : 0 }); }
 
 function dispararInimigo(e, x, y, k, t) {
-  const v = 60 * (1 + 0.08 * (J.etapa - 1));
+  const v = 60 * (1 + 0.08 * (J.etapa - 1)) * (J.facil ? 0.8 : 1);
+  if (J.facil && e.tipo === 'chefe' && k % 3 === 2) return;   // chefão da etapa fácil atira menos
   const [tx, ty] = alvoPara(e.id, k);
   const a = Math.atan2(ty - y, tx - x);
   const f = e.fogo;
@@ -669,7 +675,7 @@ function proximaEtapa() {
 // ---------- esquiva ----------
 function esquivar() {
   const p = J && J.p, agora = J ? agoraMs() : 0;
-  if (!p || !p.vivo || fase !== 'jogo' || J.pausa || tempoEtapa() < 0 || agora < p.giroCd) return;
+  if (!p || !p.vivo || fase !== 'jogo' || J.pausa || (tempoEtapa() < 0 && !J.treino) || agora < p.giroCd) return;
   const tipo = BONUS.manobra in LJ.MANOBRAS ? BONUS.manobra : 'giro', MN = LJ.MANOBRAS[tipo];
   p.giroTipo = tipo; p.giroIni = agora;
   p.giroAte = agora + MN.dur; p.giroCd = agora + MN.cd * BONUS.recarga; p.giroDir = p.ultDir || 1;
@@ -701,7 +707,7 @@ function soltarRastro(tipo, x, y) {
 // ---------- bomba ----------
 function soltarBomba() {
   const p = J && J.p;
-  if (!p || !p.vivo || p.bombas <= 0 || fase !== 'jogo' || J.pausa || tempoEtapa() < 0) return;
+  if (!p || !p.vivo || p.bombas <= 0 || fase !== 'jogo' || J.pausa || (tempoEtapa() < 0 && !J.treino)) return;
   p.bombas--; p.bombaN++;
   efeitoBomba(p.x, p.y, true);
   atualizarHud(true);
@@ -732,6 +738,8 @@ function ativos(t) {
 function morrer() {
   const p = J.p;
   if (rede.LOCAL && PARAMS.has('imortal')) { p.inv = agoraMs() + 500; return; }
+  // chefão já caiu: ninguém morre no caminho de volta pro porta-aviões
+  if (J.chefeMorto) { p.inv = agoraMs() + 500; return; }
   if (p.escudo) {
     p.escudo = false; p.inv = agoraMs() + 1200; som('item');
     for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; J.part.push({ tipo: 'p', x: p.x + Math.cos(a) * 11, y: p.y + Math.sin(a) * 11, vx: Math.cos(a) * 50, vy: Math.sin(a) * 50, vida: 0.4, max: 0.4, cor: '#7fe3ff' }); }
@@ -769,13 +777,14 @@ function quadro(agora) {
 }
 
 function atualizar(dt) {
+  if (J.treino) atualizarTreino(dt);
   const t = tempoEtapa(), S = rolagem(t), agora = agoraMs(), p = J.p;
   if (J.tUlt == null) J.tUlt = t;
   const t0 = J.tUlt; J.tUlt = t;
 
   // contagem
   const cont = $('contagem');
-  if (t < 0) { cont.hidden = false; cont.textContent = t < -3 ? '' : Math.ceil(-t); }
+  if (t < 0) { cont.hidden = !!J.treino; cont.textContent = t < -3 ? '' : Math.ceil(-t); }
   else if (t < 1) { cont.hidden = false; cont.textContent = 'JÁ!'; }
   else cont.hidden = true;
   if (t >= 0 && !J.mostrouEtapa) { J.mostrouEtapa = true; banner(`ETAPA ${J.etapa}`, A.TEMAS[J.tema].nome, 2200); }
@@ -828,7 +837,7 @@ function atualizar(dt) {
       if (p.cdAla <= 0 && t >= 0) { p.cdAla = 0.2; p.ala.forEach(a => J.balas.push({ x: a.x, y: a.y - 4, vx: 0, vy: -300, tipo: 'l', dmg: 0.8 })); }
     }
     const atiraManobra = !(agora < p.giroAte && !LJ.MANOBRAS[p.giroTipo].atira);
-    if (t >= 0 && atiraManobra) { p.cd -= dt; if (p.cd <= 0) atirar(p, J.balas, false, p.x, p.y); }
+    if ((t >= 0 || J.treino) && atiraManobra) { p.cd -= dt; if (p.cd <= 0) atirar(p, J.balas, false, p.x, p.y); }
     // mísseis de apoio
     if (BONUS.apoio && t >= 0) {
       p.apoioT -= dt;
@@ -979,7 +988,7 @@ function atualizar(dt) {
   if (!J.fim) {
     const euFora = p.fora;
     const outrosFora = J.ids.every(uid => uid === J.eu || !J.rem[uid] || (J.rem[uid].vi <= 0 && !J.rem[uid].v) || (M.players[uid] && M.players[uid].online === false));
-    if (euFora && outrosFora && agora - p.morteEm > 1800) terminar();
+    if (euFora && outrosFora && agora - p.morteEm > 1800 && !J.chefeMorto) terminar();
   }
 
   J.hudT -= dt; if (J.hudT <= 0) { J.hudT = 0.2; atualizarHud(); }
@@ -1200,7 +1209,7 @@ function desenharJato(uid, x, y, tempo, eu) {
   const k = kitDe(uid);
   if (k.m3d && N3.pronto(k.m3d)) {
     const r = ROT || {};
-    N3.desenhar(ctx, k.m3d, x, y + (r.dy || 0), 21.6 * (r.esc || 1) * (k.tam3d || 1), { cor: k.cor, roll: r.roll || 0, pitch: r.pitch || 0, tempo, fy: FY });
+    N3.desenhar(ctx, k.m3d, x, y + (r.dy || 0), 21.6 * (r.esc || 1) * (k.tam3d || 1), { cor: k.cor, cor2: k.cor2, ...k.vis, roll: r.roll || 0, pitch: r.pitch || 0, tempo, fy: FY });
     if (eu && J && J.ids.length > 1) { ctx.fillStyle = k.cor; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 9, 3, 1); }
     return;
   }
@@ -1296,7 +1305,7 @@ function desenharVitrine() {
     noPlano(x, y, C.CAM.ALT, () => {
       const f = Math.floor(tempo * 20) % 2;
       ctx.fillStyle = f ? '#ffb347' : '#fff08a'; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 9, 3, 2 + f);
-      if (!(kv.m3d && N3.desenhar(ctx, kv.m3d, x, y, 21.6 * (kv.tam3d || 1), { cor: kv.cor, roll: Math.cos(tempo * 0.7) * 0.35, tempo, fy: FY }))) A.desenharAviao(ctx, kv, x, y, tempo);
+      if (!(kv.m3d && N3.desenhar(ctx, kv.m3d, x, y, 21.6 * (kv.tam3d || 1), { cor: kv.cor, cor2: kv.cor2, ...kv.vis, roll: Math.cos(tempo * 0.7) * 0.35, tempo, fy: FY }))) A.desenharAviao(ctx, kv, x, y, tempo);
     });
   }
   ctx.imageSmoothingEnabled = true; NV.desenharNuvens(ctx, nuvs, telaY, S, null, H, -999, -999); ctx.imageSmoothingEnabled = false;
@@ -1355,7 +1364,7 @@ function terminar(vitoria) {
   J.fim = true; fase = 'fimjogo'; J.vitoria = !!vitoria;
   J.creditosRun = (J.creditosRun || 0) + depositar();
   setTimeout(() => { if (!J || J.fim) tocarMusica(false); }, 1200);
-  setTimeout(() => { if (J && J.fim) { fase = 'fim'; desenharFim(); mostrar('telaFim'); } }, 1400);
+  setTimeout(() => { if (J && J.fim) { fase = 'fim'; desenharFim(); mostrar('telaFim'); dicaHangar(); } }, 1400);
   ganharXP(Math.min(20, 3 + J.etapa * 2 + Math.floor(J.p.pts / 20000) + (vitoria ? 5 : 0)));
 }
 function desenharFim() {
@@ -1436,7 +1445,7 @@ function pausar(on) {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && J && !J.online) pausar(true); });
 $('btnContinuar').onclick = () => pausar(false);
-$('btnDesistir').onclick = () => { tocarMusica(false); J = null; fase = 'inicio'; mostrar('telaInicio'); };
+$('btnDesistir').onclick = () => { $('treino').hidden = true; tocarMusica(false); J = null; fase = 'inicio'; mostrar('telaInicio'); };
 $('btnSairJogo').onclick = () => {
   if (J && !J.online) { pausar(true); return; }
   if (confirm('Sair da partida? Seu avião sai da equipe.')) sairDaPartida();
@@ -1447,10 +1456,89 @@ $('btnSairJogo').onclick = () => {
 // =====================================================================
 let climaSolo = false;
 try { climaSolo = localStorage.getItem('rs_clima') === '1'; } catch {}
-function comecarSolo() {
+function comecarSolo(treino) {
   M.code = null;
   novaPartida({ semente: Math.floor(Math.random() * 1e9), inicio: Date.now() + 3200, online: false, clima: climaSolo });
+  if (treino || !jaFez('rs_treino')) iniciarTreino(false);
 }
+// =====================================================================
+//                    TREINO (primeira vez) E DICAS
+// =====================================================================
+const jaFez = k => { try { return !!localStorage.getItem(k); } catch { return true; } };
+const marcar = k => { try { localStorage.setItem(k, '1'); } catch {} };
+const TOQUE = matchMedia('(pointer: coarse)').matches;
+const PASSOS = [
+  { tit: 'MOVER', txt: TOQUE ? 'Arraste o dedo em qualquer lugar da tela: a nave vai junto. Experimente voar pra todo lado!' : 'Use as setas (ou W A S D) pra voar pra todo lado.', feito: T => T.dist > 160 },
+  { tit: 'ATIRAR', txt: 'Você não precisa apertar nada pra atirar: a nave atira sozinha o tempo todo. Seu trabalho é se posicionar embaixo dos inimigos e fugir dos tiros.', feito: T => T.tempo > 4.5 },
+  { tit: 'ESQUIVAR', txt: TOQUE ? 'Toque no botão azul ↻. A nave dá um giro rápido pro lado e, durante o giro, nada acerta ela. Atravesse esses tiros rosa girando! Depois o botão leva uns 2 segundos pra recarregar.' : 'Aperte Shift (ou C). A nave dá um giro rápido pro lado e, durante o giro, nada acerta ela. Atravesse esses tiros rosa girando! Depois leva uns 2 segundos pra recarregar.',
+    botao: 'btnGiro', tiros: 'mira', feito: T => T.giros >= 2 },
+  { tit: 'BOMBA', txt: (TOQUE ? 'Toque no botão vermelho B. ' : 'Aperte X (ou espaço). ') + 'A bomba explode a tela toda: apaga todos os tiros inimigos e machuca todo mundo que estiver nela, inclusive o chefão. Você tem poucas, então guarde pra quando apertar!',
+    botao: 'btnBomba', tiros: 'anel', feito: T => T.bombas >= 1 && T.depois > 1.5 },
+  { tit: 'ITENS', txt: 'Os aviões VERMELHOS soltam itens. A letra da arma troca de cor sozinha: laranja = Leque, azul = Laser, verde = Míssil. Pegar a mesma cor deixa a arma mais forte. Também tem B (bomba), + (vida), S (escudo), A (ajudantes) e F (fúria).', ok: true },
+];
+function iniciarTreino(online) {
+  if (!J) return;
+  J.treino = online ? null : { passo: -1, dist: 0, tempo: 0, giros: 0, bombas: 0, depois: 0, tiroT: 0 };
+  J.dicasOnline = online ? { passo: 0, t: 0 } : null;
+  $('treino').hidden = false;
+  if (online) mostrarPasso(0, true); else avancarTreino();
+}
+function mostrarPasso(i, online) {
+  const P = PASSOS[i];
+  $('treinoPasso').textContent = `TREINO ${i + 1}/${PASSOS.length}`;
+  $('treinoTit').textContent = P.tit; $('treinoTxt').textContent = P.txt;
+  $('treinoOk').hidden = !(P.ok || online); $('treinoOk').textContent = i === PASSOS.length - 1 ? (online ? 'Entendi' : 'Bora pra fase 1!') : 'Próximo';
+  $('treinoPular').hidden = !!online;
+  ['btnGiro', 'btnBomba'].forEach(b => $(b).classList.toggle('destaque', P.botao === b));
+}
+function avancarTreino() {
+  const T = J && J.treino; if (!T) return;
+  T.passo++; T.tempo = 0; T.depois = 0;
+  if (T.passo >= PASSOS.length) { fimTreino(); return; }
+  mostrarPasso(T.passo, false); som('item');
+}
+function fimTreino() {
+  marcar('rs_treino');
+  $('treino').hidden = true; ['btnGiro', 'btnBomba'].forEach(b => $(b).classList.remove('destaque'));
+  if (!J) return;
+  if (J.treino) { J.treino = null; J.balasInim = []; J.p.bombas = Math.max(J.p.bombas, 3); J.p.giroCd = 0; J.p.inv = agoraMs() + 3600; J.inicio = agoraMs() + 3200; J.tUlt = null; atualizarHud(true); }
+  J.dicasOnline = null;
+}
+function atualizarTreino(dt) {
+  const T = J.treino, p = J.p, P = PASSOS[T.passo];
+  J.inicio = agoraMs() + 3200; J.tUlt = null;            // o relógio da etapa fica parado antes da largada...
+  J.rolX = (J.rolX || 0) + VEL * dt;                       // ...mas o chão continua passando
+  p.inv = Math.max(p.inv, agoraMs() + 400);                // no treino nada mata
+  T.tempo += dt;
+  if (T.px != null) T.dist += Math.hypot(p.x - T.px, p.y - T.py); T.px = p.x; T.py = p.y;
+  if (p.giroIni && p.giroIni !== T.ultGiro) { T.ultGiro = p.giroIni; if (T.passo === 2) T.giros++; }
+  if (p.bombaN !== T.ultBomba) { if (T.ultBomba != null && T.passo === 3) { T.bombas++; p.bombas = 3; } T.ultBomba = p.bombaN; }
+  if (T.bombas) T.depois += dt;
+  // tiros de mentira pra treinar
+  if (P && P.tiros && (T.tiroT -= dt) <= 0) {
+    if (P.tiros === 'mira') { T.tiroT = 1.1; const x0 = 30 + Math.random() * (W - 60), a = Math.atan2(p.y - 10, p.x - x0); [-0.2, 0, 0.2].forEach(d => J.balasInim.push({ x: x0, y: 10, vx: Math.cos(a + d) * 70, vy: Math.sin(a + d) * 70, zc: 0 })); }
+    else { T.tiroT = 1.6; const x0 = 40 + Math.random() * (W - 80); for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; J.balasInim.push({ x: x0, y: 150, vx: Math.cos(a) * 45, vy: Math.sin(a) * 45, zc: 0 }); } }
+  }
+  if (P && !P.ok && P.feito(T)) { if (!T.okEm) T.okEm = T.tempo; if (T.tempo - T.okEm > 0.6) { T.okEm = 0; avancarTreino(); } }
+}
+$('treinoOk').onclick = () => {
+  if (J && J.treino) avancarTreino();
+  else if (J && J.dicasOnline) { const D = J.dicasOnline; D.passo++; if (D.passo >= PASSOS.length) fimTreino(); else mostrarPasso(D.passo, true); }
+};
+$('treinoPular').onclick = () => fimTreino();
+$('btnTutorial').onclick = () => { audio && audio(); comecarSolo(true); };
+// explicação do hangar: aparece uma vez, na primeira vez que a pessoa morre ou vence uma etapa
+function dicaHangar() {
+  if (jaFez('rs_dicaHangar')) return;
+  marcar('rs_dicaHangar');
+  $('dicaTit').textContent = 'COMO FICAR MAIS FORTE';
+  $('dicaTxt').innerHTML = '<p>Cada <b>10 pontos</b> que você faz viram <b>1 crédito</b>. Eles ficam guardados pra sempre, mesmo quando você perde.</p>'
+    + '<p>Gaste os créditos no <b>Hangar</b> (no porta-aviões entre as fases, ou no botão ⚓ do menu):</p>'
+    + '<p>• <b>Ataque</b>: mais dano, tiro mais rápido, canhões laterais, tiro traseiro, mísseis automáticos.<br>• <b>Defesa</b>: mais bombas, escudo no começo, vida extra, ímã de itens.<br>• <b>Manobras</b>: troque o giro por turbo, looping, salto ou escudo-reflexo.<br>• <b>Visual</b>: pinturas, rastros, emblemas e peças pra nave.</p>'
+    + '<p>Tudo que você compra continua valendo nas próximas partidas.</p>';
+  $('dica').hidden = false;
+}
+$('dicaOk').onclick = () => { $('dica').hidden = true; };
 const linkSala = code => location.origin + location.pathname + '?sala=' + code + (rede.LOCAL ? '&local=1' : '');
 async function garantirNome() {
   if (PERFIL.tag) return true;
@@ -1594,6 +1682,7 @@ function abrirPorta(modo) {
     som('item');
   }
   fase = 'porta'; mostrar('telaPorta');
+  if (modo !== 'menu') dicaHangar();
   $('telaPorta').scrollTop = 0;
   desenharPortaUI(true);
   requestAnimationFrame(animarPorta);
@@ -1608,7 +1697,7 @@ function animarPorta() {
   const n3 = (c, kit, X, Y, L, i) => {
     if (!kit.m3d || !N3.pronto(kit.m3d)) return false;
     c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(X, Y + L * 0.16, L * 0.42, L * 0.1, 0, 0, 7); c.fill();
-    return N3.desenhar(c, kit.m3d, X, Y, L * (kit.tam3d || 1), { cor: kit.cor, tempo: t + i, cam: 64, yaw: Math.sin(t * 0.5 + i) * 0.35 });
+    return N3.desenhar(c, kit.m3d, X, Y, L * (kit.tam3d || 1), { cor: kit.cor, cor2: kit.cor2, ...kit.vis, tempo: t + i, cam: 64, yaw: Math.sin(t * 0.5 + i) * 0.35 });
   };
   PO.desenhar(x, t, { kit: meuKit(), piloto: PL.piloto(PERFIL.look), quadro: PL.quadro(t), amigos, n3 });
   A.alisarCena(PORTA.cv, cvP.getContext('2d'));
@@ -1652,7 +1741,10 @@ function botaoItem(it) {
 function previa(it) {
   if (!['pintura', 'emblema', 'peca'].includes(it.equip)) return '';
   const vis = { ...LJ.visual(HG), [it.equip]: it.id.slice(2) };
-  return `<img alt="" src="${A.aviao(modeloReal(MEU_AVIAO.modelo, PERFIL.look), MEU_AVIAO.cor, vis).img.toDataURL()}">`;
+  const kt = A.aviao(modeloReal(MEU_AVIAO.modelo, PERFIL.look), MEU_AVIAO.cor, vis);
+  if (kt.m3d && N3.pronto(kt.m3d)) { const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d');
+    N3.desenhar(x, kt.m3d, 48, 48, 96 * 0.95, { cor: kt.cor, cor2: kt.cor2, ...kt.vis, cam: 50, yaw: 0.5 }); return `<img alt="" src="${c.toDataURL()}">`; }
+  return `<img alt="" src="${kt.img.toDataURL()}">`;
 }
 function cartao(it) {
   const n = LJ.nivel(HG, it.id), eq = it.equip && HG.eq[it.equip] === it.id;
@@ -1706,6 +1798,14 @@ $('btnComo').onclick = () => mostrar('telaComo');
 $('btnComoOk').onclick = () => mostrar('telaInicio');
 $('btnSom').onclick = () => { somLigado = !somLigado; try { localStorage.setItem('rs_som', somLigado ? '1' : '0'); } catch {} $('btnSom').textContent = 'Efeitos: ' + (somLigado ? 'sim' : 'não'); };
 $('btnMusica').onclick = () => alternarMusica();
+// trocar os botões de esquiva e bomba de lado (salvo no aparelho)
+function aplicarLados() {
+  const t = localStorage.getItem('rs_lados') === 'trocado';
+  document.body.classList.toggle('trocados', t);
+  $('btnLados').textContent = t ? 'Botões: bomba ◂ · esquiva ▸' : 'Botões: esquiva ◂ · bomba ▸';
+}
+$('btnLados').onclick = () => { try { localStorage.setItem('rs_lados', localStorage.getItem('rs_lados') === 'trocado' ? 'normal' : 'trocado'); } catch {} aplicarLados(); };
+aplicarLados();
 $('btnMusicaJogo').onclick = () => alternarMusica();
 $('btnCopiar').onclick = async () => { try { await navigator.clipboard.writeText(`Bora voar no Rasante! Sala ${M.code}: ${linkSala(M.code)}`); toast('Convite copiado!'); } catch { toast(linkSala(M.code), 4000); } };
 $('btnComecar').onclick = () => { audio(); comecarOnline().catch(e => toast('Não deu: ' + (e.message || e))); };
