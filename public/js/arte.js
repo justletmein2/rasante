@@ -82,6 +82,31 @@ export function suavizarTudo(v) {
   return v;
 }
 export const LW = img => img.lw || img.width, LH = img => img.lh || img.height;
+// versão rápida, pra cena animada do porta-aviões: alisa um canvas inteiro a cada quadro (4x)
+const buf = {};
+function s2x(src32, w, h, dst32) {
+  const W2 = w * 2;
+  for (let j = 0; j < h; j++) {
+    const jm = j > 0 ? j - 1 : 0, jp = j < h - 1 ? j + 1 : h - 1;
+    for (let i = 0; i < w; i++) {
+      const im = i > 0 ? i - 1 : 0, ip = i < w - 1 ? i + 1 : w - 1;
+      const P = src32[j * w + i], A = src32[jm * w + i], B = src32[j * w + ip], C = src32[j * w + im], D = src32[jp * w + i];
+      const o = (2 * j) * W2 + 2 * i;
+      dst32[o] = C === A && C !== D && A !== B ? A : P;
+      dst32[o + 1] = A === B && A !== C && B !== D ? B : P;
+      dst32[o + W2] = D === C && D !== B && C !== A ? C : P;
+      dst32[o + W2 + 1] = B === D && B !== A && D !== C ? D : P;
+    }
+  }
+}
+export function alisarCena(src, dstCtx) {
+  const w = src.width, h = src.height, k = w + 'x' + h;
+  if (!buf[k]) buf[k] = { m: new Uint32Array(w * h * 4), f: new ImageData(w * 4, h * 4) };
+  const s32 = new Uint32Array(src.getContext('2d').getImageData(0, 0, w, h).data.buffer);
+  const B = buf[k], f32 = new Uint32Array(B.f.data.buffer);
+  s2x(s32, w, h, B.m); s2x(B.m, w * 2, h * 2, f32);
+  dstCtx.putImageData(B.f, 0, 0);
+}
 
 // ---------- jato do jogador (preto com faixa colorida, nariz pra cima) ----------
 const JATO = [
@@ -323,17 +348,11 @@ export function explosoes() {
   return Q;
 }
 export function cratera() {
-  const [c, x] = tela(14, 12);
-  const id = x.createImageData(14, 12);
-  const cs = [rgb('#1a1612'), rgb('#3a2c22'), rgb('#5a4630')];
-  for (let j = 0; j < 12; j++) for (let i = 0; i < 14; i++) {
-    const d = Math.hypot((i - 6.5) / 7, (j - 5.5) / 6);
-    if (d > 1 || (d > 0.75 && bayer(i, j) > 0)) continue;
-    const cc = cs[Math.max(0, Math.min(2, Math.floor(d * 2.6 + bayer(i, j))))];
-    const p = (j * 14 + i) * 4; id.data[p] = cc[0]; id.data[p + 1] = cc[1]; id.data[p + 2] = cc[2]; id.data[p + 3] = 230;
-  }
-  x.putImageData(id, 0, 0);
-  return c;
+  const [c, x] = tela(56, 48);
+  const g = x.createRadialGradient(27, 23, 2, 28, 24, 26);
+  g.addColorStop(0, 'rgba(18,14,12,.95)'); g.addColorStop(0.45, 'rgba(40,30,24,.85)'); g.addColorStop(0.8, 'rgba(80,62,44,.45)'); g.addColorStop(1, 'rgba(80,62,44,0)');
+  x.fillStyle = g; x.beginPath(); x.ellipse(28, 24, 27, 23, 0, 0, 6.283); x.fill();
+  c.lw = 14; c.lh = 12; return c;
 }
 
 // ---------- terreno ----------
@@ -513,7 +532,7 @@ export function gerarPedaco(k, semente, tema, W, CH) {
           if (tema === 0 && b >= 1 && b <= 2 && q > 0.972) props.push({ x: i, j, tipo: 'palmeira', v: q });
           else if (tema === 2 && b === 1 && q > 0.94) props.push({ x: i, j, tipo: 'pinheiro', v: q });
           else if (tema === 1 && b === 3 && q > 0.965) props.push({ x: i, j, tipo: 'pilar', v: q });
-          else if (tema === 0 && b === 0 && q > 0.9993) props.push({ x: i, j, tipo: 'farol', v: q });
+          else if (tema === 0 && b === 0 && q > 0.9997) props.push({ x: i, j, tipo: 'farol', v: q });
           else if (tema === 4 && b === 3 && q > 0.975) props.push({ x: i, j, tipo: 'vulcao', v: q });
           else if (tema === 4 && b === 1 && q > 0.985) props.push({ x: i, j, tipo: 'rocha', v: q });
         }
@@ -622,7 +641,7 @@ export function gerarPedacoHD(k, semente, tema, W, CH, M, Q) {
         if (tema === 0 && b >= 1 && b <= 2 && q > 0.986) props.push({ x: i, j, tipo: 'palmeira', v: q });
         else if (tema === 2 && b === 1 && q > 0.94) props.push({ x: i, j, tipo: 'pinheiro', v: q });
         else if (tema === 1 && b === 3 && q > 0.965) props.push({ x: i, j, tipo: 'pilar', v: q });
-        else if (tema === 0 && b === 0 && q > 0.9993) props.push({ x: i, j, tipo: 'farol', v: q });
+        else if (tema === 0 && b === 0 && q > 0.9997) props.push({ x: i, j, tipo: 'farol', v: q });
         else if (tema === 4 && b === 3 && q > 0.975) props.push({ x: i, j, tipo: 'vulcao', v: q });
         else if (tema === 4 && b === 1 && q > 0.985) props.push({ x: i, j, tipo: 'rocha', v: q });
       }

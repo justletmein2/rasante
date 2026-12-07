@@ -1518,9 +1518,12 @@ function abrirPorta(modo) {
 }
 function animarPorta() {
   if (fase !== 'porta') return;
-  const x = $('portaCv').getContext('2d'), t = performance.now() / 1000;
+  const cvP = $('portaCv'); if (cvP.width !== 1280) { cvP.width = 1280; cvP.height = 800; }
+  if (!PORTA.cv) PORTA.cv = Object.assign(document.createElement('canvas'), { width: 320, height: 200 });
+  const x = PORTA.cv.getContext('2d'), t = performance.now() / 1000;
   const amigos = J && J.online ? J.ids.filter(u => u !== J.eu).map((u, i) => ({ kit: kitDe(u), piloto: PL.piloto((M.players[u] || {}).look), quadro: PL.quadro(t + i * 1.3 + 0.7) })) : [];
   PO.desenhar(x, t, { kit: meuKit(), piloto: PL.piloto(PERFIL.look), quadro: PL.quadro(t), amigos });
+  A.alisarCena(PORTA.cv, cvP.getContext('2d'));
   requestAnimationFrame(animarPorta);
 }
 const fmt = n => Math.floor(n).toLocaleString('pt-BR');

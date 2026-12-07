@@ -2,9 +2,24 @@
 
 - Fale em português com o Lucas. Ele não é programador: explique em termos simples
   e diga o que ele precisa fazer, se houver algo. Ele prefere que você discorde com franqueza.
-- Rasante é um jogo de nave de rolagem vertical (estilo Twin Cobra), cooperativo até 4 pessoas,
-  com visual pixel art 16-bit inspirado no clima do Storm (storm.game): mar azul com brilhos, ilhas
-  com pontilhado, jato preto com faixa laranja, painéis azul-marinho com detalhe laranja. Arte toda original, feita por código.
+- Rasante é um jogo de nave de rolagem vertical (estilo Twin Cobra), cooperativo até 4 pessoas.
+  ARTE (dez/2026, escolha do Lucas): "estilo 4" = desenho LISO em alta + leve filtro de pixel (o canvas tem
+  W*Q pixels, Q=2.5, e é ampliado com image-rendering: pixelated). Câmera INCLINADA 35° vendo à frente.
+  Jato preto com faixa laranja, painéis azul-marinho com detalhe laranja. Arte toda original, feita por código.
+- Motor da câmera (`public/js/camera.js`): a lógica do jogo continua num plano 192 x H (nada de regra mudou);
+  `proj(x, y, z)` leva pro ecrã (z=0 chão, z=CAM.ALT altura dos aviões); `linhaDoChao(sy)` faz o chão em perspectiva
+  (cada faixa de 2 px da tela pega uma linha do pedaço de chão). No jogo.js, `noPlano(x, y, z, fn)` desenha qualquer
+  coisa com a perspectiva. Ângulo, campo de visão e altura: `CAM.ang`, `CAM.fov`, `CAM.ALT` (mudar é só trocar o número).
+- Terreno: `A.gerarPedacoHD` (liso, mais largo que a tela: margem MARG=80 dos dois lados). Objetos altos em 3D de
+  verdade: `A.prop3D` / `A.sombraProp3D` (palmeira, pinheiro, pilar, farol, prédio com faces e janelas, vulcão, rocha, iceberg).
+- Sprites antigos (inimigos, itens, chefões, explosões, aviões) passam por `A.suavizar` (Scale2x duas vezes = 4x) e
+  guardam o tamanho lógico em `img.lw/lh`; use `A.LW/A.LH` e sempre desenhe com tamanho explícito. As naves do jogador
+  vão virar MODELOS 3D que o Lucas vai mandar (.glb) — por enquanto são os pixel art alisados.
+- Nuvens (`public/js/nuvens.js`): centenas de bolinhas com luz de um lado só (o Lucas preferiu círculos a ruído),
+  ~22% de variação, algumas emendadas, torres de cumulonimbus em fatias de altura, nuvens baixas que a nave atravessa
+  (véu branco), sombra grande e borrada no chão. Cada nuvem é desenhada uma vez (cache) e só carimbada.
+- Tiros: os do jogador descem até alvos no chão; os dos canhões do chão sobem até a altura dos aviões (só visual).
+- Porta-aviões: a cena 320x200 é alisada a cada quadro (`A.alisarCena`) num canvas 1280x800.
 - Usa o MESMO projeto Firebase do Forma Palavras (`caca-palavras-6cd16`), num caminho próprio
   (`rasante/rooms/...`), e o mesmo perfil/boneco. Não quebre os outros jogos.
 - Nunca mexa no Aura Battle (`duels-game`) nem no Firebase dele.
