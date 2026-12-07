@@ -1162,8 +1162,8 @@ function desenharJato(uid, x, y, tempo, eu) {
   const k = kitDe(uid);
   if (k.m3d && N3.pronto(k.m3d)) {
     const r = ROT || {};
-    N3.desenhar(ctx, k.m3d, x, y + (r.dy || 0), 36 * (r.esc || 1), { cor: k.cor, roll: r.roll || 0, pitch: r.pitch || 0, tempo, fy: FY });
-    if (eu && J && J.ids.length > 1) { ctx.fillStyle = k.cor; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 14, 3, 1); }
+    N3.desenhar(ctx, k.m3d, x, y + (r.dy || 0), 21.6 * (r.esc || 1), { cor: k.cor, roll: r.roll || 0, pitch: r.pitch || 0, tempo, fy: FY });
+    if (eu && J && J.ids.length > 1) { ctx.fillStyle = k.cor; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 9, 3, 1); }
     return;
   }
   // fogo da turbina
@@ -1193,7 +1193,7 @@ function desenharPiloto(uid, x, y, tempo, eu, ex) {
     ctx.globalAlpha = ga;
     if (ex.giro && ex.mn === 'reflexo') { const r = 18 + Math.sin(tempo * 30) * 1.5; ctx.strokeStyle = 'rgba(127,227,255,.95)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = 'rgba(127,227,255,.15)'; ctx.fill(); }
     if (ex.giro && ex.mn === 'turbo') { ctx.fillStyle = '#fff08a'; ctx.fillRect(x - 1, y + 12, 3, 6); ctx.fillStyle = '#ff6a1a'; ctx.fillRect(x, y + 18, 1, 4); }
-    if (ex.escudo) { ctx.strokeStyle = Math.floor(tempo * 6) % 2 ? 'rgba(127,227,255,.9)' : 'rgba(191,243,255,.7)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.stroke(); }
+    if (ex.escudo) { ctx.strokeStyle = Math.floor(tempo * 6) % 2 ? 'rgba(127,227,255,.9)' : 'rgba(191,243,255,.7)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.stroke(); }
     return;
   }
   if (ex.furia) { ctx.fillStyle = Math.floor(tempo * 16) % 2 ? '#ff3d7f' : '#ffb347'; for (let i = 0; i < 3; i++) ctx.fillRect(Math.round(x + (A.hash2(i, Math.floor(tempo * 12), 3) - 0.5) * 14), Math.round(y + 6 + A.hash2(i, Math.floor(tempo * 12), 5) * 8), 1, 2); }
@@ -1258,7 +1258,7 @@ function desenharVitrine() {
     noPlano(x, y, C.CAM.ALT, () => {
       const f = Math.floor(tempo * 20) % 2;
       ctx.fillStyle = f ? '#ffb347' : '#fff08a'; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 9, 3, 2 + f);
-      if (!(kv.m3d && N3.desenhar(ctx, kv.m3d, x, y, 36, { cor: kv.cor, roll: Math.cos(tempo * 0.7) * 0.35, tempo, fy: FY }))) A.desenharAviao(ctx, kv, x, y, tempo);
+      if (!(kv.m3d && N3.desenhar(ctx, kv.m3d, x, y, 21.6, { cor: kv.cor, roll: Math.cos(tempo * 0.7) * 0.35, tempo, fy: FY }))) A.desenharAviao(ctx, kv, x, y, tempo);
     });
   }
   ctx.imageSmoothingEnabled = true; NV.desenharNuvens(ctx, nuvs, telaY, S, null, H, -999, -999); ctx.imageSmoothingEnabled = false;
