@@ -777,7 +777,7 @@ function drone(C) {
 export const MODELOS = {
   jato: { nome: 'Jato', linhas: JATO, cab: 6, m3d: 'jatoa' },
   delta: { nome: 'Delta', linhas: DELTA, cab: 5, vidro: [1, 3] },
-  helice: { nome: 'Hélice', linhas: HELICE, cab: 4, helice: true, vidro: [1, 2] },
+  helice: { nome: 'Monomotor', linhas: HELICE, cab: 4, helice: true, vidro: [1, 2], m3d: 'monob', tam3d: 1.05 },
   foguete: { nome: 'Foguete', linhas: FOGUETE, cab: 7, fogoGrande: true, vidro: [3, 3], m3d: 'foguetec', tam3d: 1.25 },
   disco: { nome: 'Disco', fazer: disco, cab: 5, semFogo: true, raio: true, m3d: 'discob', tam3d: 0.9 },
   drone: { nome: 'Drone', fazer: drone, cab: 9, vidro: [3, 2], semFogo: true, rotores: [[4, 4], [16, 4], [4, 14], [16, 14]], m3d: 'droneb' },
