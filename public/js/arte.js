@@ -53,8 +53,35 @@ function sprite(linhas, troca = {}, espelho = true) {
 function pintar(img, cor) {
   const [c, x] = tela(img.width, img.height);
   x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = cor; x.fillRect(0, 0, c.width, c.height);
+  if (img.lw) { c.lw = img.lw; c.lh = img.lh; }
   return c;
 }
+// ---------- alisamento automático (Scale2x duas vezes = 4x): arredonda as escadinhas dos pixels ----------
+function scale2x(src) {
+  const w = src.width, h = src.height, sx = src.getContext('2d').getImageData(0, 0, w, h).data;
+  const [c, x] = tela(w * 2, h * 2), out = x.createImageData(w * 2, h * 2), o = out.data;
+  const px = (i, j) => { i = i < 0 ? 0 : i >= w ? w - 1 : i; j = j < 0 ? 0 : j >= h ? h - 1 : j; const p = (j * w + i) * 4; return (sx[p] << 24 | sx[p + 1] << 16 | sx[p + 2] << 8 | sx[p + 3]) >>> 0; };
+  const put = (i, j, v) => { const p = (j * w * 2 + i) * 4; o[p] = v >>> 24; o[p + 1] = (v >>> 16) & 255; o[p + 2] = (v >>> 8) & 255; o[p + 3] = v & 255; };
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const P = px(i, j), A = px(i, j - 1), B = px(i + 1, j), C = px(i - 1, j), D = px(i, j + 1);
+    put(2 * i, 2 * j, C === A && C !== D && A !== B ? A : P);
+    put(2 * i + 1, 2 * j, A === B && A !== C && B !== D ? B : P);
+    put(2 * i, 2 * j + 1, D === C && D !== B && C !== A ? C : P);
+    put(2 * i + 1, 2 * j + 1, B === D && B !== A && D !== C ? D : P);
+  }
+  x.putImageData(out, 0, 0); return c;
+}
+export function suavizar(c) {
+  if (!c || c.lw || !c.getContext) return c;
+  const o = scale2x(scale2x(c)); o.lw = c.width; o.lh = c.height; return o;
+}
+export function suavizarTudo(v) {
+  if (v instanceof HTMLCanvasElement) return suavizar(v);
+  if (Array.isArray(v)) return v.map(suavizarTudo);
+  if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = suavizarTudo(v[k]); return o; }
+  return v;
+}
+export const LW = img => img.lw || img.width, LH = img => img.lh || img.height;
 
 // ---------- jato do jogador (preto com faixa colorida, nariz pra cima) ----------
 const JATO = [
@@ -504,6 +531,110 @@ export function gerarPedaco(k, semente, tema, W, CH) {
   return { c, agua, spots, props, wy0 };
 }
 
+// ---------- terreno em alta (estilo liso) ----------
+const mix = (c1, c2, t) => [c1[0] + (c2[0] - c1[0]) * t, c1[1] + (c2[1] - c1[1]) * t, c1[2] + (c2[2] - c1[2]) * t];
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+function paleta(cs, p) { // p em 0..1 ao longo da lista de cores
+  const f = clamp01(p) * (cs.length - 1), i = Math.min(cs.length - 2, Math.floor(f));
+  return mix(cs[i], cs[i + 1], f - i);
+}
+function cidadeHD(u, v, s) {
+  const bx = Math.floor(u / QT), by = Math.floor(v / QT), lx = u - bx * QT, ly = v - by * QT;
+  if (lx < 5 || ly < 5) {
+    if ((lx > 2 && lx < 3 && ly >= 5 && ly % 6 < 3) || (ly > 2 && ly < 3 && lx >= 5 && lx % 6 < 3)) return CID.faixa;
+    const d2 = (lx - 4) ** 2 + (ly - 4) ** 2;
+    if (d2 < 0.8) return CID.poste;
+    if (d2 < 16) return mix(CID.luz, CID.rua, Math.sqrt(d2) / 4);
+    return CID.rua;
+  }
+  if (lx < 6 || ly < 6 || lx > QT - 1 || ly > QT - 1) return CID.calcada;
+  const q = hash2(bx, by, s + 70);
+  if (q < 0.18) { const t = vnoise(u / 2.2, v / 2.2, s + 72); return t > 0.7 ? CID.arvore : CID.praca[Math.min(2, Math.floor(t * 3))]; }
+  const pal = CID.telhados[Math.floor(hash2(bx, by, s + 71) * 4)];
+  if (lx < 7 || ly < 7 || lx > QT - 2 || ly > QT - 2) return pal[1];
+  const iu = Math.floor(u), iv = Math.floor(v);
+  return hash2(iu >> 1, iv >> 1, s + 73) > 0.95 ? CID.ar : hash2(iu, iv, s + 74) > 0.985 ? CID.janelinha : pal[0];
+}
+// pedaço de chão em alta: (W + 2M) x CH no plano, desenhado Q vezes maior. x do canvas = (x do plano + M) * Q
+export function gerarPedacoHD(k, semente, tema, W, CH, M, Q) {
+  const T = TEMAS_RGB[tema];
+  const LW = W + 2 * M, GW = LW + 3, GH = CH + 3;
+  const wy0 = (k + 1) * CH;
+  const hs = new Float32Array(GW * GH);
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) hs[j * GW + i] = altura(tema, i - 1 - M, wy0 - (j - 1), semente, W);
+  const H_ = (fx, fy) => { // bilinear no grid (fx, fy em unidades do plano, a partir do canto do pedaço)
+    const gx = fx + 1, gy = fy + 1, ix = Math.floor(gx), iy = Math.floor(gy), tx = gx - ix, ty = gy - iy, b = iy * GW + ix;
+    return (hs[b] * (1 - tx) + hs[b + 1] * tx) * (1 - ty) + (hs[b + GW] * (1 - tx) + hs[b + GW + 1] * tx) * ty;
+  };
+  const cw = Math.round(LW * Q), chh = Math.round(CH * Q);
+  const [c, x] = tela(cw, chh);
+  const id = x.createImageData(cw, chh), D = id.data;
+  for (let py = 0; py < chh; py++) {
+    const fy = py / Q, wy = wy0 - fy;
+    for (let px = 0; px < cw; px++) {
+      const fx = px / Q, u = fx - M, h = H_(fx, fy);
+      let cc;
+      if (h < T.mar) {
+        let p = clamp01((h - T.fundo) / (T.mar - T.fundo));
+        const onda = vnoise(u / 7, wy / 1.6, semente + 3);
+        p = clamp01(p + (onda > 0.78 ? (onda - 0.78) * 1.4 : 0));
+        cc = paleta(T.agua, p * 0.84);
+        const praia = (h - (T.mar - 0.016)) / 0.016;
+        if (praia > 0) cc = mix(cc, T.espuma, clamp01(praia * 1.4));
+      } else if (tema === 3) {
+        cc = cidadeHD(u, wy, semente);
+      } else {
+        let b = 0;
+        for (let q = 0; q < T.bandas.length; q++) if (h >= T.bandas[q][0]) b = q;
+        const hn = H_(fx - 0.8, fy - 0.8), sh = (h - hn) * 30;
+        const tom = clamp01(0.5 + sh * 0.55 + (vnoise(u / 1.6, wy / 1.6, semente + 11) - 0.5) * (b >= 1 ? 0.55 : 0.2));
+        cc = paleta(T.bandas[b][1], tom);
+        // emenda suave com a faixa de cima
+        if (b + 1 < T.bandas.length) { const d = (T.bandas[b + 1][0] - h) / 0.008; if (d < 1) cc = mix(paleta(T.bandas[b + 1][1], tom), cc, clamp01(d) * 0.5 + 0.5); }
+      }
+      const p4 = (py * cw + px) * 4;
+      D[p4] = cc[0]; D[p4 + 1] = cc[1]; D[p4 + 2] = cc[2]; D[p4 + 3] = 255;
+    }
+  }
+  x.putImageData(id, 0, 0);
+  // inimigos no chão e objetos altos: mesmos critérios de antes (no plano)
+  const spots = [], props = [];
+  for (let j = 0; j < CH; j++) {
+    const wy = wy0 - j;
+    for (let i = -M + 2; i < W + M - 2; i++) {
+      const h = hs[(j + 1) * GW + i + M + 1], hn = hs[j * GW + i + M];
+      const dentro = i >= 0 && i < W;
+      if (h < T.mar) {
+        if (tema === 2 && (i * 13 + wy * 7) % 11 === 0 && h < T.fundo + 0.04 && hash2(i, wy, semente + 44) > 0.9965) props.push({ x: i, j, tipo: 'iceberg', v: 0.5 });
+        continue;
+      }
+      if (tema === 3) {
+        const bx = Math.floor(i / QT), by = Math.floor(wy / QT), lx = i - bx * QT, ly = wy - by * QT;
+        if (dentro && lx === 2 && ly === 15 && (bx + by) % 2 === 0 && i > 10 && i < W - 10) spots.push({ x: i, j, tipo: 'tanq' });
+        if (lx === 15 && ly === 15 && hash2(bx, by, semente + 70) >= 0.18 && hash2(bx, by, semente + 75) > 0.3 && j > 4 && j < CH - 4) props.push({ x: i, j, tipo: 'predio', v: 0.2 + hash2(bx, by, semente + 76) * 0.8 });
+        continue;
+      }
+      let b = 0;
+      for (let q = 0; q < T.bandas.length; q++) if (h >= T.bandas[q][0]) b = q;
+      if (dentro && b === 1 && i > 12 && i < W - 12 && j % 22 === 11 && i % 26 === 13 && Math.abs(h - hn) < 0.004) spots.push({ x: i, j, tipo: 'tanq' });
+      if (j > 2 && j < CH - 2 && (i * 31 + wy * 17) % 7 === 0) {
+        const q = hash2(i, wy, semente + 33);
+        if (tema === 0 && b >= 1 && b <= 2 && q > 0.986) props.push({ x: i, j, tipo: 'palmeira', v: q });
+        else if (tema === 2 && b === 1 && q > 0.94) props.push({ x: i, j, tipo: 'pinheiro', v: q });
+        else if (tema === 1 && b === 3 && q > 0.965) props.push({ x: i, j, tipo: 'pilar', v: q });
+        else if (tema === 0 && b === 0 && q > 0.9993) props.push({ x: i, j, tipo: 'farol', v: q });
+        else if (tema === 4 && b === 3 && q > 0.975) props.push({ x: i, j, tipo: 'vulcao', v: q });
+        else if (tema === 4 && b === 1 && q > 0.985) props.push({ x: i, j, tipo: 'rocha', v: q });
+      }
+    }
+  }
+  for (let q = 0; q < 2; q++) {
+    const i = 20 + Math.floor(hash2(k, q, semente + 21) * (W - 40)), j = 20 + Math.floor(hash2(q, k, semente + 22) * (CH - 40));
+    if (hs[(j + 1) * GW + i + M + 1] < T.mar - 0.07 && (tema === 0 || tema === 2 || tema === 3)) spots.push({ x: i, j, tipo: 'barco' });
+  }
+  return { c, agua: [], spots, props, wy0, M, Q };
+}
+
 // ---------- nuvens ----------
 export function nuvens(W, H, semente) {
   const [c, x] = tela(W, H), [s, sx] = tela(W, H);
@@ -664,7 +795,7 @@ export function aviao(modelo, cor, vis) {
   if (!cacheAv.has(k)) {
     const M = MODELOS[m], C = CORES_AVIAO[c];
     const base = M.fazer ? M.fazer(C) : sprite(M.linhas, { o: C.o, y: C.y });
-    const img = decorar(base, C, v);
+    const img = suavizar(decorar(base, C, v));
     cacheAv.set(k, { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000'), pad: PAD, cab: M.cab + PAD, vidro: M.vidro, helice: !!M.helice, semFogo: !!M.semFogo, fogoGrande: !!M.fogoGrande, rotores: M.rotores, raio: !!M.raio, cor: C.o });
   }
   return cacheAv.get(k);
@@ -766,9 +897,11 @@ export function cabecaDeSVG(svgTxt, tam = 11) {
 }
 // desenha avião + piloto num contexto qualquer (jogo, hangar)
 export function desenharAviao(ctx, kit, x, y, tempo = 0) {
-  const w = kit.img.width, h = kit.img.height;
+  const w = LW(kit.img), h = LH(kit.img);
   const x0 = Math.round(x - w / 2), y0 = Math.round(y - h / 2), y0b = y0;
-  ctx.drawImage(kit.img, x0, y0);
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(kit.img, x0, y0, w, h);
+  ctx.imageSmoothingEnabled = sm;
   if (kit.helice) { // hélice girando no nariz
     ctx.fillStyle = 'rgba(230,236,245,.85)';
     const f = Math.floor(tempo * 30) % 3, y0 = y0b + (kit.pad || 0);
@@ -856,6 +989,87 @@ export function sombraProp(ctx, p, x, y) {
   const larg = p.tipo === 'predio' ? 13 : p.tipo === 'vulcao' ? 12 : p.tipo === 'pilar' ? 7 : 3;
   for (let k = 0; k < alt; k += 2) ctx.fillRect(Math.round(x + k * 0.45 - (larg > 3 ? larg / 2 : 0)), Math.round(y + k * 0.35 - (larg > 3 ? larg / 2 : 0)), larg, larg);
 }
+
+// ---------- objetos com altura no estilo novo (câmera inclinada) ----------
+// P(x, y, z) -> [sx, sy, escala]; fy = achatamento das coisas deitadas
+function fatias(ctx, P, x, y, alt, n, fy, desenha) {
+  for (let i = 0; i <= n; i++) { const t = i / n, [sx, sy, e] = P(x, y, alt * t); desenha(sx, sy, e, t, i); }
+}
+const elipse = (ctx, cx, cy, rx, ry, cor) => { ctx.fillStyle = cor; ctx.beginPath(); ctx.ellipse(cx, cy, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, 6.283); ctx.fill(); };
+function tom(c1, c2, t) { const a = rgb(c1), b = rgb(c2); return `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`; }
+export function alturaProp(p) {
+  return { palmeira: 15, pinheiro: 13, pilar: 22, farol: 20, iceberg: 7, predio: 8 + Math.round((p.v || 0) * 30), vulcao: 20, rocha: 10 }[p.tipo] || 10;
+}
+export function sombraProp3D(ctx, p, P, x, y, fy) {
+  const alt = alturaProp(p), [bx, by, e] = P(x, y, 0), [tx, ty] = P(x + alt * 0.55, y + alt * 0.4, 0);
+  const larg = (p.tipo === 'predio' ? 7 : p.tipo === 'vulcao' ? 11 : p.tipo === 'pilar' ? 5 : p.tipo === 'iceberg' ? 5 : 3) * e;
+  ctx.strokeStyle = 'rgba(0,12,35,.22)'; ctx.lineCap = 'round'; ctx.lineWidth = larg * 1.6;
+  ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty); ctx.stroke();
+}
+export function prop3D(ctx, p, P, x, y, tempo, fy) {
+  const alt = alturaProp(p);
+  if (p.tipo === 'palmeira') {
+    const cv = (p.v * 100 % 1 - 0.5) * 0.5, bal = Math.sin(tempo * 2 + p.v * 9) * 0.6;
+    const [bx, by, e] = P(x, y, 0), [mx, my] = P(x + cv * alt * 0.3, y, alt * 0.55), [tx, ty, et] = P(x + cv * alt, y, alt);
+    ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 1.7 * e; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(mx, my, tx, ty); ctx.stroke();
+    ctx.strokeStyle = '#8a6438'; ctx.lineWidth = 0.7 * e; ctx.beginPath(); ctx.moveTo(bx - 0.3 * e, by); ctx.quadraticCurveTo(mx - 0.3 * e, my, tx - 0.3 * et, ty); ctx.stroke();
+    for (let i = 0; i < 7; i++) {
+      const an = i / 7 * 6.283 + p.v * 5 + bal * 0.1, r = 5.2 * et;
+      ctx.save(); ctx.translate(tx, ty); ctx.rotate(an); ctx.scale(1, fy);
+      ctx.fillStyle = i % 2 ? '#2f8a35' : '#49ad3f'; ctx.beginPath(); ctx.ellipse(r * 0.55, 0, r * 0.62, r * 0.2, 0.15, 0, 6.283); ctx.fill();
+      ctx.restore();
+    }
+    elipse(ctx, tx, ty, 1.2 * et, 1.2 * et * fy, '#7cd655');
+  } else if (p.tipo === 'pinheiro') {
+    fatias(ctx, P, x, y, alt, 9, fy, (sx, sy, e, t, i) => {
+      const r = (1 - t) * 5.5 + 0.4, neve = t > 0.75;
+      elipse(ctx, sx, sy, r * e, r * e * fy, neve ? tom('#cfe0ec', '#ffffff', t) : (i % 2 ? '#2f5a3a' : tom('#1e3a28', '#3d6e48', t)));
+    });
+  } else if (p.tipo === 'pilar') {
+    fatias(ctx, P, x, y, alt, 14, fy, (sx, sy, e, t) => {
+      const r = 4.6 - Math.floor(t * 3) * 0.6;
+      elipse(ctx, sx, sy, r * e, r * 0.85 * e * fy, t > 0.97 ? '#f2c486' : tom('#7a3a22', '#d0703e', (Math.sin(t * 18) + 1) * 0.35 + t * 0.3));
+    });
+  } else if (p.tipo === 'farol') {
+    fatias(ctx, P, x, y, alt, 12, fy, (sx, sy, e, t) => elipse(ctx, sx, sy, 2.1 * e, 2.1 * e * fy, Math.floor(t * 6) % 2 ? '#e8344e' : '#f3ead8'));
+    const [tx, ty, e] = P(x, y, alt + 1.5);
+    elipse(ctx, tx, ty, 2 * e, 2 * e * fy, '#14161c');
+    if (Math.floor(tempo * 2) % 2) { const g = ctx.createRadialGradient(tx, ty, 0, tx, ty, 9 * e); g.addColorStop(0, 'rgba(255,240,138,.9)'); g.addColorStop(1, 'rgba(255,240,138,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(tx, ty, 9 * e, 0, 6.283); ctx.fill(); }
+  } else if (p.tipo === 'predio') {
+    const w = (11 + Math.round(p.v * 7) % 5) / 2, sd = Math.round(p.v * 999);
+    const C = [[-w, -w], [w, -w], [w, w], [-w, w]];
+    const base = C.map(([dx, dy]) => P(x + dx, y + dy, 0)), topo = C.map(([dx, dy]) => P(x + dx, y + dy, alt));
+    const face = (i, j, cor) => { ctx.fillStyle = cor; ctx.beginPath(); ctx.moveTo(base[i][0], base[i][1]); ctx.lineTo(base[j][0], base[j][1]); ctx.lineTo(topo[j][0], topo[j][1]); ctx.lineTo(topo[i][0], topo[i][1]); ctx.closePath(); ctx.fill(); };
+    // faces que a câmera vê: a da frente (y maior) e a lateral virada pro centro
+    const [cx] = P(x, y, 0), centro = cx < W_CENTRO();
+    face(3, 2, '#2a3040');
+    if (centro) face(1, 2, '#222736'); else face(0, 3, '#222736');
+    // janelas acesas
+    ctx.fillStyle = '#ffd27a';
+    for (let zi = 1; zi < alt - 1; zi += 2.2) for (let k = 1; k < 2 * w - 1; k += 2) {
+      if (hash2(k, Math.round(zi), sd) < 0.5) continue;
+      const [qx, qy, qe] = P(x - w + k, y + w, zi); ctx.fillRect(qx - 0.4 * qe, qy - 0.5 * qe, 0.9 * qe, 0.9 * qe);
+    }
+    ctx.fillStyle = '#3e4454'; ctx.beginPath(); topo.forEach(([a1, b1], i) => i ? ctx.lineTo(a1, b1) : ctx.moveTo(a1, b1)); ctx.closePath(); ctx.fill();
+    const [tx, ty, te] = P(x, y, alt); elipse(ctx, tx, ty, w * 0.45 * te, w * 0.45 * te * fy, '#4d5466');
+    if (alt > 26 && Math.floor(tempo * 1.5) % 2) { const [rx, ry, re] = P(x, y, alt + 3); elipse(ctx, rx, ry, 0.8 * re, 0.8 * re, '#ff3b4b'); }
+  } else if (p.tipo === 'vulcao') {
+    fatias(ctx, P, x, y, alt, 14, fy, (sx, sy, e, t) => { const r = 11 - t * 8; elipse(ctx, sx, sy, r * e, r * 0.85 * e * fy, tom('#241a1a', '#5a463e', t * 0.8 + (t > 0.6 ? 0.2 : 0))); });
+    const [tx, ty, e] = P(x, y, alt + 0.2);
+    elipse(ctx, tx, ty, 2.8 * e, 2.4 * e * fy, '#1a0e0c');
+    elipse(ctx, tx, ty, 2 * e, 1.6 * e * fy, Math.floor(tempo * 5) % 2 ? '#ff8a1a' : '#ffc23a');
+    for (let k = 0; k < 5; k++) { const u = (tempo * 0.35 + k / 5 + p.v) % 1, [fx, fyy, fe] = P(x + u * 6, y - u * 3, alt + 2 + u * 26);
+      ctx.globalAlpha = (1 - u) * 0.45; elipse(ctx, fx, fyy, (2 + u * 7) * fe, (2 + u * 7) * fe, '#5a5452'); }
+    ctx.globalAlpha = 1;
+  } else if (p.tipo === 'rocha') {
+    fatias(ctx, P, x, y, alt, 8, fy, (sx, sy, e, t) => { const r = 3.6 - t * 2.4; elipse(ctx, sx, sy, r * e, r * e * fy, tom('#1e1618', '#463a3a', t)); });
+  } else if (p.tipo === 'iceberg') {
+    fatias(ctx, P, x, y, alt, 6, fy, (sx, sy, e, t) => { const r = 5.5 - t * 3; elipse(ctx, sx, sy, r * e, r * 0.75 * e * fy, t < 0.2 ? '#9fd8ee' : tom('#dff0f8', '#ffffff', t)); });
+  }
+}
+let W_CENTRO = () => 96;
+export function centroDaTela(f) { W_CENTRO = f; }
 
 // paisagem de cada etapa: a 1ª é sempre o Arquipélago; as outras 3 saem sorteadas (pela semente) entre
 // Cânion, Fiorde, Cidade à noite e Vulcão — cada campanha tem um roteiro diferente

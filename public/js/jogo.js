@@ -6,6 +6,8 @@
 //   A vida de um inimigo = vida inicial − soma do dano de todos.
 // - Só o meu avião leva tiro na minha tela (os tiros dos inimigos miram em alguém da equipe).
 import * as rede from './rede.js';
+import * as C from './camera.js';
+import * as NV from './nuvens.js';
 import * as A from './arte.js';
 import { criarMusica } from './musica.js';
 import * as CF from './chefes.js';
@@ -31,6 +33,8 @@ const NOME_ARMA = { laranja: 'LEQUE', azul: 'LASER', verde: 'MÍSSIL' };
 
 const cv = $('tela');
 let ctx = cv.getContext('2d');
+let FY = 0.9;              // achatamento das coisas deitadas (câmera inclinada)
+const MARG = 80;           // o chão é gerado mais largo que a tela (lá no fundo se vê mais dos lados)
 let SPR = null; // sprites prontos
 
 function rng(semente) {
@@ -153,8 +157,9 @@ function ajustar() {
   const vw = innerWidth, vh = innerHeight;
   const asp = vh / vw;
   if (!J) H = asp > 1.3 ? clamp(Math.round(W * asp), 300, 420) : 340;
-  cv.width = W; cv.height = H;
-  ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
+  C.configurar(W, H); FY = C.achata();
+  cv.width = Math.round(W * C.CAM.Q); cv.height = Math.round(H * C.CAM.Q);
+  ctx = cv.getContext('2d'); ctx.setTransform(C.CAM.Q, 0, 0, C.CAM.Q, 0, 0); ctx.imageSmoothingEnabled = false;
   const esc2 = Math.min(vw / W, vh / H);
   $('caixa').style.width = Math.floor(W * esc2) + 'px';
   $('caixa').style.height = Math.floor(H * esc2) + 'px';
@@ -310,29 +315,44 @@ function pos(e, tau) {
 function chaoDe(cena, k) {
   let p = cena.pedacos.get(k);
   if (!p) {
-    p = A.gerarPedaco(k, cena.semente, cena.tema, W, CH);
+    p = A.gerarPedacoHD(k, cena.semente, cena.tema, W, CH, MARG, C.CAM.Q);
     cena.pedacos.set(k, p);
     if (cena.onPedaco) cena.onPedaco(k, p);
-    if (cena.pedacos.size > 10) { const menor = Math.min(...cena.pedacos.keys()); cena.pedacos.delete(menor); }
+    if (cena.pedacos.size > 14) { const menor = Math.min(...cena.pedacos.keys()); cena.pedacos.delete(menor); }
   }
   return p;
 }
+// trecho do mundo que aparece na tela (com a câmera inclinada, vai bem mais pra frente)
+function faixaVisivel(S) { const topo = C.linhaDoChao(0)[0]; return [S + H - (H + 20), S + H - topo + 10, topo]; }
+// chão: cada faixa da tela pega uma linha do mapa, mais larga quanto mais longe
 function desenharChao(cena, S, tempo) {
-  const k0 = Math.floor(S / CH), k1 = Math.floor((S + H) / CH);
-  for (let k = k0; k <= k1; k++) {
-    const p = chaoDe(cena, k);
-    const y = Math.round(S + H - (k + 1) * CH);
-    ctx.drawImage(p.c, 0, y);
-    // brilhinhos no mar
-    const TM = A.TEMAS[cena.tema] || A.TEMAS[0];
-    const fr = Math.floor(tempo * (TM.lava ? 6 : 4)), lim = TM.lava ? 0.82 : 0.9;
-    ctx.fillStyle = TM.brilho || '#e8f6ff';
-    for (let i = 0; i < p.agua.length; i += 2) {
-      const hh = A.hash2(i, fr, k);
-      if (hh > lim) { const g = TM.lava && hh > 0.95 ? 2 : (hh > 0.97 ? 2 : 1); ctx.fillRect(p.agua[i], y + p.agua[i + 1], g, TM.lava ? g : 1); }
-    }
+  const Q = C.CAM.Q, passo = 2 / Q;
+  ctx.imageSmoothingEnabled = true;
+  let ant = C.linhaDoChao(0);
+  for (let sy = 0; sy < H; sy += passo) {
+    const L0 = ant, L1 = C.linhaDoChao(Math.min(H, sy + passo)); ant = L1;
+    if (!L0) continue;
+    const yA = L0[0], larg = L0[1], wy = S + H - yA;
+    const k = Math.floor(wy / CH), p = chaoDe(cena, k), jj = (k + 1) * CH - wy;
+    const dy = Math.max(1 / Q, Math.abs((L1 ? L1[0] : yA) - yA));
+    ctx.drawImage(p.c, (W / 2 - larg / 2 + MARG) * Q, jj * Q, larg * Q, Math.min(p.c.height - jj * Q, Math.max(1, dy * Q)), 0, sy, W, passo + 0.06);
   }
+  // névoa da distância
+  const TM = A.TEMAS[cena.tema] || A.TEMAS[0];
+  const ceu = TM.noite ? '8,14,34' : TM.lava ? '40,22,20' : '182,212,236';
+  const g = ctx.createLinearGradient(0, 0, 0, H * 0.5); g.addColorStop(0, `rgba(${ceu},.55)`); g.addColorStop(1, `rgba(${ceu},0)`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H * 0.5);
+  ctx.imageSmoothingEnabled = false;
 }
+// desenha algo que está no plano (x, y) e na altura z (0 = chão), com a perspectiva da câmera
+function noPlano(x, y, z, fn) {
+  const [sx, sy, e] = C.proj(x, y, z);
+  ctx.save(); ctx.translate(sx, sy); ctx.scale(e, e * FY); ctx.translate(-x, -y);
+  if (z > 0 && y < -10) ctx.globalAlpha *= clamp((y + 80) / 70, 0, 1); // longe: vai aparecendo da névoa
+  fn(); ctx.restore();
+}
+function nuvensDaCena(cena, S) { const [a, b] = faixaVisivel(S); return NV.nuvensNoTrecho(cena.semente + 7, a - 220, b + 260, W); }
+const tintaNuvem = cena => { const T = A.TEMAS[cena.tema] || {}; return T.noite ? '#1c2640' : T.lava ? '#3a302e' : null; };
 let nuv = null;
 const nuvTinta = {};
 // à noite as nuvens ficam azul-escuras; no vulcão viram fumaça cinza
@@ -368,8 +388,10 @@ function desenharNuvensAltas(S) {
 }
 // ---------- desenho de sprites ----------
 function desenhar(img, x, y, ang = 0) {
-  if (!ang) { ctx.drawImage(img, Math.round(x - img.width / 2), Math.round(y - img.height / 2)); return; }
-  ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(ang); ctx.drawImage(img, -Math.round(img.width / 2), -Math.round(img.height / 2)); ctx.restore();
+  const w = A.LW(img), h = A.LH(img), sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
+  if (!ang) ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
+  else { ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore(); }
+  ctx.imageSmoothingEnabled = sm;
 }
 function linhaPx(x0, y0, ang, len, cor) {
   ctx.fillStyle = cor;
@@ -467,7 +489,7 @@ function alvoPara(id, k) {
   if (!L.length) return [W / 2, H + 50];
   return L[Math.floor(hs(id, k) * L.length) % L.length];
 }
-function balaInim(x, y, ang, v) { J.balasInim.push({ x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v }); }
+function balaInim(x, y, ang, v) { J.balasInim.push({ x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, zc: J.deChao ? performance.now() : 0 }); }
 
 function dispararInimigo(e, x, y, k, t) {
   const v = 60 * (1 + 0.08 * (J.etapa - 1));
@@ -558,7 +580,7 @@ function texto(x, y, s) { J.part.push({ tipo: 'txt', x, y, s, vida: 1.1, max: 1.
 
 // ---------- explosões e partículas ----------
 function explodir(x, y, tam = 1, chao = false) {
-  J.part.push({ tipo: 'exp', x, y, vida: 0.5 + tam * 0.15, max: 0.5 + tam * 0.15, tam, vy: chao ? VEL : 6 });
+  J.part.push({ tipo: 'exp', x, y, vida: 0.5 + tam * 0.15, max: 0.5 + tam * 0.15, tam, vy: chao ? VEL : 6, chao });
   const n = 6 + tam * 6;
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, v = 20 + Math.random() * 60 * tam;
@@ -809,7 +831,7 @@ function atualizar(dt) {
     alvosTiro.push(g);
     if (g.y > 8 && g.y < H * 0.7) {
       const k0 = Math.floor((t0 - g.ph) / g.per), k1 = Math.floor((t - g.ph) / g.per);
-      if (k1 > k0 && t > 0) dispararInimigo({ id: g.id, fogo: { p: 'mira' } }, g.x, g.y, k1, t);
+      if (k1 > k0 && t > 0) { J.deChao = true; dispararInimigo({ id: g.id, fogo: { p: 'mira' } }, g.x, g.y, k1, t); J.deChao = false; }
     }
   }
 
@@ -918,136 +940,142 @@ function atualizar(dt) {
 }
 
 function desenharJogo(dt) {
-  const t = tempoEtapa(), S = rolagem(t), agora = agoraMs(), tempo = performance.now() / 1000;
+  const t = tempoEtapa(), S = rolagem(t), agora = agoraMs(), tempo = performance.now() / 1000, ALT = C.CAM.ALT;
   ctx.save();
-  if (J.tremer > 0) ctx.translate(Math.round((Math.random() - 0.5) * 4 * J.tremer * 4), Math.round((Math.random() - 0.5) * 4 * J.tremer * 4));
+  if (J.tremer > 0) ctx.translate((Math.random() - 0.5) * 4 * J.tremer * 4, (Math.random() - 0.5) * 4 * J.tremer * 4);
   desenharChao(J.cena, S, tempo);
-  desenharNuvens(S, true);
+  const nuvs = nuvensDaCena(J.cena, S), [, , yTopo] = faixaVisivel(S);
+  NV.desenharSombras(ctx, nuvs, telaY, S);
   // crateras
-  for (const c of J.crateras) { const y = telaY(c.wy, S); if (y > -10 && y < H + 10) ctx.drawImage(SPR.cratera, Math.round(c.wx - 7), Math.round(y - 6)); }
+  for (const c of J.crateras) { const y = telaY(c.wy, S); if (y > yTopo && y < H + 10) noPlano(c.wx, y, 0, () => desenhar(SPR.cratera, c.wx, y)); }
   // chão: tanques e barcos
   for (const g of J.chao.values()) {
-    if (J.mortos.has(g.id) || g.y == null || g.y < -14 || g.y > H + 14) continue;
-    const k = SPR.ini[g.tipo], fl = J.flash[g.id] > performance.now();
-    if (g.tipo === 'barco') {
-      ctx.fillStyle = '#d8f3ff';
-      for (let i = 0; i < 6; i++) if (A.hash2(i, Math.floor(tempo * 6), g.wx) > 0.4) ctx.fillRect(Math.round(g.x - 2 + (i % 3) * 2 - (i > 2 ? 1 : 0) * (i - 3)), Math.round(g.y - 12 - i * 2), 1, 1);
-      desenhar(fl ? k.flash : k.img, g.x, g.y, Math.PI);
-    } else desenhar(fl ? k.flash : k.img, g.x, g.y, g.ang);
-    // canhão mira em alguém
-    const [tx, ty] = alvoPara(g.id, 0);
-    ctx.fillStyle = '#14161c'; ctx.fillRect(Math.round(g.x - 2), Math.round(g.y - 2), 4, 4);
-    ctx.fillStyle = g.tipo === 'barco' ? '#7a8294' : '#86955a'; ctx.fillRect(Math.round(g.x - 1), Math.round(g.y - 1), 2, 2);
-    linhaPx(g.x, g.y, Math.atan2(ty - g.y, tx - g.x), 6, '#14161c');
+    if (J.mortos.has(g.id) || g.y == null || g.y < yTopo || g.y > H + 14) continue;
+    noPlano(g.x, g.y, 0, () => {
+      const k = SPR.ini[g.tipo], fl = J.flash[g.id] > performance.now();
+      if (g.tipo === 'barco') {
+        ctx.fillStyle = '#d8f3ff';
+        for (let i = 0; i < 6; i++) if (A.hash2(i, Math.floor(tempo * 6), g.wx) > 0.4) ctx.fillRect(Math.round(g.x - 2 + (i % 3) * 2 - (i > 2 ? 1 : 0) * (i - 3)), Math.round(g.y - 12 - i * 2), 1, 1);
+        desenhar(fl ? k.flash : k.img, g.x, g.y, Math.PI);
+      } else desenhar(fl ? k.flash : k.img, g.x, g.y, g.ang);
+      const [tx, ty] = alvoPara(g.id, 0);
+      ctx.fillStyle = '#14161c'; ctx.fillRect(Math.round(g.x - 2), Math.round(g.y - 2), 4, 4);
+      ctx.fillStyle = g.tipo === 'barco' ? '#7a8294' : '#86955a'; ctx.fillRect(Math.round(g.x - 1), Math.round(g.y - 1), 2, 2);
+      linhaPx(g.x, g.y, Math.atan2(ty - g.y, tx - g.x), 6, '#14161c');
+    });
   }
-  // objetos altos (palmeiras, faróis, pilares, pinheiros, icebergs): camadas que se afastam do centro = 3D
-  const k0 = Math.floor(S / CH), k1 = Math.floor((S + H) / CH);
-  for (let k = k0; k <= k1; k++) {
-    const ped = J.cena.pedacos.get(k); if (!ped || !ped.props) continue;
-    for (const pr of ped.props) {
-      const y = telaY(ped.wy0 - pr.j, S); if (y < -30 || y > H + 10) continue;
-      A.sombraProp(ctx, pr, pr.x, y);
+  // objetos altos (palmeiras, faróis, pilares, prédios, vulcões...): com altura de verdade
+  {
+    const [wyA, wyB] = faixaVisivel(S), lista = [];
+    for (let k = Math.floor(wyA / CH); k <= Math.floor(wyB / CH); k++) {
+      const ped = J.cena.pedacos.get(k); if (!ped || !ped.props) continue;
+      for (const pr of ped.props) { const y = telaY(ped.wy0 - pr.j, S); if (y > yTopo - 6 && y < H + 30) lista.push([pr, y]); }
     }
-    for (const pr of ped.props) {
-      const y = telaY(ped.wy0 - pr.j, S); if (y < -30 || y > H + 10) continue;
-      A.desenharProp(ctx, pr, pr.x, y, (pr.x - W / 2) * 0.0065, (y - H * 0.55) * 0.0065, tempo);
-    }
+    lista.sort((p, q) => p[1] - q[1]);
+    ctx.imageSmoothingEnabled = true;
+    for (const [pr, y] of lista) A.sombraProp3D(ctx, pr, C.proj, pr.x, y, FY);
+    for (const [pr, y] of lista) A.prop3D(ctx, pr, C.proj, pr.x, y, tempo, FY);
+    ctx.imageSmoothingEnabled = false;
   }
   // cidade à noite: holofotes varrendo o chão
   if (A.TEMAS[J.tema].noite) {
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 3; i++) {
       const hx = W / 2 + Math.sin(tempo * (0.35 + i * 0.13) + i * 2.1) * (W * 0.45), hy = H * 0.45 + Math.sin(tempo * (0.27 + i * 0.09) + i) * (H * 0.4);
-      const g = ctx.createRadialGradient(hx, hy, 2, hx, hy, 34);
-      g.addColorStop(0, 'rgba(255,240,190,.32)'); g.addColorStop(1, 'rgba(255,240,190,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(hx, hy, 34, 26, 0, 0, Math.PI * 2); ctx.fill();
+      noPlano(hx, hy, 0, () => {
+        const g = ctx.createRadialGradient(hx, hy, 2, hx, hy, 34);
+        g.addColorStop(0, 'rgba(255,240,190,.32)'); g.addColorStop(1, 'rgba(255,240,190,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(hx, hy, 34, 26, 0, 0, Math.PI * 2); ctx.fill();
+      });
     }
     ctx.restore();
   }
-  // vulcão: brasas subindo (vêm em direção à câmera: se afastam do centro)
+  // vulcão: brasas subindo
   if (A.TEMAS[J.tema].lava) {
     for (let i = 0; i < 26; i++) {
       const u = (tempo * 0.35 + A.hash2(i, 1, 9)) % 1, bx = A.hash2(i, Math.floor(tempo * 0.35 + A.hash2(i, 1, 9)), 3) * W, by = A.hash2(i, Math.floor(tempo * 0.35 + A.hash2(i, 1, 9)), 4) * H;
-      const X = bx + (bx - W / 2) * u * 0.5, Y = by + (by - H / 2) * u * 0.5 - u * 10;
-      ctx.globalAlpha = 1 - u; ctx.fillStyle = u < 0.4 ? '#fff08a' : '#ff6a1a'; ctx.fillRect(Math.round(X), Math.round(Y), u > 0.6 ? 2 : 1, u > 0.6 ? 2 : 1);
+      const [X, Y, e] = C.proj(bx, by, u * 90);
+      ctx.globalAlpha = 1 - u; ctx.fillStyle = u < 0.4 ? '#fff08a' : '#ff6a1a'; const s = (u > 0.6 ? 1.6 : 1) * e; ctx.fillRect(X, Y, s, s);
     }
     ctx.globalAlpha = 1;
   }
-  // fumaça subindo das crateras novas (sobe = vai em direção à câmera: cresce e se afasta do centro)
+  // fumaça subindo das crateras novas
   for (const c of J.crateras) {
-    const y = telaY(c.wy, S); if (y < -10 || y > H + 10) continue;
+    const y = telaY(c.wy, S); if (y < yTopo || y > H + 10) continue;
     c.idade = (c.idade || 0) + dt;
     if (c.idade < 5) for (let i = 0; i < 4; i++) {
-      const u = ((c.idade * 0.9 + i / 4) % 1), sx = c.wx + (c.wx - W / 2) * u * 0.12 + Math.sin(i + c.idade * 2) * 2, sy = y + (y - H * 0.55) * u * 0.12 - u * 8;
-      const s = Math.round(2 + u * 6); ctx.fillStyle = `rgba(60,60,70,${(1 - u) * 0.45 * (1 - c.idade / 5)})`; ctx.fillRect(Math.round(sx - s / 2), Math.round(sy - s / 2), s, s);
+      const u = ((c.idade * 0.9 + i / 4) % 1), [sx, sy, e] = C.proj(c.wx + Math.sin(i + c.idade * 2) * 2, y, u * 26);
+      const s = (2 + u * 6) * e; ctx.fillStyle = `rgba(60,60,70,${(1 - u) * 0.45 * (1 - c.idade / 5)})`; ctx.beginPath(); ctx.arc(sx, sy, s / 2, 0, 7); ctx.fill();
     }
   }
-  // sombras de quem voa
+  // sombras de quem voa: pequenas, clarinhas e longe (eles voam alto)
   const vivos = ativos(t);
-  ctx.globalAlpha = 0.3;
+  const sombraEm = (img, x, y, ang, k = 0.5) => noPlano(x + 7, y + 9, 0, () => { ctx.translate(x + 7, y + 9); ctx.scale(k, k); ctx.translate(-(x + 7), -(y + 9)); desenhar(img, x + 7, y + 9, ang); });
+  ctx.globalAlpha = 0.2;
   for (const e of vivos) {
     if (e.x == null || (e.doChefe && J.mortos.has(e.doChefe))) continue;
-    if (e.tipo === 'chefe' && e.chefe !== 'fortaleza') { CF.sombra(ctx, e.chefe, e, t - e.t0, W, H); continue; }
-    const k = SPR.ini[e.tipo === 'kami' ? 'caca' : e.tipo]; const off = e.tipo === 'chefe' ? 22 : 10; desenhar(k.sombra, e.x + off, e.y + off + 4, angInim(e, t));
+    if (e.tipo === 'chefe' && e.chefe !== 'fortaleza') { noPlano(e.x + 7, e.y + 9, 0, () => { ctx.translate(e.x, e.y); ctx.scale(0.6, 0.6); ctx.translate(-e.x, -e.y); CF.sombra(ctx, e.chefe, e, t - e.t0, W, H); }); continue; }
+    const k = SPR.ini[e.tipo === 'kami' ? 'caca' : e.tipo]; sombraEm(k.sombra, e.x, e.y, angInim(e, t), e.tipo === 'chefe' ? 0.6 : 0.5);
   }
-  for (const uid of J.ids) { const r = uid === J.eu ? (J.p.vivo ? J.p : null) : (J.rem[uid] && J.rem[uid].v ? J.rem[uid] : null); if (r) desenhar(kitDe(uid).sombra, r.x + 10, r.y + 14); }
+  for (const uid of J.ids) { const r = uid === J.eu ? (J.p.vivo ? J.p : null) : (J.rem[uid] && J.rem[uid].v ? J.rem[uid] : null); if (r) sombraEm(kitDe(uid).sombra, r.x, r.y, 0); }
   ctx.globalAlpha = 1;
   // itens
   for (const it of J.itens.values()) {
     const idade = (agora - it.nasceu) / 1000;
     if (idade > 11 && Math.floor(tempo * 8) % 2) continue;
-    desenhar(SPR.itens[corItem(it)], it.x, it.y + Math.sin(tempo * 5) * 1.5);
+    const iy = it.y + Math.sin(tempo * 5) * 1.5;
+    noPlano(it.x, iy, ALT, () => desenhar(SPR.itens[corItem(it)], it.x, iy));
   }
-  desenharNuvens(S, false);
   // inimigos no ar
   for (const e of vivos) {
     if (e.x == null || (e.doChefe && J.mortos.has(e.doChefe))) continue;
-    if (e.tipo === 'chefe' && e.chefe !== 'fortaleza') { CF.desenhar(ctx, e.chefe, e, t - e.t0, tempo, J.flash[e.id] > performance.now(), W, H); continue; }
-    const k = SPR.ini[e.tipo === 'kami' ? 'caca' : e.tipo], fl = J.flash[e.id] > performance.now();
-    const ang = angInim(e, t);
-    desenhar(fl ? k.flash : k.img, e.x, e.y, ang);
-    if (e.tipo === 'heli') {
-      ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y + 1)); ctx.rotate(tempo * 22); ctx.fillStyle = 'rgba(210,218,230,.75)'; ctx.fillRect(-9, 0, 18, 1); ctx.fillRect(0, -9, 1, 18); ctx.restore();
-    }
-    if (e.tipo === 'chefe') desenharChefe(e, t, tempo); // Fortaleza
-    if (e.tipo === 'kami' && t - e.t0 < 0.7 && Math.floor(tempo * 10) % 2) { ctx.fillStyle = '#ff3b6b'; ctx.fillRect(Math.round(e.x) - 1, Math.round(e.y) + 8, 2, 2); }
+    noPlano(e.x, e.y, ALT, () => {
+      if (e.tipo === 'chefe' && e.chefe !== 'fortaleza') { CF.desenhar(ctx, e.chefe, e, t - e.t0, tempo, J.flash[e.id] > performance.now(), W, H); return; }
+      const k = SPR.ini[e.tipo === 'kami' ? 'caca' : e.tipo], fl = J.flash[e.id] > performance.now();
+      desenhar(fl ? k.flash : k.img, e.x, e.y, angInim(e, t));
+      if (e.tipo === 'heli') { ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y + 1)); ctx.rotate(tempo * 22); ctx.fillStyle = 'rgba(210,218,230,.75)'; ctx.fillRect(-9, 0, 18, 1); ctx.fillRect(0, -9, 1, 18); ctx.restore(); }
+      if (e.tipo === 'chefe') desenharChefe(e, t, tempo);
+      if (e.tipo === 'kami' && t - e.t0 < 0.7 && Math.floor(tempo * 10) % 2) { ctx.fillStyle = '#ff3b6b'; ctx.fillRect(Math.round(e.x) - 1, Math.round(e.y) + 8, 2, 2); }
+    });
   }
   // rastros e "fantasmas" do turbo
   for (const q of J.part) {
     if (q.tipo === 'rastro') {
       const a = q.vida / q.max;
-      ctx.globalAlpha = a * (q.r === 'fumaca' ? 0.55 : 0.9); ctx.fillStyle = q.cor;
-      if (q.r === 'fumaca') { const s = Math.round(2 + (1 - a) * 5); ctx.fillRect(Math.round(q.x - s / 2), Math.round(q.y - s / 2), s, s); }
-      else if (q.r === 'arcoiris') ctx.fillRect(Math.round(q.x) - 2, Math.round(q.y), 5, 2);
-      else if (q.r === 'coracoes') { const X = Math.round(q.x), Y = Math.round(q.y); ctx.fillRect(X - 1, Y, 1, 1); ctx.fillRect(X + 1, Y, 1, 1); ctx.fillRect(X - 1, Y + 1, 3, 1); ctx.fillRect(X, Y + 2, 1, 1); }
-      else ctx.fillRect(Math.round(q.x), Math.round(q.y), 1, 1);
-    } else if (q.tipo === 'fantasma') { ctx.globalAlpha = (q.vida / q.max) * 0.35; const k = kitDe(J.eu); ctx.drawImage(k.img, Math.round(q.x - k.img.width / 2), Math.round(q.y - k.img.height / 2)); }
+      noPlano(q.x, q.y, ALT, () => {
+        ctx.globalAlpha = a * (q.r === 'fumaca' ? 0.55 : 0.9); ctx.fillStyle = q.cor;
+        if (q.r === 'fumaca') { const s = 2 + (1 - a) * 5; ctx.beginPath(); ctx.arc(q.x, q.y, s / 2, 0, 7); ctx.fill(); }
+        else if (q.r === 'arcoiris') ctx.fillRect(q.x - 2, q.y, 5, 2);
+        else if (q.r === 'coracoes') { const X = q.x, Y = q.y; ctx.fillRect(X - 1, Y, 1, 1); ctx.fillRect(X + 1, Y, 1, 1); ctx.fillRect(X - 1, Y + 1, 3, 1); ctx.fillRect(X, Y + 2, 1, 1); }
+        else ctx.fillRect(q.x, q.y, 1, 1);
+      });
+    } else if (q.tipo === 'fantasma') noPlano(q.x, q.y, ALT, () => { ctx.globalAlpha = (q.vida / q.max) * 0.35; desenhar(kitDe(J.eu).img, q.x, q.y); });
   }
   ctx.globalAlpha = 1;
   // aviões da equipe
   for (const uid of J.ids) {
     if (uid === J.eu) continue;
     const r = J.rem[uid]; if (!r || !r.v) continue;
-    ctx.globalAlpha = 0.85;
     const durR = (LJ.MANOBRAS[r.mn] || LJ.MANOBRAS.giro).dur;
     const gp = r.g && r.giroIni ? clamp((performance.now() - r.giroIni) / durR, 0, 1) : 1;
-    desenharPiloto(uid, r.x, r.y, tempo, false, { escudo: r.es, ala: r.al ? [{ x: r.x - 16, y: r.y + 6 }, { x: r.x + 16, y: r.y + 6 }] : null, furia: r.fu, giro: gp < 1 ? Math.max(0.001, gp) : 0, giroDir: r.giroDir, mn: r.mn, bank: r.bank });
-    ctx.globalAlpha = 1;
+    noPlano(r.x, r.y, ALT, () => { ctx.globalAlpha = 0.85; desenharPiloto(uid, r.x, r.y, tempo, false, { escudo: r.es, ala: r.al ? [{ x: r.x - 16, y: r.y + 6 }, { x: r.x + 16, y: r.y + 6 }] : null, furia: r.fu, giro: gp < 1 ? Math.max(0.001, gp) : 0, giroDir: r.giroDir, mn: r.mn, bank: r.bank }); });
   }
   const p = J.p;
   if (p.vivo) {
     const girando = agora < p.giroAte;
     const piscando = !girando && agora < p.inv && Math.floor(tempo * 14) % 2;
-    if (!piscando) desenharPiloto(J.eu, p.x, p.y, tempo, true, { escudo: p.escudo, ala: agora < p.alaAte ? p.ala : null, furia: agora < p.furiaAte, giro: girando ? Math.max(0.001, 1 - (p.giroAte - agora) / (p.giroAte - p.giroIni)) : 0, giroDir: p.giroDir, mn: p.giroTipo, bank: p.bank });
+    if (!piscando) noPlano(p.x, p.y, ALT, () => desenharPiloto(J.eu, p.x, p.y, tempo, true, { escudo: p.escudo, ala: agora < p.alaAte ? p.ala : null, furia: agora < p.furiaAte, giro: girando ? Math.max(0.001, 1 - (p.giroAte - agora) / (p.giroAte - p.giroIni)) : 0, giroDir: p.giroDir, mn: p.giroTipo, bank: p.bank }));
   }
-  // meus tiros e dos amigos
+  // meus tiros e dos amigos: se o alvo à frente está no chão, o tiro desce até ele
+  const alvosChao = [...J.chao.values()].filter(g => !J.mortos.has(g.id) && g.y != null && g.y > -20 && g.y < H);
+  const zTiro = b => { let z = ALT; for (const g of alvosChao) { const d = b.y - g.y; if (d > -4 && d < 80 && Math.abs(g.x - b.x) < (g.r || 6) + 8) z = Math.min(z, ALT * clamp(d / 80, 0, 1)); } return z; };
   const desenhaBalas = (lista, alpha) => {
-    ctx.globalAlpha = alpha;
-    for (const b of lista) {
+    for (const b of lista) noPlano(b.x, b.y, zTiro(b), () => {
+      ctx.globalAlpha = alpha;
       if (b.tipo === 'l') { const a = Math.atan2(b.vx, -b.vy); desenhar(SPR.tiros.leque, b.x, b.y, Math.abs(a) > 0.05 ? a : 0); }
-      else if (b.tipo === 'z') { ctx.fillStyle = '#2f9bff'; ctx.fillRect(Math.round(b.x - b.larg / 2 - 1), Math.round(b.y - 6), b.larg + 2, 12); ctx.fillStyle = '#dff4ff'; ctx.fillRect(Math.round(b.x - b.larg / 2), Math.round(b.y - 6), b.larg, 12); }
+      else if (b.tipo === 'z') { ctx.fillStyle = '#2f9bff'; ctx.fillRect(b.x - b.larg / 2 - 1, b.y - 6, b.larg + 2, 12); ctx.fillStyle = '#dff4ff'; ctx.fillRect(b.x - b.larg / 2, b.y - 6, b.larg, 12); }
       else if (b.tipo === 'm') desenhar(SPR.tiros.missil, b.x, b.y, Math.atan2(b.vy, b.vx) + Math.PI / 2);
-    }
+    });
     ctx.globalAlpha = 1;
   };
   desenhaBalas(J.balasRem, 0.55);
@@ -1057,38 +1085,48 @@ function desenharJogo(dt) {
     if (q.tipo === 'exp') {
       const f = Math.min(SPR.exp.length - 1, Math.floor((1 - q.vida / q.max) * SPR.exp.length));
       const s = q.tam >= 2 ? 2 : 1, img = SPR.exp[f];
-      ctx.drawImage(img, Math.round(q.x - 16 * s), Math.round(q.y - 16 * s), 32 * s, 32 * s);
-    } else if (q.tipo === 'p') { ctx.fillStyle = q.cor; ctx.fillRect(Math.round(q.x), Math.round(q.y), 1, 1); }
+      noPlano(q.x, q.y, q.chao ? 0 : ALT, () => { ctx.imageSmoothingEnabled = true; ctx.drawImage(img, q.x - 16 * s, q.y - 16 * s, 32 * s, 32 * s); ctx.imageSmoothingEnabled = false; });
+    } else if (q.tipo === 'p') { const [sx, sy, e] = C.proj(q.x, q.y, ALT); ctx.fillStyle = q.cor; ctx.fillRect(sx, sy, e, e); }
   }
-  // nuvens altas, perto da câmera: maiores, mais rápidas, passam por cima dos aviões
-  desenharNuvensAltas(S);
+  // nuvens (acima dos aviões; as baixas a gente atravessa)
+  ctx.imageSmoothingEnabled = true;
+  const dentro = NV.desenharNuvens(ctx, nuvs, telaY, S, tintaNuvem(J.cena), H, p.x, p.y);
+  if (p.vivo) NV.veu(ctx, dentro, W, H, tempo);
+  ctx.imageSmoothingEnabled = false;
   // clima por cima do mundo
-  if (J.climaTipo && J.fc > 0) CL.desenhar(ctx, J.climaTipo, t, J.fc, tempo, W, H, p.x, p.y, J.semente, VEL);
-  // tiros inimigos por cima de tudo (pra enxergar bem; na neblina, os longe ficam fraquinhos)
+  const [ppx, ppy] = C.proj(p.x, p.y, ALT);
+  if (J.climaTipo && J.fc > 0) CL.desenhar(ctx, J.climaTipo, t, J.fc, tempo, W, H, ppx, ppy, J.semente, VEL);
+  // tiros inimigos por cima de tudo (os que saem do chão vão subindo até a altura dos aviões)
   const nebl = (J.climaTipo === 'neblina' || J.climaTipo === 'areia' || J.climaTipo === 'cinzas') && J.fc > 0;
+  const agoraP = performance.now();
   for (const b of J.balasInim) {
-    if (nebl) ctx.globalAlpha = CL.visibilidade(J.climaTipo, J.fc, Math.hypot(b.x - p.x, b.y - p.y));
-    ctx.drawImage(SPR.tiros.inim, Math.round(b.x - 3), Math.round(b.y - 3));
+    const z = b.zc ? ALT * clamp((agoraP - b.zc) / 380, 0, 1) : ALT;
+    noPlano(b.x, b.y, z, () => {
+      if (nebl) ctx.globalAlpha = CL.visibilidade(J.climaTipo, J.fc, Math.hypot(b.x - p.x, b.y - p.y));
+      desenhar(SPR.tiros.inim, b.x, b.y);
+    });
   }
   ctx.globalAlpha = 1;
   // ondas da bomba
   for (const o of J.ondas) {
-    if (o.choque) { ctx.globalAlpha = o.vida * 1.6; ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(o.x, o.y, Math.max(0, o.r * 0.6), 0, Math.PI * 2); ctx.stroke(); continue; }
-    ctx.globalAlpha = Math.min(1, o.vida * 1.4);
-    ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(o.x, o.y, Math.max(0, o.r), 0, Math.PI * 2); ctx.stroke();
-    if (o.r > 3) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 3, 0, Math.PI * 2); ctx.stroke(); }
-    ctx.globalAlpha = Math.max(0, o.vida - 0.6) * 0.5; ctx.fillStyle = '#ff6a1a'; ctx.fillRect(0, 0, W, H);
+    noPlano(o.x, o.y, ALT, () => {
+      if (o.choque) { ctx.globalAlpha = o.vida * 1.6; ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(o.x, o.y, Math.max(0, o.r * 0.6), 0, Math.PI * 2); ctx.stroke(); return; }
+      ctx.globalAlpha = Math.min(1, o.vida * 1.4);
+      ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(o.x, o.y, Math.max(0, o.r), 0, Math.PI * 2); ctx.stroke();
+      if (o.r > 3) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 3, 0, Math.PI * 2); ctx.stroke(); }
+    });
+    if (!o.choque) { ctx.globalAlpha = Math.max(0, o.vida - 0.6) * 0.5; ctx.fillStyle = '#ff6a1a'; ctx.fillRect(0, 0, W, H); }
   }
   ctx.globalAlpha = 1;
   // textos flutuantes
   ctx.font = '8px Silkscreen, monospace'; ctx.textAlign = 'center';
-  for (const q of J.part) if (q.tipo === 'txt') { ctx.globalAlpha = Math.min(1, q.vida * 2); ctx.fillStyle = '#000'; ctx.fillText(q.s, Math.round(q.x) + 1, Math.round(q.y) + 1); ctx.fillStyle = '#ffd27a'; ctx.fillText(q.s, Math.round(q.x), Math.round(q.y)); }
+  for (const q of J.part) if (q.tipo === 'txt') { const [sx, sy] = C.proj(q.x, q.y, ALT); ctx.globalAlpha = Math.min(1, q.vida * 2); ctx.fillStyle = '#000'; ctx.fillText(q.s, sx + 0.5, sy + 0.5); ctx.fillStyle = '#ffd27a'; ctx.fillText(q.s, sx, sy); }
   ctx.globalAlpha = 1;
   // barra de vida do chefão
   const chefe = vivos.find(e => e.tipo === 'chefe');
   if (chefe) {
-    const v = clamp(vidaDe(chefe) / chefe.hp, 0, 1); ctx.fillStyle = '#14161c'; ctx.fillRect(30, H - 7, W - 60, 4); ctx.fillStyle = '#e8344e'; ctx.fillRect(31, H - 6, Math.round((W - 62) * v), 2);
-    ctx.font = '8px Silkscreen, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2 + 1, H - 10); ctx.fillStyle = '#f3ead8'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2, H - 11);
+    const v = clamp(vidaDe(chefe) / chefe.hp, 0, 1); ctx.fillStyle = '#14161c'; ctx.fillRect(30, H - 7, W - 60, 4); ctx.fillStyle = '#e8344e'; ctx.fillRect(31, H - 6, (W - 62) * v, 2);
+    ctx.font = '8px Silkscreen, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2 + 0.5, H - 10.5); ctx.fillStyle = '#f3ead8'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2, H - 11);
   }
   ctx.restore();
   if (J.fade > 0) { ctx.globalAlpha = J.fade; ctx.fillStyle = '#0b1226'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
@@ -1102,7 +1140,7 @@ function angInim(e, t) {
 function desenharJato(uid, x, y, tempo, eu) {
   const k = kitDe(uid);
   // fogo da turbina
-  const f = Math.floor(tempo * 20) % 2, cauda = Math.round(y) + Math.ceil(k.img.height / 2);
+  const f = Math.floor(tempo * 20) % 2, cauda = Math.round(y) + Math.ceil(A.LH(k.img) / 2);
   if (!k.helice && !k.semFogo) {
     const g = k.fogoGrande ? 2 : 0;
     ctx.fillStyle = f ? '#ffb347' : '#fff08a'; ctx.fillRect(Math.round(x) - 1 - (g >> 1), cauda - 1, 3 + g, 2 + f + g);
@@ -1124,7 +1162,7 @@ function desenharPiloto(uid, x, y, tempo, eu, ex) {
     // sobe (fica maior, sombra longe) e dá uma volta no ar
     const sobe = Math.sin(ex.giro * Math.PI), s = 1 + sobe * 0.8;
     ctx.save(); ctx.globalAlpha *= 0.3; ctx.translate(Math.round(x + 10 + sobe * 22), Math.round(y + 14 + sobe * 26)); ctx.scale(1 - sobe * 0.3, 1 - sobe * 0.3);
-    const k = kitDe(uid); ctx.drawImage(k.sombra, -Math.round(k.img.width / 2), -Math.round(k.img.height / 2)); ctx.restore();
+    const k = kitDe(uid); desenhar(k.sombra, 0, 0); ctx.restore();
     ctx.save(); ctx.translate(Math.round(x), Math.round(y - sobe * 6)); ctx.scale(s, s * Math.cos(ex.giro * Math.PI * 2)); desenharJato(uid, 0, 0, tempo, false); ctx.restore();
   } else if (ex.giro && ex.mn === 'reflexo') {
     desenharJato(uid, x, y, tempo, eu);
@@ -1167,16 +1205,19 @@ function desenharVitrine() {
   const tempo = (performance.now() - VIT.t0) / 1000;
   const S = tempo * 30 + 200;
   desenharChao(VIT, S, tempo);
-  desenharNuvens(S, true);
+  const nuvs = nuvensDaCena(VIT, S);
+  NV.desenharSombras(ctx, nuvs, telaY, S);
   if (SPR) {
     const x = W / 2 + Math.sin(tempo * 0.7) * 50, y = H * 0.72 + Math.sin(tempo * 1.3) * 10;
     const kv = meuKit();
-    ctx.globalAlpha = 0.3; desenhar(kv.sombra, x + 10, y + 14); ctx.globalAlpha = 1;
-    const f = Math.floor(tempo * 20) % 2;
-    ctx.fillStyle = f ? '#ffb347' : '#fff08a'; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 9, 3, 2 + f);
-    A.desenharAviao(ctx, kv, x, y, tempo);
+    ctx.globalAlpha = 0.2; noPlano(x + 7, y + 9, 0, () => { ctx.translate(x + 7, y + 9); ctx.scale(0.5, 0.5); ctx.translate(-(x + 7), -(y + 9)); desenhar(kv.sombra, x + 7, y + 9); }); ctx.globalAlpha = 1;
+    noPlano(x, y, C.CAM.ALT, () => {
+      const f = Math.floor(tempo * 20) % 2;
+      ctx.fillStyle = f ? '#ffb347' : '#fff08a'; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 9, 3, 2 + f);
+      A.desenharAviao(ctx, kv, x, y, tempo);
+    });
   }
-  desenharNuvens(S, false);
+  ctx.imageSmoothingEnabled = true; NV.desenharNuvens(ctx, nuvs, telaY, S, null, H, -999, -999); ctx.imageSmoothingEnabled = false;
 }
 
 // ---------- painel ----------
@@ -1584,8 +1625,8 @@ $('btnDeNovo').onclick = () => { audio(); if (!J || !J.online) comecarSolo(); el
 $('btnFimSair').onclick = () => { if (M.code) sairSala(); else { J = null; fase = 'inicio'; mostrar('telaInicio'); } };
 
 async function iniciar() {
-  SPR = { jatos: A.jatos(), ini: A.inimigos(), tiros: A.tiros(), itens: A.itens(), exp: A.explosoes(), cratera: A.cratera() };
-  const jt = document.querySelector('.jatinho').getContext('2d'); jt.imageSmoothingEnabled = false; jt.drawImage(SPR.jatos[0].img, 1, 0);
+  SPR = A.suavizarTudo({ jatos: A.jatos(), ini: A.inimigos(), tiros: A.tiros(), itens: A.itens(), exp: A.explosoes(), cratera: A.cratera() });
+  const jt = document.querySelector('.jatinho').getContext('2d'); jt.imageSmoothingEnabled = false; jt.drawImage(SPR.jatos[0].img, 1, 0, A.LW(SPR.jatos[0].img), A.LH(SPR.jatos[0].img));
   $('btnSom').textContent = 'Efeitos: ' + (somLigado ? 'sim' : 'não');
   $('btnMusica').textContent = 'Música: ' + (musicaLigada ? 'sim' : 'não');
   $('btnMusicaJogo').classList.toggle('desligado', !musicaLigada);
