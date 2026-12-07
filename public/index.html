@@ -52,7 +52,7 @@
       <div id="eu" class="eu" role="button" tabindex="0" aria-label="Personalizar seu boneco" hidden></div>
       <input id="nome" placeholder="Seu nome" maxlength="14" autocomplete="off" hidden>
       <button id="btnBoneco" class="btn" hidden>🎨 Montar meu boneco</button>
-      <button id="btnHangar" class="btn">✈ Meu avião</button>
+      <button id="btnHangar" class="btn">⚓ Hangar do porta-aviões</button>
       <div class="bloco">
         <div class="rot2">JOGAR JUNTO</div>
         <button id="btnCriar" class="btn laranja grande">Criar sala</button>
@@ -73,17 +73,21 @@
     </div>
   </section>
 
-  <!-- HANGAR -->
-  <section id="telaHangar" class="tela" hidden>
-    <div class="painel">
-      <h2>MEU AVIÃO</h2>
-      <canvas id="hangarCv" width="48" height="40"></canvas>
-      <p class="peq">"Combina com o boneco" escolhe a nave pelo seu personagem: disco pro alien, foguete pro astronauta…</p>
-      <div class="rot2">MODELO</div>
-      <div id="hangarModelos" class="fileira"></div>
-      <div class="rot2">COR</div>
-      <div id="hangarCores" class="cores"></div>
-      <button id="btnHangarOk" class="btn laranja grande">Pronto</button>
+  <!-- PORTA-AVIÕES (entre as etapas e o hangar do menu) -->
+  <section id="telaPorta" class="tela porta" hidden>
+    <div class="portaBox">
+      <div class="portaTopo">
+        <div class="portaNome"><b id="portaTitulo">PORTA-AVIÕES</b><small id="portaSub"></small></div>
+        <div class="cred" title="Créditos"><i></i><span id="portaCred">0</span></div>
+      </div>
+      <div class="portaCena"><canvas id="portaCv" width="320" height="200"></canvas><div id="portaGanho" class="ganho" hidden></div></div>
+      <div id="portaAbas" class="abas"></div>
+      <div id="portaLista" class="lojaLista"></div>
+      <div class="portaAcoes">
+        <button id="btnPortaSair" class="btn">Sair</button>
+        <button id="btnPortaOk" class="btn laranja grande">Decolar</button>
+      </div>
+      <p id="portaEspera" class="peq" hidden></p>
     </div>
   </section>
 
@@ -110,7 +114,7 @@
     <div class="painel">
       <h2>SALA <span id="salaCodigo" class="codigo"></span></h2>
       <button id="btnCopiar" class="btn">Copiar convite</button>
-      <button id="btnHangar2" class="btn">✈ Meu avião</button>
+      <button id="btnHangar2" class="btn">⚓ Hangar</button>
       <div id="listaJog" class="lista"></div>
       <button id="btnClimaSala" class="btn peq2">Clima extremo: não</button>
       <p class="peq">Até 4 aviões, todo mundo do mesmo lado. Quem criou a sala escolhe o clima.</p>
@@ -127,6 +131,7 @@
       <p id="fimSub" class="peq"></p>
       <div id="fimLista" class="lista"></div>
       <button id="btnDeNovo" class="btn laranja grande">Jogar de novo</button>
+      <button id="btnFimHangar" class="btn">⚓ Gastar créditos no hangar</button>
       <p id="fimEspera" class="peq" hidden>Esperando quem criou a sala…</p>
       <button id="btnFimSair" class="link">Sair</button>
     </div>

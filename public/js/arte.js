@@ -377,7 +377,7 @@ export function gerarPedaco(k, semente, tema, W, CH) {
   const hs = new Float32Array(GW * GH);
   const wy0 = (k + 1) * CH; // y=0 do canvas é o ponto mais "à frente"
   for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) hs[j * GW + i] = altura(tema, i - 1, wy0 - (j - 1), semente, W);
-  const agua = [], spots = [];
+  const agua = [], spots = [], props = [];
   for (let j = 0; j < CH; j++) {
     const wy = wy0 - j;
     for (let i = 0; i < W; i++) {
@@ -395,6 +395,7 @@ export function gerarPedaco(k, semente, tema, W, CH) {
         if (h + dh > T.mar - 0.012) cc = T.espuma;
         else cc = T.agua[n];
         if (n <= 2 && (i * 7 + j * 13) % 23 === 0) agua.push(i, j);
+        if (tema === 2 && n <= 1 && (i * 13 + wy * 7) % 11 === 0 && hash2(i, wy, semente + 44) > 0.9965) props.push({ x: i, j, tipo: 'iceberg', v: 0.5 });
       } else {
         let b = 0;
         for (let q = 0; q < T.bandas.length; q++) if (h + dh >= T.bandas[q][0]) b = q;
@@ -407,6 +408,14 @@ export function gerarPedaco(k, semente, tema, W, CH) {
         cc = T.bandas[b][1][t];
         // lugar plano o bastante pra um tanque
         if (b === 1 && i > 12 && i < W - 12 && j % 22 === 11 && i % 26 === 13 && Math.abs(h - hn) < 0.004) spots.push({ x: i, j, tipo: 'tanq' });
+        // objetos altos (desenhados em camadas, com perspectiva): palmeira, pinheiro, pilar de pedra, farol
+        if (i > 4 && i < W - 4 && j > 4 && j < CH - 4 && (i * 31 + wy * 17) % 7 === 0) {
+          const q = hash2(i, wy, semente + 33);
+          if (tema === 0 && b >= 1 && b <= 2 && q > 0.972) props.push({ x: i, j, tipo: 'palmeira', v: q });
+          else if (tema === 2 && b === 1 && q > 0.94) props.push({ x: i, j, tipo: 'pinheiro', v: q });
+          else if (tema === 1 && b === 3 && q > 0.965) props.push({ x: i, j, tipo: 'pilar', v: q });
+          else if (tema === 0 && b === 0 && q > 0.9993) props.push({ x: i, j, tipo: 'farol', v: q });
+        }
       }
       const p = (j * W + i) * 4;
       id.data[p] = cc[0]; id.data[p + 1] = cc[1]; id.data[p + 2] = cc[2]; id.data[p + 3] = 255;
@@ -418,7 +427,7 @@ export function gerarPedaco(k, semente, tema, W, CH) {
     if (hs[(j + 1) * GW + i + 1] < T.mar - 0.07 && tema !== 1) spots.push({ x: i, j, tipo: 'barco' });
   }
   x.putImageData(id, 0, 0);
-  return { c, agua, spots, wy0 };
+  return { c, agua, spots, props, wy0 };
 }
 
 // ---------- nuvens ----------
@@ -572,15 +581,74 @@ export const CORES_AVIAO = {
 };
 export const PADRAO_COR = ['laranja', 'azul', 'amarelo', 'rosa'];
 const cacheAv = new Map();
-export function aviao(modelo, cor) {
+const PAD = 3; // margem em volta do sprite pras peças extras (tanques, antena...)
+// vis = { pintura, emblema, peca } (rastro é desenhado no jogo)
+export function aviao(modelo, cor, vis) {
   const m = MODELOS[modelo] ? modelo : 'jato', c = CORES_AVIAO[cor] ? cor : 'laranja';
-  const k = m + '|' + c;
+  const v = vis || {};
+  const k = m + '|' + c + '|' + (v.pintura || '') + '|' + (v.emblema || '') + '|' + (v.peca || '');
   if (!cacheAv.has(k)) {
     const M = MODELOS[m], C = CORES_AVIAO[c];
-    const img = M.fazer ? M.fazer(C) : sprite(M.linhas, { o: C.o, y: C.y });
-    cacheAv.set(k, { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000'), cab: M.cab, vidro: M.vidro, helice: !!M.helice, semFogo: !!M.semFogo, fogoGrande: !!M.fogoGrande, rotores: M.rotores, raio: !!M.raio, cor: C.o });
+    const base = M.fazer ? M.fazer(C) : sprite(M.linhas, { o: C.o, y: C.y });
+    const img = decorar(base, C, v);
+    cacheAv.set(k, { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000'), pad: PAD, cab: M.cab + PAD, vidro: M.vidro, helice: !!M.helice, semFogo: !!M.semFogo, fogoGrande: !!M.fogoGrande, rotores: M.rotores, raio: !!M.raio, cor: C.o });
   }
   return cacheAv.get(k);
+}
+const EMBLEMAS = {
+  estrela: [['.w.', 'www', '.w.'], { w: '#fff08a' }],
+  raio: [['.yy', '.y.', 'yy.'], { y: '#fff08a' }],
+  coracao: [['r.r', 'rrr', '.r.'], { r: '#ff3d7f' }],
+  patinha: [['w.w', '.w.', 'www'], { w: '#ffffff' }],
+};
+function decorar(base, C, v) {
+  const w = base.width + PAD * 2, h = base.height + PAD * 2;
+  const [c, x] = tela(w, h);
+  x.drawImage(base, PAD, PAD);
+  const id = x.getImageData(0, 0, w, h), d = id.data;
+  const po = rgb(C.o), py = rgb(C.y);
+  const igual = (p, q) => d[p] === q[0] && d[p + 1] === q[1] && d[p + 2] === q[2] && d[p + 3] > 0;
+  const put = (p, cc) => { d[p] = cc[0]; d[p + 1] = cc[1]; d[p + 2] = cc[2]; d[p + 3] = 255; };
+  // pintura: só nos pixels da cor do avião
+  const pt = v.pintura && v.pintura !== 'lisa' ? v.pintura : null;
+  if (pt) {
+    const escuro = po.map(q => Math.round(q * 0.62)), creme = rgb('#f3ead8'), oliva = rgb('#55603a'), navy = rgb('#14205a');
+    const chamas = [rgb('#e8344e'), rgb('#ff6a1a'), rgb('#ffb347'), rgb('#fff08a')];
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const p = (j * w + i) * 4;
+      const ehO = igual(p, po), ehY = igual(p, py);
+      if (!ehO && !ehY) continue;
+      if (pt === 'listras') { if (j % 4 === 0) put(p, creme); }
+      else if (pt === 'xadrez') put(p, ((i >> 1) + (j >> 1)) % 2 ? rgb('#14161c') : creme);
+      else if (pt === 'camuflagem') { const n = hash2(i >> 1, j >> 1, 77); put(p, n < 0.33 ? oliva : n < 0.6 ? escuro : (ehY ? py : po)); }
+      else if (pt === 'chamas') {
+        const th = h * 0.45 + (hash2(i, 3, 5) - 0.5) * h * 0.3;
+        if (j > th) put(p, chamas[Math.min(3, Math.floor((j - th) / 2.2))]);
+      } else if (pt === 'estrelas') { const n = hash2(i, j, 19); put(p, n > 0.9 ? rgb('#ffffff') : n > 0.84 ? rgb('#fff08a') : navy); }
+    }
+  }
+  // onde ficam as asas: a linha mais larga do sprite
+  let melhor = { j: 0, a: 0, b: 0, larg: -1 }, topo = -1, fundo = -1;
+  for (let j = 0; j < h; j++) {
+    let a = -1, b = -1;
+    for (let i = 0; i < w; i++) if (d[(j * w + i) * 4 + 3] > 0) { if (a < 0) a = i; b = i; }
+    if (a >= 0) { if (topo < 0) topo = j; fundo = j; if (b - a > melhor.larg) melhor = { j, a, b, larg: b - a }; }
+  }
+  x.putImageData(id, 0, 0);
+  const cx = Math.floor(w / 2);
+  // peças extras
+  const r = (cor, X, Y, W, H) => { x.fillStyle = cor; x.fillRect(X, Y, W, H); };
+  if (v.peca === 'tanques') [melhor.a, melhor.b].forEach(tx => { r(COR.k, tx - 1, melhor.j - 2, 3, 6); r(C.o, tx, melhor.j - 1, 1, 4); });
+  else if (v.peca === 'canhoes') [melhor.a + 3, melhor.b - 3].forEach(tx => { r(COR.k, tx, melhor.j - 6, 1, 6); r('#7a8294', tx, melhor.j - 7, 1, 1); });
+  else if (v.peca === 'antena') { r('#7a8294', cx, topo - 3, 1, 3); r('#ffffff', cx, topo - 3, 1, 1); }
+  else if (v.peca === 'aletas') [-5, 4].forEach(o => { r(COR.k, cx + o, fundo - 3, 2, 4); r(C.y, cx + o, fundo - 2, 1, 2); });
+  // emblema nas duas asas
+  const em = EMBLEMAS[v.emblema];
+  if (em && melhor.larg > 10) {
+    const [linhas, cores] = em, sx = Math.round(melhor.larg * 0.24);
+    [melhor.a + sx, melhor.b - sx].forEach(ex => linhas.forEach((l, j) => [...l].forEach((ch, i) => { if (ch !== '.') r(cores[ch], ex - 1 + i, melhor.j - 1 + j, 1, 1); })));
+  }
+  return c;
 }
 // piloto padrão (capacete com óculos), quando não há boneco
 let _capacete = null;
@@ -625,11 +693,11 @@ export function cabecaDeSVG(svgTxt, tam = 11) {
 // desenha avião + piloto num contexto qualquer (jogo, hangar)
 export function desenharAviao(ctx, kit, x, y, tempo = 0) {
   const w = kit.img.width, h = kit.img.height;
-  const x0 = Math.round(x - w / 2), y0 = Math.round(y - h / 2);
+  const x0 = Math.round(x - w / 2), y0 = Math.round(y - h / 2), y0b = y0;
   ctx.drawImage(kit.img, x0, y0);
   if (kit.helice) { // hélice girando no nariz
     ctx.fillStyle = 'rgba(230,236,245,.85)';
-    const f = Math.floor(tempo * 30) % 3;
+    const f = Math.floor(tempo * 30) % 3, y0 = y0b + (kit.pad || 0);
     if (f === 0) ctx.fillRect(x0 + Math.floor(w / 2) - 5, y0 - 1, 11, 1);
     else if (f === 1) ctx.fillRect(x0 + Math.floor(w / 2) - 2, y0 - 1, 5, 1);
     else { ctx.fillRect(x0 + Math.floor(w / 2) - 4, y0 - 2, 3, 1); ctx.fillRect(x0 + Math.floor(w / 2) + 2, y0, 3, 1); }
@@ -637,12 +705,12 @@ export function desenharAviao(ctx, kit, x, y, tempo = 0) {
   if (kit.rotores) { // hélices do drone
     ctx.fillStyle = 'rgba(230,236,245,.8)';
     const f = Math.floor(tempo * 24) % 2;
-    kit.rotores.forEach(([i, j]) => { if (f) ctx.fillRect(x0 + i - 3, y0 + j, 7, 1); else ctx.fillRect(x0 + i, y0 + j - 3, 1, 7); });
+    kit.rotores.forEach(([i, j]) => { i += kit.pad || 0; j += kit.pad || 0; if (f) ctx.fillRect(x0 + i - 3, y0 + j, 7, 1); else ctx.fillRect(x0 + i, y0 + j - 3, 1, 7); });
   }
   if (kit.raio) { // luzinhas do disco piscando em volta
     const f = Math.floor(tempo * 8) % 4;
     ctx.fillStyle = ['#ff6bd5', '#7dff8a', '#ffd23f', '#7fe3ff'][f];
-    ctx.fillRect(x0 + [3, 6, 16, 19][f], y0 + [6, 3, 3, 6][f], 1, 1);
+    ctx.fillRect(x0 + (kit.pad || 0) + [3, 6, 16, 19][f], y0 + (kit.pad || 0) + [6, 3, 3, 6][f], 1, 1);
   }
   // cabine de vidro (sem mostrar o piloto: a cabeça do boneco ficava grande demais)
   if (kit.vidro) {
@@ -651,4 +719,37 @@ export function desenharAviao(ctx, kit, x, y, tempo = 0) {
     ctx.fillStyle = '#7fe3ff'; ctx.fillRect(vx, vy, vw, vh);
     ctx.fillStyle = '#ffffff'; ctx.fillRect(vx, vy, 1, 1);
   }
+}
+
+// ---------- objetos com altura (pilha de fatias: cada camada se afasta do centro da tela = 3D) ----------
+// dx/dy por camada vêm de fora (perspectiva da câmera em cima do centro da tela)
+export function desenharProp(ctx, p, x, y, px, py, tempo) {
+  const camada = (z, cor, w, h, ox = 0, oy = 0) => { ctx.fillStyle = cor; ctx.fillRect(Math.round(x + px * z + ox - w / 2), Math.round(y + py * z + oy - h / 2), w, h); };
+  if (p.tipo === 'palmeira') {
+    const alt = 12 + Math.round(p.v * 40) % 5, cv = (p.v * 100 % 1 - 0.5) * 0.25;
+    for (let z = 0; z < alt; z++) camada(z, z % 3 ? '#7a5a34' : '#5e4426', 2, 2, cv * z, 0);
+    const z = alt, tx = cv * z, bal = Math.sin(tempo * 2 + p.v * 9) * 0.5;
+    [[-1, 0], [1, 0], [0, -1], [0, 1], [-0.7, 0.7], [0.7, -0.7]].forEach(([a, b], k) => {
+      for (let r = 1; r <= 5; r++) camada(z - r * 0.25, r < 4 ? '#3a8a33' : '#2a6b2c', 2, 2, tx + a * r + bal, b * r);
+    });
+    camada(z + 0.5, '#6cc24a', 2, 2, tx, 0);
+  } else if (p.tipo === 'pinheiro') {
+    const alt = 10 + Math.round(p.v * 37) % 5;
+    for (let z = 0; z < alt; z++) { const w = Math.max(1, Math.round((alt - z) * 0.7)); camada(z, z > alt - 3 ? '#e8eef5' : z % 2 ? '#2f5a3a' : '#22402c', w, w); }
+  } else if (p.tipo === 'pilar') {
+    const alt = 14 + Math.round(p.v * 53) % 8;
+    for (let z = 0; z < alt; z++) { const w = 9 - Math.floor(z / 5); camada(z, z === alt - 1 ? '#f6c886' : Math.floor(z / 2) % 2 ? '#a24f2e' : '#c8653a', w, w - 1); }
+  } else if (p.tipo === 'farol') {
+    for (let z = 0; z < 18; z++) camada(z, Math.floor(z / 3) % 2 ? '#e8344e' : '#f3ead8', 4, 4);
+    camada(18, '#14161c', 4, 4);
+    if (Math.floor(tempo * 2) % 2) { camada(19, '#fff08a', 4, 4); ctx.globalAlpha = 0.25; camada(19, '#fff08a', 14, 14); ctx.globalAlpha = 1; }
+  } else if (p.tipo === 'iceberg') {
+    for (let z = 0; z < 7; z++) camada(z, z < 2 ? '#9fd8ee' : z % 2 ? '#e8f4fa' : '#ffffff', 10 - z, 7 - Math.floor(z * 0.7));
+  }
+}
+// sombra do objeto alto (o sol vem de cima/esquerda)
+export function sombraProp(ctx, p, x, y) {
+  const alt = { palmeira: 14, pinheiro: 12, pilar: 18, farol: 18, iceberg: 6 }[p.tipo] || 10;
+  ctx.fillStyle = 'rgba(0,10,30,.28)';
+  for (let k = 0; k < alt; k += 2) ctx.fillRect(Math.round(x + k * 0.45), Math.round(y + k * 0.35), p.tipo === 'pilar' ? 7 : 3, p.tipo === 'pilar' ? 6 : 3);
 }

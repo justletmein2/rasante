@@ -33,7 +33,21 @@
   (avião escorrega no teclado). Clima por paisagem, 30% de chance de neblina. Vento empurra o avião e os tiros inimigos.
 - Power-ups extras: S escudo (1 golpe), A alas (2 ajudantes por 20 s), F fúria (tiro ~2x por 8 s). Esquiva ↻ (Shift/C):
   giro de 0,45 s intocável com empurrão pro lado, recarga 2,2 s. Estado manda `es/al/fu/g` pros outros verem.
-- Testes: `__rs.pular(n)` vai pra etapa n, `__rs.dar('escudo')` dá item (só pra teste local).
+- Testes: `__rs.pular(n)` vai pra etapa n, `__rs.dar('escudo')` dá item, `__rs.matarChefe()` derruba o chefão (só teste local).
+- Campanha: 4 etapas (1 por chefão) e depois "MISSÃO CUMPRIDA". Entre as etapas o jogador vai pro porta-aviões
+  (`porta.js` desenha a cena 320x200; a loja fica no jogo.js, seção "porta-aviões"). Em grupo: o anfitrião grava
+  `meta.porta = etapa`; cada um marca `players/{uid}/pronto = etapa`; o anfitrião decola (`meta.etapa+1`, `porta: 0`).
+- `public/js/loja.js`: créditos (1 a cada 10 pontos, guardados ao fim de cada etapa e no fim do jogo) e desbloqueios
+  permanentes: ataque (calibre, gatilho, laterais, traseiro, mísseis de apoio, arsenal), defesa (paiol, blindagem,
+  tanque reserva, ímã, mecânico), manobras equipáveis (giro, turbo, looping, salto quântico, escudo-reflexo) e visual
+  (pintura, rastro, emblema, peça). Salvo em localStorage `rs_hangar` e no perfil (`cacapalavras/profiles/{uid}/rasante`).
+- `public/js/pilotos.js`: piloto em pixel art pra cada tipo de boneco, com as cores do boneco. O Lucas pediu: bichos
+  continuam QUADRÚPEDES (gato, Carmelinha, Maltesinha) só com gorro, óculos, cachecol e coletinho; passarinho de lado;
+  Drácula de frente com as asas fechadas como capa. Nada de bicho "humanizado".
+- Profundidade: objetos altos em camadas (palmeira, farol, pilar, pinheiro, iceberg) com perspectiva a partir do centro
+  da tela, nuvens altas passando por cima, avião inclina nas curvas, fumaça subindo das crateras.
+- Climas vistos de cima: chuva/neve caem rumo ao chão e respingam; raios com círculo de aviso no chão (acertam quem
+  estiver dentro); areia e neblina fecham a visão em volta do avião; nevasca escorrega até no toque.
 - `public/js/rede.js`: Firebase (ou banco de teste no navegador com `?local=1`).
 - O boneco vem de `/forma-palavras/js/avatar.js` (mesmo endereço justletmein2.github.io).
 - `database.rules.json` tem as regras do projeto INTEIRO. ATENÇÃO: a regra da Palhetada guarda
