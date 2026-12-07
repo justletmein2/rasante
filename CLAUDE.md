@@ -19,6 +19,15 @@
   `js/vendor/three-gltf.min.js`) num quadradinho WebGL e carimba no jogo, com inclinação/giro/looping de verdade.
   Material cujo nome começa com "Pintura" = cor do jogador (troca na personalização); materiais com brilho piscam.
   Modelo 'naveb' (`public/modelos/nave_b.glb`, a "Nave B" da tabela do Lucas) é o padrão do boneco pessoa por enquanto.
+- Inimigos comuns = MODELOS 3D "fotografados" em 16 ângulos (folhas em `public/img/inim/*.png`, quadro 0 = nariz pra baixo;
+  `FOLHAS`/`desenharFolha` no jogo.js). Scripts em ~/naves3d (inim_*.py, torre_aa.py, gen/folhas.py). Canhão antiaéreo = tanque ou
+  base de sacos de areia + torre que gira e mira. Chefões = 3D ao vivo (`public/modelos/chefes/*.glb`, `chefe3D` no jogo.js,
+  `CF.usar3D` no chefes.js); gomos da Serpente vêm de folha. Peças: Torre0..3 (Fortaleza, mira via `rot`), Escudo/Tampa/Nucleo e Giro (Nave-Mãe).
+- Naves 3D do jogador mostram peça (tanques/canhões/antena/aletas), emblema e pintura do hangar (nave3d.js: âncoras achadas na malha,
+  pintura por shader em cima dos materiais "Pintura").
+- Primeira vez: treino guiado antes da etapa 1 (solo; em grupo só os cartões), `rs_treino`; explicação do hangar na 1ª morte/vitória
+  (`rs_dicaHangar`). Menu: "Rever o treino" e troca de lado dos botões esquiva/bomba (`rs_lados`).
+- Etapa 1 sem clima extremo = modo fácil (`J.facil`): menos inimigos e tiros, chefão mais fraco. Depois que o chefão cai ninguém morre.
 - Nuvens (`public/js/nuvens.js`): centenas de bolinhas com luz de um lado só (o Lucas preferiu círculos a ruído),
   ~22% de variação, algumas emendadas, torres de cumulonimbus em fatias de altura, nuvens baixas que a nave atravessa
   (véu branco), sombra grande e borrada no chão. Cada nuvem é desenhada uma vez (cache) e só carimbada.

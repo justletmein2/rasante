@@ -9,6 +9,7 @@ import * as rede from './rede.js';
 import * as C from './camera.js';
 import * as N3 from './nave3d.js';
 N3.carregar('naveb', 'modelos/nave_b.glb'); N3.carregar('jatoa', 'modelos/jato_a.glb'); N3.carregar('foguetec', 'modelos/foguete_c.glb'); N3.carregar('discob', 'modelos/disco_b.glb'); N3.carregar('droneb', 'modelos/drone_b.glb'); N3.carregar('monob', 'modelos/monomotor_b.glb'); N3.carregar('morcego', 'modelos/morcego.glb'); N3.carregar('navec', 'modelos/nave_c.glb');
+['fortaleza', 'tufao', 'serp_cabeca', 'mae'].forEach(n => N3.carregar('c_' + n, `modelos/chefes/${n}.glb`));
 import * as NV from './nuvens.js';
 import * as A from './arte.js';
 import { criarMusica } from './musica.js';
@@ -390,7 +391,7 @@ function brilhoTiro(x, y, z, cor, raio, a = 1) {
   ctx.globalCompositeOperation = go; ctx.globalAlpha = ga; ctx.imageSmoothingEnabled = sm;
 }
 // ---------- inimigos "fotografados" dos modelos 3D: cada folha tem 16 ângulos (quadro 0 = nariz pra baixo) ----------
-const FOLHAS = { caca: { esc: 0.9, pu: 2.4 }, port: { esc: 0.9, pu: 2.5 }, kami: { esc: 1.1, pu: 3.0 }, heli: { esc: 0.9, pu: 3.6 }, bomb: { esc: 0.62, pu: 3.4 }, tanq: { esc: 1.15, pu: 2.9 }, canhao: { esc: 1.5, pu: 2.9 }, barco: { esc: 0.9, pu: 3.4 }, torre: { esc: 1.5, pu: 2.9, arq: 'torre_aa' } };
+const FOLHAS = { gomo: { esc: 1.6, pu: 4.3, arq: 'chefe_gomo' }, caca: { esc: 0.9, pu: 2.4 }, port: { esc: 0.9, pu: 2.5 }, kami: { esc: 1.1, pu: 3.0 }, heli: { esc: 0.9, pu: 3.6 }, bomb: { esc: 0.62, pu: 3.4 }, tanq: { esc: 1.15, pu: 2.9 }, canhao: { esc: 1.5, pu: 2.9 }, barco: { esc: 0.9, pu: 3.4 }, torre: { esc: 1.5, pu: 2.9, arq: 'torre_aa' } };
 const FOLHA = {};
 for (const [n, f] of Object.entries(FOLHAS)) { const im = new Image(); im.onload = () => { FOLHA[n] = { img: im, larg: f.pu * 10.4 / f.esc }; }; im.src = `img/inim/${f.arq || 'inim_' + n}.png`; }
 function tingir(im, cor) { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = cor; x.fillRect(0, 0, c.width, c.height); return c; }
@@ -1098,9 +1099,14 @@ function desenharJogo(dt) {
     noPlano(e.x, e.y, ALT, () => {
       if (e.tipo === 'chefe' && e.chefe !== 'fortaleza') { CF.desenhar(ctx, e.chefe, e, t - e.t0, tempo, J.flash[e.id] > performance.now(), W, H); return; }
       const k = SPR.ini[e.tipo === 'kami' ? 'caca' : e.tipo], fl = J.flash[e.id] > performance.now();
+      if (e.tipo === 'chefe') {
+        const rot = {}; [[-15, -1], [15, -1], [-5, -9], [5, -9]].forEach(([dx, dy], i) => { const [tx, ty] = alvoPara(e.id, i); rot['Torre' + i] = Math.PI / 2 - Math.atan2(ty - e.y - dy, tx - e.x - dx); });
+        e.d3 = chefe3D('fortaleza', e.x, e.y, { flash: fl, tempo, rot });
+        if (e.d3) return;
+      }
       if (!(FOLHA[e.tipo] && desenharFolha(e.tipo, e.x, e.y, angInim(e, t), fl ? 'flash' : 'img'))) desenhar(fl ? k.flash : k.img, e.x, e.y, angInim(e, t));
       if (e.tipo === 'heli') { ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y - 1)); ctx.globalAlpha *= 0.14; ctx.fillStyle = '#dfe6ee'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 7); ctx.fill(); ctx.globalAlpha /= 0.14; ctx.rotate(tempo * 22); ctx.fillStyle = 'rgba(210,218,230,.8)'; ctx.fillRect(-15, 0, 30, 1); ctx.fillRect(0, -15, 1, 30); ctx.restore(); }
-      if (e.tipo === 'chefe') desenharChefe(e, t, tempo);
+      if (e.tipo === 'chefe' && !e.d3) desenharChefe(e, t, tempo);
       if (e.tipo === 'kami' && t - e.t0 < 0.7 && Math.floor(tempo * 10) % 2) { ctx.fillStyle = '#ff3b6b'; ctx.fillRect(Math.round(e.x) - 1, Math.round(e.y) + 8, 2, 2); }
     });
   }
@@ -1280,6 +1286,20 @@ function desenharPiloto(uid, x, y, tempo, eu, ex) {
     ctx.beginPath(); ctx.arc(Math.round(x) + 0.5, Math.round(y) + 0.5, 12, 0, Math.PI * 2); ctx.stroke();
   }
 }
+// chefões em 3D ao vivo: largura no jogo (unidades lógicas) de cada um
+const CHEFE3D = { fortaleza: ['c_fortaleza', 54], tufao: ['c_tufao', 40], cabeca: ['c_serp_cabeca', 19], mae: ['c_mae', 64] };
+function chefe3D(parte, x, y, o = {}) {
+  if (parte === 'gomo') return desenharFolha('gomo', x, y, o.ang || 0);
+  const c = CHEFE3D[parte]; if (!c || !N3.pronto(c[0])) return false;
+  const larg = c[1] * 10.4 / (N3.largura(c[0]) || 10);
+  const op = { tempo: o.tempo || 0, fy: FY, flash: o.flash, cam: 35 };
+  if (parte === 'fortaleza' || parte === 'tufao') op.yaw = Math.PI;
+  if (parte === 'cabeca') op.yaw = Math.PI - (o.ang || 0);
+  if (parte === 'mae') { op.giro = o.giro; op.ocultar = o.aberta ? ['Escudo', 'Tampa'] : ['Nucleo']; }
+  if (o.rot) op.rot = o.rot;
+  return N3.desenhar(ctx, c[0], x, y, larg, op);
+}
+CF.usar3D(chefe3D);
 function desenharChefe(e, t, tempo) {
   // 4 canhões que giram atrás do alvo + luzes piscando
   [[-15, -1], [15, -1], [-5, -9], [5, -9]].forEach(([dx, dy], i) => {

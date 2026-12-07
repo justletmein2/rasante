@@ -39,9 +39,11 @@ export function carregar(nome, url) {
     raiz.traverse(o => { if (/^Rotor/.test(o.name)) rotores.push(o); if (/^Prop/.test(o.name)) { o.userData.prop = true; rotores.push(o); } });
     raiz.traverse(o => { if (!o.isMesh) return; const m = o.material;
       if (/^Pintura/.test(m.name)) { m.userData.base = m.color.clone(); pintura.push(m); }
+      if (/^Escudo/.test(m.name)) { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; }
       if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.1) { m.userData.brilho = m.emissiveIntensity || 1; luzes.push(m); } });
     for (const m of pintura) prepararPintura(m);
-    modelos[nome] = { raiz: pivo, pintura, luzes, rotores, giros, nomeados, ancoras: ancorasDe(raiz), extras: {} };
+    const tam = new T.Box3().setFromObject(raiz).getSize(new T.Vector3());
+    modelos[nome] = { larg: tam.x, raiz: pivo, pintura, luzes, rotores, giros, nomeados, ancoras: ancorasDe(raiz), extras: {} };
   }, undefined, () => { modelos[nome] = false; }));
 }
 // ---------- extras do hangar: peça, emblema e pintura nas naves 3D ----------
@@ -123,6 +125,7 @@ function prepararPintura(m) {
   m.customProgramCacheKey = () => 'pintura3d';
 }
 export const pronto = nome => !!modelos[nome];
+export const largura = nome => modelos[nome] ? modelos[nome].larg : 0;   // largura do modelo (unidades)
 // desenha a nave centrada em (x, y), com 'larg' unidades do jogo de largura total do quadradinho
 export function desenhar(ctx, nome, x, y, larg, o = {}) {
   const M = modelos[nome]; if (!M) return false;
@@ -135,6 +138,8 @@ export function desenhar(ctx, nome, x, y, larg, o = {}) {
   // peças que a gente esconde por nome (ex.: escudo aberto/fechado, rotor que é desenhado à parte)
   if (o.ocultar) for (const n of M.nomeados) n.visible = !o.ocultar.some(pre => n.name.startsWith(pre));
   else for (const n of M.nomeados) n.visible = true;
+  // peças que giram sozinhas em volta do próprio eixo (ex.: torres de canhão mirando)
+  if (o.rot) for (const n of M.nomeados) if (n.name in o.rot) n.rotation.y = o.rot[n.name];
   olharDe(o.cam || 35);
   M.raiz.rotation.set(o.pitch || 0, o.yaw || 0, -(o.roll || 0));   // roll: inclina nas curvas / gira na esquiva
   M.raiz.scale.setScalar(o.escala || 1);
@@ -151,6 +156,7 @@ export function desenhar(ctx, nome, x, y, larg, o = {}) {
   const alt = larg * (o.fy ? 1 / o.fy : 1);
   const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
   ctx.drawImage(ren.domElement, x - larg / 2, y - alt / 2, larg, alt);
+  if (o.flash) { const go = ctx.globalCompositeOperation, ga = ctx.globalAlpha; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ga * 0.4; ctx.drawImage(ren.domElement, x - larg / 2, y - alt / 2, larg, alt); ctx.globalCompositeOperation = go; ctx.globalAlpha = ga; }
   ctx.imageSmoothingEnabled = sm;
   return true;
 }

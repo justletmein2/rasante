@@ -181,6 +181,7 @@ export function desenhar(ctx, tipo, e, tau, tempo, piscando, W, H) {
       ctx.fillStyle = '#ffd0dc'; ctx.fillRect(Math.round(e.x - 2), Math.round(e.y + 18), 5, H);
       ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(e.x), Math.round(e.y + 18), 1, H);
     }
+    if (D3 && D3('tufao', e.x, e.y, { flash: piscando, tempo })) return;
     blit(ctx, piscando ? S.tufao.flash : S.tufao.img, e.x, e.y);
     // dois rotores enormes girando
     [-12, 10].forEach((oy, i) => {
@@ -189,11 +190,15 @@ export function desenhar(ctx, tipo, e, tau, tempo, piscando, W, H) {
     });
   } else if (tipo === 'serpente') {
     const L = gomos(tau, W, H);
-    for (let i = L.length - 1; i >= 0; i--) blit(ctx, S.gomo.img, L[i][0], L[i][1]);
+    if (D3) {
+      for (let i = L.length - 1; i >= 0; i--) { const [ax, ay] = i + 1 < L.length ? L[i + 1] : cabecaSerpente(tau - (i + 2) * 0.17, W, H); D3('gomo', L[i][0], L[i][1], { ang: angPara(ax, ay, L[i][0], L[i][1]) }) || blit(ctx, S.gomo.img, L[i][0], L[i][1]); }
+      if (D3('cabeca', e.x, e.y, { ang: angPara(L[0][0], L[0][1], e.x, e.y), flash: piscando, tempo })) return;
+    } else for (let i = L.length - 1; i >= 0; i--) blit(ctx, S.gomo.img, L[i][0], L[i][1]);
     blit(ctx, piscando ? S.cabeca.flash : S.cabeca.img, e.x, e.y);
   } else if (tipo === 'mae') {
-    blit(ctx, piscando ? S.mae.flash : S.mae.img, e.x, e.y);
     const ab = maeAberta(tau);
+    if (D3 && D3('mae', e.x, e.y, { aberta: ab, giro: -tau * 0.8, flash: piscando, tempo })) return;
+    blit(ctx, piscando ? S.mae.flash : S.mae.img, e.x, e.y);
     // núcleo: fechado (escudo) ou aberto (brilhando)
     if (ab) {
       const pulso = Math.floor(tempo * 10) % 2;
@@ -212,6 +217,11 @@ export function desenhar(ctx, tipo, e, tau, tempo, piscando, W, H) {
     }
   }
 }
+
+// ---------- versão 3D (o jogo liga): D3(parte, x, y, opções) devolve true se desenhou ----------
+let D3 = null;
+export function usar3D(fn) { D3 = fn; }
+const angPara = (x, y, tx, ty) => Math.atan2(-(tx - x), ty - y);   // 0 = olhando pra baixo
 
 // ---------- ajudantes do chefão (entram no roteiro da etapa) ----------
 export function ajudantes(tipo, t0, W) {
