@@ -775,7 +775,7 @@ function drone(C) {
   return c;
 }
 export const MODELOS = {
-  jato: { nome: 'Jato', linhas: JATO, cab: 6 },
+  jato: { nome: 'Jato', linhas: JATO, cab: 6, m3d: 'jatoa' },
   delta: { nome: 'Delta', linhas: DELTA, cab: 5, vidro: [1, 3] },
   helice: { nome: 'Hélice', linhas: HELICE, cab: 4, helice: true, vidro: [1, 2] },
   foguete: { nome: 'Foguete', linhas: FOGUETE, cab: 7, fogoGrande: true, vidro: [3, 3] },

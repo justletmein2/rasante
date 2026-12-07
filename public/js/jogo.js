@@ -8,7 +8,7 @@
 import * as rede from './rede.js';
 import * as C from './camera.js';
 import * as N3 from './nave3d.js';
-N3.carregar('naveb', 'modelos/nave_b.glb');
+N3.carregar('naveb', 'modelos/nave_b.glb'); N3.carregar('jatoa', 'modelos/jato_a.glb');
 import * as NV from './nuvens.js';
 import * as A from './arte.js';
 import { criarMusica } from './musica.js';
