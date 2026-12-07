@@ -20,7 +20,7 @@
   a vida do inimigo = vida inicial − soma de todos. Itens: quem pega grava `pegos/{item}`.
   Só o meu avião leva tiro na minha tela. O anfitrião avança a etapa (`meta.etapa`, `meta.inicio`).
 - `public/js/musica.js`: trilha sintetizada (Web Audio), rock anos 80, 140 BPM, Mi menor, no molde do "take 2" do Suno.
-  Se existir `public/musica.mp3`, o jogo toca o MP3 no lugar. Botões: Música (menu e ♪ no jogo) e Efeitos.
+  Se existir `public/musica.mp3`, o jogo toca o MP3 no lugar. Menu, sala, hangar e porta-aviões tocam `public/musica-menu.mp3` (Suno "Rasante (menu e hangar)") se o arquivo existir; nunca gastar créditos de download da Suno (Lucas baixa pelo sunodownloader.io). Botões: Música (menu e ♪ no jogo) e Efeitos.
 - Hangar ("Meu avião"): modelo + cor, salvo no aparelho (`rs_aviao`) e mandado em `players/{uid}/aviao`.
   Padrão "auto": a nave combina com o boneco (alien = disco, robô = drone, Drácula = morcego, passarinho = delta,
   bichinhos = hélice, astronauta = foguete, pessoa = jato). O Lucas NÃO quer a cabeça do boneco na nave (ficava grande demais):

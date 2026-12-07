@@ -60,6 +60,19 @@ fetch('musica.mp3', { method: 'HEAD' }).then(r => {
     if (musicaQuer && musicaLigada) MP3.play().catch(() => {});
   }
 }).catch(() => {});
+// trilha do menu e do hangar: public/musica-menu.mp3 (se existir), toca fora da partida
+let MENU = null;
+fetch('musica-menu.mp3', { method: 'HEAD' }).then(r => {
+  if (r.ok && /audio|mpeg|octet/.test(r.headers.get('content-type') || '')) { MENU = new Audio('musica-menu.mp3'); MENU.loop = true; MENU.volume = 0.4; MENU.preload = 'auto'; trilhaMenu(); }
+}).catch(() => {});
+function trilhaMenu() {
+  if (!MENU) return;
+  const foraDoJogo = !['jogo', 'fimjogo'].includes(fase);
+  if (foraDoJogo && musicaLigada) MENU.play().catch(() => {}); else MENU.pause();
+}
+// navegador só deixa tocar som depois que a pessoa toca na tela
+addEventListener('pointerdown', () => trilhaMenu(), { once: true });
+window.__rsMenu = () => !!MENU && !MENU.paused;
 function tocarMusica(on, doComeco) {
   musicaQuer = on;
   const quer = on && musicaLigada;
@@ -75,9 +88,11 @@ function alternarMusica() {
   $('btnMusica').textContent = 'Música: ' + (musicaLigada ? 'sim' : 'não');
   $('btnMusicaJogo').classList.toggle('desligado', !musicaLigada);
   tocarMusica(musicaQuer);
+  trilhaMenu();
 }
 
 function mostrar(id) {
+  setTimeout(trilhaMenu, 0);
   ['telaInicio', 'telaComo', 'telaSala', 'telaFim', 'telaPorta'].forEach(t => { $(t).hidden = t !== id; });
   $('hud').hidden = id !== null;
 }
