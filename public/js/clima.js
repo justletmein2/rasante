@@ -10,9 +10,10 @@ export const CLIMAS = {
   neblina: { nome: 'NEBLINA', dica: 'você só enxerga perto do seu avião' },
   areia: { nome: 'TEMPESTADE DE AREIA', dica: 'ventania forte e quase nada de visão' },
   nevasca: { nome: 'NEVASCA', dica: 'o avião escorrega no gelo' },
+  cinzas: { nome: 'CHUVA DE CINZAS', dica: 'brasas no ar e quase nada de visão' },
 };
 export function climaDaEtapa(semente, etapa, tema) {
-  const proprio = ['tempestade', 'areia', 'nevasca'][tema] || 'tempestade';
+  const proprio = ['tempestade', 'areia', 'nevasca', 'tempestade', 'cinzas'][tema] || 'tempestade';
   return hash(semente, etapa * 31) < 0.3 ? 'neblina' : proprio;
 }
 export function forca(t) {
@@ -23,6 +24,7 @@ export function vento(tipo, t, f) {
   if (tipo === 'tempestade') return f * (Math.sin(t * 0.31) * 30 + Math.sin(t * 1.7) * 10);
   if (tipo === 'areia') return f * (0.6 + 0.4 * Math.sin(t * 0.5)) * 52 * (Math.sin(t * 0.07 + 1) >= 0 ? 1 : -1);
   if (tipo === 'nevasca') return f * Math.sin(t * 0.2) * 18;
+  if (tipo === 'cinzas') return f * Math.sin(t * 0.25 + 2) * 22;
   return 0;
 }
 // raios: a cada 1,1 s pode cair um. Primeiro aparece o círculo de aviso (1 s), depois o golpe.
@@ -43,9 +45,9 @@ export function raios(tipo, t, semente, f, W, H) {
 export function clarao(tipo, t, semente, f, W, H) {
   return raios(tipo, t, semente, f, W, H).some(r => !r.aviso && r.u < 0.08) ? 1 : 0;
 }
-export function raioVisao(tipo, f) { return tipo === 'neblina' ? 64 - 20 * f : tipo === 'areia' ? 92 - 22 * f : 9999; }
+export function raioVisao(tipo, f) { return tipo === 'neblina' ? 64 - 20 * f : tipo === 'areia' ? 92 - 22 * f : tipo === 'cinzas' ? 84 - 20 * f : 9999; }
 export function visibilidade(tipo, f, d) {
-  if (tipo !== 'neblina' && tipo !== 'areia') return 1;
+  if (tipo !== 'neblina' && tipo !== 'areia' && tipo !== 'cinzas') return 1;
   const r = raioVisao(tipo, f);
   return Math.max(0.3, Math.min(1, 1 - (d - r) / 40));
 }
@@ -157,6 +159,16 @@ export function desenhar(ctx, tipo, t, f, tempo, W, H, px, py, semente, VEL = 24
       g.fillStyle = '#ffffff'; for (let i = 0; i < 260; i++) { const a = hash(i, 1) * Math.PI * 2, d = 0.42 + hash(i, 2) * 0.12; g.fillRect(Math.round(W / 2 + Math.cos(a) * W * d * 1.15), Math.round(H / 2 + Math.sin(a) * H * d * 1.1), 1, 1); }
     }
     ctx.globalAlpha = f; ctx.drawImage(geada, 0, 0); ctx.globalAlpha = 1;
+  } else if (tipo === 'cinzas') {
+    // fumaça escura avermelhada fechando a visão + cinza caindo + brasas
+    const x = camadaComBuraco(W, H, '#2a1a18', 0.8 * f);
+    x.fillStyle = `rgba(120,40,20,${0.25 * f})`; x.fillRect(0, 0, W, H);
+    furar(x, px, py, raioVisao(tipo, f));
+    ctx.drawImage(buraco, 0, 0);
+    queda(Math.floor(120 * f), tempo, W, H, {
+      per: 2.4, cai: 0.9, perto: 0.12, desce: 3, rastro: 0, vento: v * 4, chao: VEL,
+      gota: (x0, y0, x1, y1, k, i) => { ctx.fillStyle = i % 9 === 0 ? (Math.floor(tempo * 8 + i) % 2 ? '#ffb347' : '#ff6a1a') : '#6a625e'; const s = k < 0.4 ? 2 : 1; ctx.fillRect(Math.round(x1 + Math.sin(tempo * 1.5 + i) * 2), Math.round(y1), s, s); },
+    });
   } else if (tipo === 'neblina') {
     const x = camadaComBuraco(W, H, '#c8d2de', 0.94 * f);
     // bancos de névoa baixos (rolam com o chão) e altos (mais rápidos)

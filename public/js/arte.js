@@ -348,6 +348,32 @@ export const TEMAS = [
     ],
     mar: 0.5, fundo: 0.42, sujeira: '#5c8a62',
   },
+  {
+    // à noite: baía escura com reflexo das luzes, avenidas com postes, telhados e prédios altos
+    nome: 'Cidade à noite',
+    agua: ['#050b1e', '#081230', '#0c1a3e', '#12244e', '#1a3060', '#26407a'],
+    espuma: '#3a4a6a',
+    bandas: [
+      [0.4, ['#1e2230', '#262b3a', '#2f3542']],
+      [0.45, ['#262b3a', '#2f3542', '#3a3f4c']],
+      [0.7, ['#2f3542', '#3a3f4c', '#4a5060']],
+      [0.85, ['#3a3f4c', '#4a5060', '#5b6474']],
+    ],
+    mar: 0.4, fundo: 0.3, sujeira: '#ffd27a', brilho: '#ffd27a', noite: true,
+  },
+  {
+    // vulcão: rocha preta, cinzas e rios de lava (a "água" aqui é lava)
+    nome: 'Vulcão',
+    agua: ['#fff08a', '#ffc23a', '#ff8a1a', '#e8501a', '#b02a10', '#7a160a'],
+    espuma: '#3a1410',
+    bandas: [
+      [0.47, ['#1a1416', '#241c1e', '#30262a']],
+      [0.55, ['#2b2020', '#3e2e2a', '#54403a']],
+      [0.68, ['#4a4442', '#625a56', '#7e746e']],
+      [0.8, ['#30262a', '#46383a', '#5e4a46']],
+    ],
+    mar: 0.45, fundo: 0.33, sujeira: '#ff6a1a', brilho: '#fff08a', lava: true,
+  },
 ];
 const TEMAS_RGB = TEMAS.map(t => ({ ...t, agua: t.agua.map(rgb), espuma: rgb(t.espuma), bandas: t.bandas.map(([h, cs]) => [h, cs.map(rgb)]) }));
 
@@ -360,6 +386,14 @@ function altura(tema, x, wy, s, W) {
     h = 0.3 + Math.min(1, d) * 0.28 + (fbm(x / 46, wy / 46, s) - 0.5) * 0.34 + Math.max(0, d - 1) * 0.06;
   } else if (tema === 2) {
     h = fbm(x / 58, wy / 80, s) * 0.9 + fbm(x / 20, wy / 20, s + 9, 2) * 0.12 + (Math.abs(x - W / 2) / W) * 0.22 - 0.06;
+  } else if (tema === 3) {
+    h = fbm(x / 90, wy / 90, s) + 0.08;
+  } else if (tema === 4) {
+    // rios de lava serpenteando entre morros de rocha
+    const rio = W / 2 + Math.sin(wy / 70 + 1) * 55 + (fbm(0.5, wy / 200, s + 7, 2) - 0.5) * 80;
+    const d = Math.abs(x - rio) / 16;
+    const base = 0.5 + (fbm(x / 44, wy / 44, s) - 0.5) * 0.7;
+    h = d < 1.4 ? Math.min(base, 0.32 + d * 0.1) : base + 0.04;
   } else {
     h = fbm(x / 64, wy / 64, s);
   }
@@ -368,6 +402,39 @@ function altura(tema, x, wy, s, W) {
   return h;
 }
 
+// cidade vista de cima: quarteirões de 26 px, avenidas com faixa amarela e postes acesos
+const QT = 26;
+const CID = {
+  rua: rgb('#1a1e2a'), rua2: rgb('#20242f'), faixa: rgb('#8a7020'), poste: rgb('#fff2b0'), luz: rgb('#4a4434'), luz2: rgb('#33302a'),
+  calcada: rgb('#2f3542'), praca: [rgb('#132a1a'), rgb('#1a3a24'), rgb('#24502e')], arvore: rgb('#2f6a3a'),
+  telhados: [['#2a2f3c', '#353b4a'], ['#3a2f2c', '#4a3a34'], ['#2c3438', '#384448'], ['#34303e', '#423c50']].map(p => p.map(rgb)),
+  ar: rgb('#14161c'), janelinha: rgb('#ffd27a'),
+};
+function pixelCidade(i, wy, s) {
+  const bx = Math.floor(i / QT), by = Math.floor(wy / QT), lx = i - bx * QT, ly = wy - by * QT;
+  const out = { cc: null };
+  if (lx < 5 || ly < 5) {
+    if ((lx === 2 && ly >= 5 && ly % 6 < 3) || (ly === 2 && lx >= 5 && lx % 6 < 3)) out.cc = CID.faixa;
+    else {
+      const d2 = (lx - 4) ** 2 + (ly - 4) ** 2;
+      out.cc = d2 <= 0 ? CID.poste : d2 <= 4 ? CID.luz : d2 <= 12 && bayer(i, wy) < 0.1 ? CID.luz2 : bayer(i, wy) > 0.35 ? CID.rua2 : CID.rua;
+    }
+    if (lx === 2 && ly === 15 && (bx + by) % 2 === 0) out.spot = true;
+    return out;
+  }
+  if (lx === 5 || ly === 5 || lx === QT - 1 || ly === QT - 1) { out.cc = CID.calcada; return out; }
+  const q = hash2(bx, by, s + 70);
+  if (q < 0.18) { // pracinha
+    const t = hash2(i, wy, s + 72);
+    out.cc = t > 0.86 ? CID.arvore : CID.praca[Math.max(0, Math.min(2, Math.floor((t + bayer(i, wy) * 0.4) * 2.2)))];
+    return out;
+  }
+  const pal = CID.telhados[Math.floor(hash2(bx, by, s + 71) * 4)];
+  const borda = lx === 6 || ly === 6 || lx === QT - 2 || ly === QT - 2;
+  out.cc = borda ? pal[1] : (hash2(i >> 1, wy >> 1, s + 73) > 0.95 ? CID.ar : hash2(i, wy, s + 74) > 0.985 ? CID.janelinha : pal[0]);
+  if (lx === 15 && ly === 15 && hash2(bx, by, s + 75) > 0.3) out.predio = 0.2 + hash2(bx, by, s + 76) * 0.8;
+  return out;
+}
 // gera um pedaço de chão (W x CH) que fica em [k*CH, (k+1)*CH) no mundo
 export function gerarPedaco(k, semente, tema, W, CH) {
   const T = TEMAS_RGB[tema];
@@ -396,6 +463,11 @@ export function gerarPedaco(k, semente, tema, W, CH) {
         else cc = T.agua[n];
         if (n <= 2 && (i * 7 + j * 13) % 23 === 0) agua.push(i, j);
         if (tema === 2 && n <= 1 && (i * 13 + wy * 7) % 11 === 0 && hash2(i, wy, semente + 44) > 0.9965) props.push({ x: i, j, tipo: 'iceberg', v: 0.5 });
+      } else if (tema === 3) {
+        const r = pixelCidade(i, wy, semente);
+        cc = r.cc;
+        if (r.spot && i > 10 && i < W - 10) spots.push({ x: i, j, tipo: 'tanq' });
+        if (r.predio && i > 6 && i < W - 6 && j > 4 && j < CH - 4) props.push({ x: i, j, tipo: 'predio', v: r.predio });
       } else {
         let b = 0;
         for (let q = 0; q < T.bandas.length; q++) if (h + dh >= T.bandas[q][0]) b = q;
@@ -415,6 +487,8 @@ export function gerarPedaco(k, semente, tema, W, CH) {
           else if (tema === 2 && b === 1 && q > 0.94) props.push({ x: i, j, tipo: 'pinheiro', v: q });
           else if (tema === 1 && b === 3 && q > 0.965) props.push({ x: i, j, tipo: 'pilar', v: q });
           else if (tema === 0 && b === 0 && q > 0.9993) props.push({ x: i, j, tipo: 'farol', v: q });
+          else if (tema === 4 && b === 3 && q > 0.975) props.push({ x: i, j, tipo: 'vulcao', v: q });
+          else if (tema === 4 && b === 1 && q > 0.985) props.push({ x: i, j, tipo: 'rocha', v: q });
         }
       }
       const p = (j * W + i) * 4;
@@ -424,7 +498,7 @@ export function gerarPedaco(k, semente, tema, W, CH) {
   // barcos em mar fundo
   for (let q = 0; q < 2; q++) {
     const i = 20 + Math.floor(hash2(k, q, semente + 21) * (W - 40)), j = 20 + Math.floor(hash2(q, k, semente + 22) * (CH - 40));
-    if (hs[(j + 1) * GW + i + 1] < T.mar - 0.07 && tema !== 1) spots.push({ x: i, j, tipo: 'barco' });
+    if (hs[(j + 1) * GW + i + 1] < T.mar - 0.07 && (tema === 0 || tema === 2 || tema === 3)) spots.push({ x: i, j, tipo: 'barco' });
   }
   x.putImageData(id, 0, 0);
   return { c, agua, spots, props, wy0 };
@@ -743,13 +817,52 @@ export function desenharProp(ctx, p, x, y, px, py, tempo) {
     for (let z = 0; z < 18; z++) camada(z, Math.floor(z / 3) % 2 ? '#e8344e' : '#f3ead8', 4, 4);
     camada(18, '#14161c', 4, 4);
     if (Math.floor(tempo * 2) % 2) { camada(19, '#fff08a', 4, 4); ctx.globalAlpha = 0.25; camada(19, '#fff08a', 14, 14); ctx.globalAlpha = 1; }
+  } else if (p.tipo === 'predio') {
+    // prédio: caixa empilhada, com janelas acesas nas fachadas
+    const alt = 6 + Math.round(p.v * 24), w = 11 + Math.round(p.v * 7) % 5;
+    for (let z = 0; z < alt; z++) {
+      camada(z, z % 2 ? '#262b38' : '#2c3240', w, w);
+      if (z % 3 === 1) {
+        ctx.fillStyle = '#ffd27a';
+        const X = x + px * z - w / 2, Y = y + py * z - w / 2;
+        for (let k = 1; k < w - 1; k += 2) {
+          if (hash2(k, z, Math.round(p.v * 999)) > 0.45) ctx.fillRect(Math.round(X + k), Math.round(Y), 1, 1);
+          if (hash2(z, k, Math.round(p.v * 777)) > 0.45) ctx.fillRect(Math.round(X), Math.round(Y + k), 1, 1);
+          if (hash2(k + 50, z, Math.round(p.v * 555)) > 0.45) ctx.fillRect(Math.round(X + k), Math.round(Y + w - 1), 1, 1);
+          if (hash2(z + 50, k, Math.round(p.v * 333)) > 0.45) ctx.fillRect(Math.round(X + w - 1), Math.round(Y + k), 1, 1);
+        }
+      }
+    }
+    camada(alt, '#3a3f4c', w, w); camada(alt + 0.2, '#4a5060', w - 4, w - 4);
+    if (alt > 22 && Math.floor(tempo * 1.5) % 2) camada(alt + 3, '#ff3b4b', 1, 1);
+  } else if (p.tipo === 'vulcao') {
+    const alt = 14 + Math.round(p.v * 61) % 6;
+    for (let z = 0; z < alt; z++) { const w = Math.max(5, 22 - z); camada(z, z % 2 ? '#2b2020' : '#3e2e2a', w, w - 2); }
+    camada(alt, '#1a0e0c', 6, 5); camada(alt + 0.1, Math.floor(tempo * 5) % 2 ? '#ff8a1a' : '#ffc23a', 4, 3);
+    // fumaça subindo da cratera
+    for (let k = 0; k < 4; k++) { const u = (tempo * 0.4 + k / 4 + p.v) % 1; ctx.globalAlpha = (1 - u) * 0.5; camada(alt + 2 + u * 22, '#5a5452', 3 + Math.round(u * 8), 3 + Math.round(u * 8)); }
+    ctx.globalAlpha = 1;
+  } else if (p.tipo === 'rocha') {
+    const alt = 7 + Math.round(p.v * 13) % 5;
+    for (let z = 0; z < alt; z++) { const w = Math.max(2, 7 - Math.floor(z * 0.6)); camada(z, z % 2 ? '#241c1e' : '#30262a', w, w); }
   } else if (p.tipo === 'iceberg') {
     for (let z = 0; z < 7; z++) camada(z, z < 2 ? '#9fd8ee' : z % 2 ? '#e8f4fa' : '#ffffff', 10 - z, 7 - Math.floor(z * 0.7));
   }
 }
 // sombra do objeto alto (o sol vem de cima/esquerda)
 export function sombraProp(ctx, p, x, y) {
-  const alt = { palmeira: 14, pinheiro: 12, pilar: 18, farol: 18, iceberg: 6 }[p.tipo] || 10;
+  const alt = { palmeira: 14, pinheiro: 12, pilar: 18, farol: 18, iceberg: 6, predio: 6 + Math.round((p.v || 0) * 24), vulcao: 16, rocha: 9 }[p.tipo] || 10;
   ctx.fillStyle = 'rgba(0,10,30,.28)';
-  for (let k = 0; k < alt; k += 2) ctx.fillRect(Math.round(x + k * 0.45), Math.round(y + k * 0.35), p.tipo === 'pilar' ? 7 : 3, p.tipo === 'pilar' ? 6 : 3);
+  const larg = p.tipo === 'predio' ? 13 : p.tipo === 'vulcao' ? 12 : p.tipo === 'pilar' ? 7 : 3;
+  for (let k = 0; k < alt; k += 2) ctx.fillRect(Math.round(x + k * 0.45 - (larg > 3 ? larg / 2 : 0)), Math.round(y + k * 0.35 - (larg > 3 ? larg / 2 : 0)), larg, larg);
+}
+
+// paisagem de cada etapa: a 1ª é sempre o Arquipélago; as outras 3 saem sorteadas (pela semente) entre
+// Cânion, Fiorde, Cidade à noite e Vulcão — cada campanha tem um roteiro diferente
+export function temaDaEtapa(semente, etapa) {
+  if (etapa <= 1) return 0;
+  const L = [1, 2, 3, 4];
+  let a = (semente ^ 0x5bd1e995) >>> 0;
+  for (let i = L.length - 1; i > 0; i--) { a = (Math.imul(a, 1103515245) + 12345) >>> 0; const k = a % (i + 1); [L[i], L[k]] = [L[k], L[i]]; }
+  return L[(etapa - 2) % L.length];
 }

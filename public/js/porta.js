@@ -145,7 +145,7 @@ export function desenhar(ctx, tempo, opts) {
     const X = px(xm, z), Y = py(z);
     ctx.globalAlpha = 0.35; noConves(ctx, a.kit.sombra, X + 3, Y + 3, 2, 1.5); ctx.globalAlpha = 1;
     noConves(ctx, a.kit.img, X, Y, 2, 1.5);
-    if (a.piloto) { const q = a.piloto.quadros[a.quadro || 0], w = Math.round(q.width * 0.75), h = Math.round(q.height * 0.75); ctx.drawImage(q, Math.round(X + a.kit.img.width + 2), Math.round(Y + 6 - h), w, h); }
+    if (a.piloto) { const q = a.piloto.quadros[a.quadro || 0], f = q.width >= 60 ? 0.5 : 0.75, w = Math.round(q.width * f), h = Math.round(q.height * f); ctx.drawImage(q, Math.round(X + a.kit.img.width + 2), Math.round(Y + 6 - h), w, h); }
   });
   // tripulação no convés (coletes amarelos, acenando)
   [[30, 2.2], [-120, 2.9], [120, 1.9]].forEach(([xm, z], i) => {
@@ -178,7 +178,7 @@ export function desenhar(ctx, tempo, opts) {
   // o piloto, em primeiro plano
   if (opts.piloto) {
     const q = opts.piloto.quadros[opts.quadro || 0];
-    const s = 2, X = 64, Y = PH - 6;
+    const s = q.width >= 60 ? 1 : 2, X = 64, Y = PH - 6; // os desenhos do PixelLab já vêm grandes
     const resp = Math.round(Math.sin(tempo * 2.4) * 0.6 + 0.4); // respirando
     ctx.globalAlpha = 0.35; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(X, Y + 1, q.width * 0.8, 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
     ctx.drawImage(q, Math.round(X - q.width * s / 2), Math.round(Y - q.height * s + resp), q.width * s, q.height * s - resp);

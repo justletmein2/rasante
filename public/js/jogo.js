@@ -296,15 +296,25 @@ function desenharChao(cena, S, tempo) {
     const y = Math.round(S + H - (k + 1) * CH);
     ctx.drawImage(p.c, 0, y);
     // brilhinhos no mar
-    const fr = Math.floor(tempo * 4);
-    ctx.fillStyle = '#e8f6ff';
+    const TM = A.TEMAS[cena.tema] || A.TEMAS[0];
+    const fr = Math.floor(tempo * (TM.lava ? 6 : 4)), lim = TM.lava ? 0.82 : 0.9;
+    ctx.fillStyle = TM.brilho || '#e8f6ff';
     for (let i = 0; i < p.agua.length; i += 2) {
       const hh = A.hash2(i, fr, k);
-      if (hh > 0.9) { ctx.fillRect(p.agua[i], y + p.agua[i + 1], hh > 0.97 ? 2 : 1, 1); }
+      if (hh > lim) { const g = TM.lava && hh > 0.95 ? 2 : (hh > 0.97 ? 2 : 1); ctx.fillRect(p.agua[i], y + p.agua[i + 1], g, TM.lava ? g : 1); }
     }
   }
 }
 let nuv = null;
+const nuvTinta = {};
+// à noite as nuvens ficam azul-escuras; no vulcão viram fumaça cinza
+function nuvemDaCena(img, cor) {
+  if (!cor) return img;
+  const k = cor + img.width;
+  if (!nuvTinta[k]) { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.72; x.fillStyle = cor; x.fillRect(0, 0, c.width, c.height); nuvTinta[k] = c; }
+  return nuvTinta[k];
+}
+const corNuvem = () => (J && A.TEMAS[J.tema] ? (A.TEMAS[J.tema].noite ? '#2a3550' : A.TEMAS[J.tema].lava ? '#4a3e3c' : null) : null);
 function desenharNuvens(S, sombra) {
   if (!nuv) nuv = A.nuvens(W, 420, 77);
   const NH = 420, off = ((S * 1.7) % NH + NH) % NH;
@@ -313,7 +323,8 @@ function desenharNuvens(S, sombra) {
     for (let y = off - NH; y < H; y += NH) ctx.drawImage(nuv.sombra, 10, Math.round(y + 16));
   } else {
     ctx.globalAlpha = 0.72;
-    for (let y = off - NH; y < H; y += NH) ctx.drawImage(nuv.c, 0, Math.round(y));
+    const img = nuvemDaCena(nuv.c, corNuvem());
+    for (let y = off - NH; y < H; y += NH) ctx.drawImage(img, 0, Math.round(y));
   }
   ctx.globalAlpha = 1;
 }
@@ -323,7 +334,8 @@ function desenharNuvensAltas(S) {
   if (!nuvAlta) nuvAlta = A.nuvens(W, 420, 913);
   const NH = 840, off = ((S * 3.4) % NH + NH) % NH;
   ctx.globalAlpha = 0.33;
-  for (let y = off - NH; y < H; y += NH) ctx.drawImage(nuvAlta.c, -W / 2, Math.round(y), W * 2, NH);
+  const img = nuvemDaCena(nuvAlta.c, corNuvem());
+  for (let y = off - NH; y < H; y += NH) ctx.drawImage(img, -W / 2, Math.round(y), W * 2, NH);
   ctx.globalAlpha = 1;
 }
 // ---------- desenho de sprites ----------
@@ -364,7 +376,7 @@ function novaPartida({ semente, inicio, online, ids, etapa = 1, clima = false })
 }
 function comecarEtapa(etapa, inicio) {
   J.etapa = etapa; J.inicio = inicio;
-  J.tema = (etapa - 1) % 3;
+  J.tema = A.temaDaEtapa(J.semente, etapa);
   J.roteiro = gerarRoteiro(J.semente, etapa, J.ids.length);
   J.cena = { semente: J.semente + etapa * 101, tema: J.tema, pedacos: new Map(), onPedaco: (k, p) => criarTerrestres(k, p) };
   J.chao.clear(); J.mortos.clear(); J.itens.clear(); J.balasInim = []; J.crateras = [];
@@ -913,6 +925,26 @@ function desenharJogo(dt) {
       A.desenharProp(ctx, pr, pr.x, y, (pr.x - W / 2) * 0.0065, (y - H * 0.55) * 0.0065, tempo);
     }
   }
+  // cidade à noite: holofotes varrendo o chão
+  if (A.TEMAS[J.tema].noite) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const hx = W / 2 + Math.sin(tempo * (0.35 + i * 0.13) + i * 2.1) * (W * 0.45), hy = H * 0.45 + Math.sin(tempo * (0.27 + i * 0.09) + i) * (H * 0.4);
+      const g = ctx.createRadialGradient(hx, hy, 2, hx, hy, 34);
+      g.addColorStop(0, 'rgba(255,240,190,.32)'); g.addColorStop(1, 'rgba(255,240,190,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(hx, hy, 34, 26, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // vulcão: brasas subindo (vêm em direção à câmera: se afastam do centro)
+  if (A.TEMAS[J.tema].lava) {
+    for (let i = 0; i < 26; i++) {
+      const u = (tempo * 0.35 + A.hash2(i, 1, 9)) % 1, bx = A.hash2(i, Math.floor(tempo * 0.35 + A.hash2(i, 1, 9)), 3) * W, by = A.hash2(i, Math.floor(tempo * 0.35 + A.hash2(i, 1, 9)), 4) * H;
+      const X = bx + (bx - W / 2) * u * 0.5, Y = by + (by - H / 2) * u * 0.5 - u * 10;
+      ctx.globalAlpha = 1 - u; ctx.fillStyle = u < 0.4 ? '#fff08a' : '#ff6a1a'; ctx.fillRect(Math.round(X), Math.round(Y), u > 0.6 ? 2 : 1, u > 0.6 ? 2 : 1);
+    }
+    ctx.globalAlpha = 1;
+  }
   // fumaça subindo das crateras novas (sobe = vai em direção à câmera: cresce e se afasta do centro)
   for (const c of J.crateras) {
     const y = telaY(c.wy, S); if (y < -10 || y > H + 10) continue;
@@ -1005,7 +1037,7 @@ function desenharJogo(dt) {
   // clima por cima do mundo
   if (J.climaTipo && J.fc > 0) CL.desenhar(ctx, J.climaTipo, t, J.fc, tempo, W, H, p.x, p.y, J.semente, VEL);
   // tiros inimigos por cima de tudo (pra enxergar bem; na neblina, os longe ficam fraquinhos)
-  const nebl = (J.climaTipo === 'neblina' || J.climaTipo === 'areia') && J.fc > 0;
+  const nebl = (J.climaTipo === 'neblina' || J.climaTipo === 'areia' || J.climaTipo === 'cinzas') && J.fc > 0;
   for (const b of J.balasInim) {
     if (nebl) ctx.globalAlpha = CL.visibilidade(J.climaTipo, J.fc, Math.hypot(b.x - p.x, b.y - p.y));
     ctx.drawImage(SPR.tiros.inim, Math.round(b.x - 3), Math.round(b.y - 3));
@@ -1178,7 +1210,7 @@ function terminar(vitoria) {
 function desenharFim() {
   const etapa = J.etapa;
   $('fimTitulo').textContent = J.vitoria ? 'MISSÃO CUMPRIDA!' : 'FIM DE JOGO';
-  $('fimSub').textContent = (J.vitoria ? `Os ${ETAPAS} chefões caíram!` : `Chegou até a etapa ${etapa} de ${ETAPAS} (${A.TEMAS[(etapa - 1) % 3].nome})`) + ` · +${(J.creditosRun || 0).toLocaleString('pt-BR')} créditos pro hangar`;
+  $('fimSub').textContent = (J.vitoria ? `Os ${ETAPAS} chefões caíram!` : `Chegou até a etapa ${etapa} de ${ETAPAS} (${A.TEMAS[A.temaDaEtapa(J.semente, etapa)].nome})`) + ` · +${(J.creditosRun || 0).toLocaleString('pt-BR')} créditos pro hangar`;
   const linhas = [];
   for (const uid of J.ids) {
     const eu = uid === J.eu, r = eu ? J.p : (J.rem[uid] || {});
@@ -1431,7 +1463,7 @@ function desenharPortaUI(ganhoNovo) {
   if (camp) {
     const prox = J.etapa + 1, q = CF.chefeDaEtapa(prox);
     $('portaTitulo').textContent = `ETAPA ${J.etapa} CONCLUÍDA`;
-    $('portaSub').textContent = `Próxima: etapa ${prox} de ${ETAPAS} · ${A.TEMAS[(prox - 1) % 3].nome} · chefão: ${CF.NOME[q]}`;
+    $('portaSub').textContent = `Próxima: etapa ${prox} de ${ETAPAS} · ${A.TEMAS[A.temaDaEtapa(J.semente, prox)].nome} · chefão: ${CF.NOME[q]}`;
   } else { $('portaTitulo').textContent = 'HANGAR DO PORTA-AVIÕES'; $('portaSub').textContent = 'Gaste os créditos que você ganhou voando (1 a cada 10 pontos)'; }
   if (ganhoNovo && camp) { const g = $('portaGanho'); g.innerHTML = `+${fmt(PORTA.ganho)} créditos<small>${fmt(PORTA.ptsEtapa)} pontos nesta etapa</small>`; g.hidden = false; g.style.animation = 'none'; void g.offsetWidth; g.style.animation = ''; }
   else if (!camp) $('portaGanho').hidden = true;
@@ -1548,4 +1580,4 @@ async function iniciar() {
 iniciar();
 
 // pra testes automáticos
-window.__rs = { esquivar, get HG() { return HG; }, abrirPorta, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: n => comecarEtapa(n, agoraMs() + 300), dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; } };
+window.__rs = { esquivar, get HG() { return HG; }, abrirPorta, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; } };

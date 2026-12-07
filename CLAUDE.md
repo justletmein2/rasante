@@ -44,6 +44,12 @@
 - `public/js/pilotos.js`: piloto em pixel art pra cada tipo de boneco, com as cores do boneco. O Lucas pediu: bichos
   continuam QUADRÚPEDES (gato, Carmelinha, Maltesinha) só com gorro, óculos, cachecol e coletinho; passarinho de lado;
   Drácula de frente com as asas fechadas como capa. Nada de bicho "humanizado".
+- Pilotos com arte do PixelLab (conta do Lucas, plano de teste: 1 geração por vez, ~5-20 por dia): `public/img/pilotos/<tipo>.png`
+  (64x64, um por tipo de boneco). `pilotos.js` repinta pele (só na altura do rosto), cor do alien, metal do robô, pelagem do gato e
+  penas do passarinho com as cores do boneco. Se a imagem não carregar, cai no piloto desenhado por código.
+- Paisagens: 5 (Arquipélago, Cânion, Fiorde, Cidade à noite, Vulcão). A etapa 1 é sempre o Arquipélago; as 3 seguintes saem
+  sorteadas pela semente (`A.temaDaEtapa`). Cidade: quarteirões de 26 px, prédios em camadas com janelas acesas, holofotes.
+  Vulcão: a "água" é lava (borbulha), cones de vulcão soltando fumaça, brasas subindo; clima próprio "chuva de cinzas".
 - Profundidade: objetos altos em camadas (palmeira, farol, pilar, pinheiro, iceberg) com perspectiva a partir do centro
   da tela, nuvens altas passando por cima, avião inclina nas curvas, fumaça subindo das crateras.
 - Climas vistos de cima: chuva/neve caem rumo ao chão e respingam; raios com círculo de aviso no chão (acertam quem

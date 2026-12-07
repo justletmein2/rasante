@@ -238,11 +238,73 @@ function morcego(look, f) {
   return contornar(c);
 }
 
+// ---------- pilotos desenhados com o PixelLab (img/pilotos/*.png) ----------
+// Cada imagem tem cores "de fábrica"; aqui as partes certas são repintadas com as cores do boneco.
+const IMGS = {};
+const IA_URL = new URL('../img/pilotos/', import.meta.url).href;
+function imagem(tipo) {
+  if (!(tipo in IMGS)) {
+    IMGS[tipo] = null;
+    const im = new Image();
+    im.onload = () => { IMGS[tipo] = im; };
+    im.src = IA_URL + tipo + '.png';
+  }
+  return IMGS[tipo];
+}
+const hex2rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+function rgb2hsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const M = Math.max(r, g, b), m = Math.min(r, g, b), l = (M + m) / 2;
+  if (M === m) return [0, 0, l];
+  const d = M - m, s = l > 0.5 ? d / (2 - M - m) : d / (M + m);
+  const h = M === r ? (g - b) / d + (g < b ? 6 : 0) : M === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+function hsl2rgb(h, s, l) {
+  const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+  return [f(0), f(8), f(4)];
+}
+// repinta os pixels que passam no teste `qual(h,s,l)` com a cor alvo, mantendo a luz e a sombra
+function repintar(c, qual, alvo, ref, area) {
+  const x = c.getContext('2d'), id = x.getImageData(0, 0, c.width, c.height), d = id.data;
+  const [th, ts, tl] = rgb2hsl(...hex2rgb(alvo));
+  for (let p = 0; p < d.length; p += 4) {
+    if (d[p + 3] < 10) continue;
+    if (area) { const py = (p / 4 / c.width) | 0; if (py < area[0] || py > area[1]) continue; }
+    const [h, s, l] = rgb2hsl(d[p], d[p + 1], d[p + 2]);
+    if (!qual(h, s, l)) continue;
+    const nl = Math.max(0.04, Math.min(0.97, tl * (l / ref)));
+    const [r, g, b] = hsl2rgb(th, ts, nl);
+    d[p] = r; d[p + 1] = g; d[p + 2] = b;
+  }
+  x.putImageData(id, 0, 0);
+}
+function pilotoIA(L) {
+  const t = L.tipo || 'pessoa';
+  const im = imagem(t);
+  if (!im) return null;
+  const [c, x] = tela(im.width, im.height);
+  x.drawImage(im, 0, 0);
+  // pele da pessoa (tons claros e alaranjados, longe do marrom escuro do gorro)
+  // pele da pessoa: só na altura do rosto (o macacão tem o mesmo tom de laranja)
+  if (t === 'pessoa' && PELE[L.pele] && L.pele !== 'p2') repintar(c, (h, s, l) => h >= 10 && h <= 32 && s > 0.45 && l > 0.52, PELE[L.pele], 0.77, [12, 30]);
+  if (t === 'alien' && ALIEN[L.corAlien] && L.corAlien !== 'verde') repintar(c, (h, s, l) => h >= 70 && h <= 150 && s > 0.3, ALIEN[L.corAlien], 0.55);
+  if (t === 'robo' && ROBO[L.corRobo] && L.corRobo !== 'prata') repintar(c, (h, s, l) => h >= 190 && h <= 240 && s < 0.35 && l > 0.35 && l < 0.85, ROBO[L.corRobo], 0.6);
+  if (t === 'gato' && GATOS[L.pelagem] && L.pelagem !== 'laranja') repintar(c, (h, s, l) => h >= 18 && h <= 42 && s > 0.55 && l > 0.35, GATOS[L.pelagem].base, 0.6);
+  if (t === 'passaro' && AVES[L.plumagem] && L.plumagem !== 'sanhaco') repintar(c, (h, s, l) => h >= 185 && h <= 235 && s > 0.12 && l < 0.85, AVES[L.plumagem].corpo, 0.55);
+  return c;
+}
+
 const cache = new Map();
 // quadros do piloto do boneco (look). Sem boneco, piloto humano padrão.
+// Usa o desenho do PixelLab assim que a imagem carrega; até lá (ou se falhar), o desenho feito por código.
 export function piloto(look) {
   const L = look || { tipo: 'pessoa', pele: 'p2', cabelo: 'curto', corCabelo: 'castanho' };
   const k = JSON.stringify([L.tipo, L.pele, L.cabelo, L.corCabelo, L.corAlien, L.modeloAlien, L.corRobo, L.pelagem, L.orelhas, L.plumagem]);
+  const cIA = cache.get(k);
+  if (cIA && cIA.ia) return cIA;
+  const ia = pilotoIA(L);
+  if (ia) { const v = { quadros: [ia, ia, ia], deLado: false, ia: true }; cache.set(k, v); return v; }
   if (!cache.has(k)) {
     const t = L.tipo || 'pessoa';
     let fazer;
