@@ -7,6 +7,8 @@
 // - Só o meu avião leva tiro na minha tela (os tiros dos inimigos miram em alguém da equipe).
 import * as rede from './rede.js';
 import * as C from './camera.js';
+import * as N3 from './nave3d.js';
+N3.carregar('naveb', 'modelos/nave_b.glb');
 import * as NV from './nuvens.js';
 import * as A from './arte.js';
 import { criarMusica } from './musica.js';
@@ -1155,8 +1157,15 @@ function angInim(e, t) {
   const a = Math.atan2(x1 - x2, y2 - y1);
   return Math.round(a / (Math.PI / 8)) * (Math.PI / 8);
 }
+let ROT = null; // inclinação/giro da nave 3D no quadro atual
 function desenharJato(uid, x, y, tempo, eu) {
   const k = kitDe(uid);
+  if (k.m3d && N3.pronto(k.m3d)) {
+    const r = ROT || {};
+    N3.desenhar(ctx, k.m3d, x, y + (r.dy || 0), 36 * (r.esc || 1), { cor: k.cor, roll: r.roll || 0, pitch: r.pitch || 0, tempo, fy: FY });
+    if (eu && J && J.ids.length > 1) { ctx.fillStyle = k.cor; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 14, 3, 1); }
+    return;
+  }
   // fogo da turbina
   const f = Math.floor(tempo * 20) % 2, cauda = Math.round(y) + Math.ceil(A.LH(k.img) / 2);
   if (!k.helice && !k.semFogo) {
@@ -1170,6 +1179,23 @@ function desenharJato(uid, x, y, tempo, eu) {
 // avião + extras: escudo, alas, fúria e o giro da esquiva
 function desenharPiloto(uid, x, y, tempo, eu, ex) {
   const cor = corHex(uid);
+  const k3 = kitDe(uid);
+  if (k3.m3d && N3.pronto(k3.m3d)) {
+    // nave 3D: inclina e gira de verdade em vez de achatar o desenho
+    let roll = (ex.bank || 0) * 1.3, pitch = 0, esc = 1, dy = 0;
+    if (ex.giro && ex.mn === 'looping') { const sobe = Math.sin(ex.giro * Math.PI); pitch = -ex.giro * Math.PI * 2; esc = 1 + sobe * 0.6; dy = -sobe * 6; }
+    else if (ex.giro && (!ex.mn || ex.mn === 'giro')) roll = ex.giro * Math.PI * 2 * (ex.giroDir || 1);
+    if (ex.furia) { ctx.fillStyle = Math.floor(tempo * 16) % 2 ? '#ff3d7f' : '#ffb347'; for (let i = 0; i < 3; i++) ctx.fillRect(x + (A.hash2(i, Math.floor(tempo * 12), 3) - 0.5) * 14, y + 6 + A.hash2(i, Math.floor(tempo * 12), 5) * 8, 1, 2); }
+    if (ex.ala) ex.ala.forEach(a => { ctx.fillStyle = '#14161c'; ctx.fillRect(a.x - 3, a.y - 2, 7, 5); ctx.fillStyle = cor; ctx.fillRect(a.x - 2, a.y - 1, 5, 3); });
+    const ga = ctx.globalAlpha;
+    if (ex.giro && ex.mn === 'salto' && ex.giro < 0.25) ctx.globalAlpha = ga * 0.35;
+    ROT = { roll, pitch, esc, dy }; desenharJato(uid, x, y, tempo, eu); ROT = null;
+    ctx.globalAlpha = ga;
+    if (ex.giro && ex.mn === 'reflexo') { const r = 18 + Math.sin(tempo * 30) * 1.5; ctx.strokeStyle = 'rgba(127,227,255,.95)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = 'rgba(127,227,255,.15)'; ctx.fill(); }
+    if (ex.giro && ex.mn === 'turbo') { ctx.fillStyle = '#fff08a'; ctx.fillRect(x - 1, y + 12, 3, 6); ctx.fillStyle = '#ff6a1a'; ctx.fillRect(x, y + 18, 1, 4); }
+    if (ex.escudo) { ctx.strokeStyle = Math.floor(tempo * 6) % 2 ? 'rgba(127,227,255,.9)' : 'rgba(191,243,255,.7)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.stroke(); }
+    return;
+  }
   if (ex.furia) { ctx.fillStyle = Math.floor(tempo * 16) % 2 ? '#ff3d7f' : '#ffb347'; for (let i = 0; i < 3; i++) ctx.fillRect(Math.round(x + (A.hash2(i, Math.floor(tempo * 12), 3) - 0.5) * 14), Math.round(y + 6 + A.hash2(i, Math.floor(tempo * 12), 5) * 8), 1, 2); }
   if (ex.ala) ex.ala.forEach(a => {
     ctx.fillStyle = '#14161c'; ctx.fillRect(Math.round(a.x - 3), Math.round(a.y - 2), 7, 5); ctx.fillRect(Math.round(a.x - 2), Math.round(a.y - 3), 5, 7);
@@ -1232,7 +1258,7 @@ function desenharVitrine() {
     noPlano(x, y, C.CAM.ALT, () => {
       const f = Math.floor(tempo * 20) % 2;
       ctx.fillStyle = f ? '#ffb347' : '#fff08a'; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 9, 3, 2 + f);
-      A.desenharAviao(ctx, kv, x, y, tempo);
+      if (!(kv.m3d && N3.desenhar(ctx, kv.m3d, x, y, 36, { cor: kv.cor, roll: Math.cos(tempo * 0.7) * 0.35, tempo, fy: FY }))) A.desenharAviao(ctx, kv, x, y, tempo);
     });
   }
   ctx.imageSmoothingEnabled = true; NV.desenharNuvens(ctx, nuvs, telaY, S, null, H, -999, -999); ctx.imageSmoothingEnabled = false;

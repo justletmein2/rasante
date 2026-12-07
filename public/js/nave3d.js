@@ -1,0 +1,53 @@
+// Naves em 3D de verdade (modelos .glb feitos no Blender), desenhadas por cima do jogo 2D.
+// Um único renderizador WebGL pequeno: a cada nave, ajusta cor/inclinação, renderiza e "carimba" no canvas do jogo.
+let T = null, ren = null, cena = null, cam = null, carregando = null;
+const modelos = {};           // nome -> { raiz, pintura: [materiais], luzes: [materiais] }
+const TAM = 224;              // pixels do quadradinho onde a nave é renderizada
+const VISTA = 5.2;            // meia-largura da vista (unidades do modelo)
+
+async function iniciar() {
+  if (carregando) return carregando;
+  carregando = (async () => {
+    T = await import('./vendor/three-gltf.min.js');
+    const c = document.createElement('canvas'); c.width = c.height = TAM;
+    ren = new T.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    ren.setClearColor(0x000000, 0); ren.outputColorSpace = T.SRGBColorSpace; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 0.9;
+    cena = new T.Scene();
+    cena.add(new T.HemisphereLight(0xdfe9ff, 0x2a2f3a, 1.2));
+    const sol = new T.DirectionalLight(0xffffff, 2.6); sol.position.set(-4, 8, -3); cena.add(sol);   // sol no alto, à esquerda
+    cam = new T.OrthographicCamera(-VISTA, VISTA, VISTA, -VISTA, 0.1, 100);
+    // mesma inclinação da câmera do jogo: olha pra frente (-Z do modelo) e pra baixo, 35° fora da vertical
+    const a = 35 * Math.PI / 180; cam.position.set(0, Math.cos(a) * 20, Math.sin(a) * 20); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
+  })();
+  return carregando;
+}
+export function carregar(nome, url) {
+  if (modelos[nome]) return;
+  modelos[nome] = null;
+  iniciar().then(() => new T.GLTFLoader().load(url, g => {
+    const raiz = g.scene, pintura = [], luzes = [];
+    const caixa = new T.Box3().setFromObject(raiz), centro = caixa.getCenter(new T.Vector3());
+    raiz.position.sub(centro);
+    const pivo = new T.Group(); pivo.add(raiz);
+    raiz.traverse(o => { if (!o.isMesh) return; const m = o.material;
+      if (/^Pintura/.test(m.name)) { m.userData.base = m.color.clone(); pintura.push(m); }
+      if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.1) { m.userData.brilho = m.emissiveIntensity || 1; luzes.push(m); } });
+    modelos[nome] = { raiz: pivo, pintura, luzes };
+  }, undefined, () => { modelos[nome] = false; }));
+}
+export const pronto = nome => !!modelos[nome];
+// desenha a nave centrada em (x, y), com 'larg' unidades do jogo de largura total do quadradinho
+export function desenhar(ctx, nome, x, y, larg, o = {}) {
+  const M = modelos[nome]; if (!M) return false;
+  if (o.cor) for (const m of M.pintura) m.color.set(o.cor);
+  const t = o.tempo || 0;
+  for (const m of M.luzes) m.emissiveIntensity = m.userData.brilho * (0.85 + 0.35 * Math.sin(t * 6));
+  M.raiz.rotation.set(o.pitch || 0, 0, -(o.roll || 0));   // roll: inclina nas curvas / gira na esquiva
+  M.raiz.scale.setScalar(o.escala || 1);
+  cena.add(M.raiz); ren.render(cena, cam); cena.remove(M.raiz);
+  const alt = larg * (o.fy ? 1 / o.fy : 1);
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(ren.domElement, x - larg / 2, y - alt / 2, larg, alt);
+  ctx.imageSmoothingEnabled = sm;
+  return true;
+}

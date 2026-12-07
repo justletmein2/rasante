@@ -14,7 +14,11 @@
   verdade: `A.prop3D` / `A.sombraProp3D` (palmeira, pinheiro, pilar, farol, prédio com faces e janelas, vulcão, rocha, iceberg).
 - Sprites antigos (inimigos, itens, chefões, explosões, aviões) passam por `A.suavizar` (Scale2x duas vezes = 4x) e
   guardam o tamanho lógico em `img.lw/lh`; use `A.LW/A.LH` e sempre desenhe com tamanho explícito. As naves do jogador
-  vão virar MODELOS 3D que o Lucas vai mandar (.glb) — por enquanto são os pixel art alisados.
+  estão virando MODELOS 3D (.glb) feitos por mim no Blender (pip `bpy`; scripts em ~/naves3d fora do repo, ex.: nave_b_v3.py:
+  peças facetadas por convex hull + chanfro). `public/js/nave3d.js` renderiza com three.js (bundle mínimo em
+  `js/vendor/three-gltf.min.js`) num quadradinho WebGL e carimba no jogo, com inclinação/giro/looping de verdade.
+  Material cujo nome começa com "Pintura" = cor do jogador (troca na personalização); materiais com brilho piscam.
+  Modelo 'naveb' (`public/modelos/nave_b.glb`, a "Nave B" da tabela do Lucas) é o padrão do boneco pessoa por enquanto.
 - Nuvens (`public/js/nuvens.js`): centenas de bolinhas com luz de um lado só (o Lucas preferiu círculos a ruído),
   ~22% de variação, algumas emendadas, torres de cumulonimbus em fatias de altura, nuvens baixas que a nave atravessa
   (véu branco), sombra grande e borrada no chão. Cada nuvem é desenhada uma vez (cache) e só carimbada.

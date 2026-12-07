@@ -782,6 +782,7 @@ export const MODELOS = {
   disco: { nome: 'Disco', fazer: disco, cab: 5, semFogo: true, raio: true },
   drone: { nome: 'Drone', fazer: drone, cab: 9, vidro: [3, 2], semFogo: true, rotores: [[4, 4], [16, 4], [4, 14], [16, 14]] },
   morcego: { nome: 'Morcego', linhas: MORCEGO, cab: 4, vidro: [1, 2] },
+  naveb: { nome: 'Nave B (3D)', linhas: JATO, cab: 6, m3d: 'naveb' },
 };
 // qual nave combina com cada tipo de boneco
 export function modeloDoBoneco(look) {
@@ -791,7 +792,7 @@ export function modeloDoBoneco(look) {
   if (t === 'morcego') return 'morcego';
   if (t === 'passaro') return 'delta';
   if (t !== 'pessoa') return 'helice';
-  return look && look.roupa === 'astronauta' ? 'foguete' : 'jato';
+  return look && look.roupa === 'astronauta' ? 'foguete' : 'naveb';
 }
 export const CORES_AVIAO = {
   laranja: { nome: 'Laranja', o: '#ff6a1a', y: '#ffb347' },
@@ -815,7 +816,7 @@ export function aviao(modelo, cor, vis) {
     const M = MODELOS[m], C = CORES_AVIAO[c];
     const base = M.fazer ? M.fazer(C) : sprite(M.linhas, { o: C.o, y: C.y });
     const img = suavizar(decorar(base, C, v));
-    cacheAv.set(k, { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000'), pad: PAD, cab: M.cab + PAD, vidro: M.vidro, helice: !!M.helice, semFogo: !!M.semFogo, fogoGrande: !!M.fogoGrande, rotores: M.rotores, raio: !!M.raio, cor: C.o });
+    cacheAv.set(k, { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000'), pad: PAD, cab: M.cab + PAD, vidro: M.vidro, helice: !!M.helice, semFogo: !!M.semFogo, fogoGrande: !!M.fogoGrande, rotores: M.rotores, raio: !!M.raio, cor: C.o, m3d: M.m3d });
   }
   return cacheAv.get(k);
 }
