@@ -140,8 +140,8 @@ export function desenhar(ctx, tempo, opts) {
   (opts.amigos || []).slice(0, 3).forEach((a, i) => {
     const z = [1.9, 2.9, 3.4][i], xm = [75, -125, 55][i];
     const X = px(xm, z), Y = py(z);
-    ctx.globalAlpha = 0.35; noConves(ctx, a.kit.sombra, X + 3, Y + 3, 2, 1.5); ctx.globalAlpha = 1;
-    noConves(ctx, a.kit.img, X, Y, 2, 1.5);
+    if (!(opts.n3 && opts.n3(ctx, a.kit, X, Y, 58, i))) { ctx.globalAlpha = 0.35; noConves(ctx, a.kit.sombra, X + 3, Y + 3, 2, 1.5); ctx.globalAlpha = 1;
+    noConves(ctx, a.kit.img, X, Y, 2, 1.5); }
     if (a.piloto) { const q = a.piloto.quadros[a.quadro || 0], f = q.width >= 60 ? 0.5 : 0.75, w = Math.round(q.width * f), h = Math.round(q.height * f); ctx.drawImage(q, Math.round(X + (a.kit.img.lw || a.kit.img.width) + 2), Math.round(Y + 6 - h), w, h); }
   });
   // tripulação no convés (coletes amarelos, acenando)
@@ -161,8 +161,8 @@ export function desenhar(ctx, tempo, opts) {
   // o avião do jogador no convés
   if (opts.kit) {
     const z = 1.55, X = px(-60, z), Y = py(z) - 4;
-    ctx.globalAlpha = 0.4; noConves(ctx, opts.kit.sombra, X + 6, Y + 5, 3, 2); ctx.globalAlpha = 1;
-    noConves(ctx, opts.kit.img, X, Y, 3, 2);
+    if (!(opts.n3 && opts.n3(ctx, opts.kit, X, Y, 96, -1))) { ctx.globalAlpha = 0.4; noConves(ctx, opts.kit.sombra, X + 6, Y + 5, 3, 2); ctx.globalAlpha = 1;
+    noConves(ctx, opts.kit.img, X, Y, 3, 2); }
     // luzinha da cabine e do motor
     if (Math.floor(tempo * 2) % 2) { ctx.fillStyle = '#ff3b6b'; ctx.fillRect(Math.round(X - (opts.kit.img.lw || opts.kit.img.width) * 1.5), Math.round(Y), 2, 1); ctx.fillStyle = '#7dff8a'; ctx.fillRect(Math.round(X + (opts.kit.img.lw || opts.kit.img.width) * 1.5 - 2), Math.round(Y), 2, 1); }
   }

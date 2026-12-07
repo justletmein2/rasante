@@ -17,9 +17,14 @@ async function iniciar() {
     const sol = new T.DirectionalLight(0xffffff, 2.6); sol.position.set(-4, 8, -3); cena.add(sol);   // sol no alto, à esquerda
     cam = new T.OrthographicCamera(-VISTA, VISTA, VISTA, -VISTA, 0.1, 100);
     // mesma inclinação da câmera do jogo: olha pra frente (-Z do modelo) e pra baixo, 35° fora da vertical
-    const a = 35 * Math.PI / 180; cam.position.set(0, Math.cos(a) * 20, Math.sin(a) * 20); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
+    olharDe(35);
   })();
   return carregando;
+}
+let angCam = null;
+function olharDe(graus) { // câmera inclinada 'graus' fora da vertical, olhando pra frente (-Z do modelo)
+  if (angCam === graus) return; angCam = graus;
+  const a = graus * Math.PI / 180; cam.position.set(0, Math.cos(a) * 20, Math.sin(a) * 20); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
 }
 export function carregar(nome, url) {
   if (modelos[nome]) return;
@@ -44,7 +49,8 @@ export function desenhar(ctx, nome, x, y, larg, o = {}) {
   const t = o.tempo || 0;
   for (const m of M.luzes) m.emissiveIntensity = m.userData.brilho * (0.85 + 0.35 * Math.sin(t * 6));
   M.rotores.forEach((r, i) => { if (r.userData.prop) r.rotation.z = t * 40; else r.rotation.y = t * 38 * (i % 2 ? 1 : -1) + i; });  // hélices girando
-  M.raiz.rotation.set(o.pitch || 0, 0, -(o.roll || 0));   // roll: inclina nas curvas / gira na esquiva
+  olharDe(o.cam || 35);
+  M.raiz.rotation.set(o.pitch || 0, o.yaw || 0, -(o.roll || 0));   // roll: inclina nas curvas / gira na esquiva
   M.raiz.scale.setScalar(o.escala || 1);
   cena.add(M.raiz); ren.render(cena, cam); cena.remove(M.raiz);
   const alt = larg * (o.fy ? 1 / o.fy : 1);

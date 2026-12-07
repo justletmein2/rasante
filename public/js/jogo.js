@@ -8,7 +8,7 @@
 import * as rede from './rede.js';
 import * as C from './camera.js';
 import * as N3 from './nave3d.js';
-N3.carregar('naveb', 'modelos/nave_b.glb'); N3.carregar('jatoa', 'modelos/jato_a.glb'); N3.carregar('foguetec', 'modelos/foguete_c.glb'); N3.carregar('discob', 'modelos/disco_b.glb'); N3.carregar('droneb', 'modelos/drone_b.glb'); N3.carregar('monob', 'modelos/monomotor_b.glb'); N3.carregar('morcego', 'modelos/morcego.glb');
+N3.carregar('naveb', 'modelos/nave_b.glb'); N3.carregar('jatoa', 'modelos/jato_a.glb'); N3.carregar('foguetec', 'modelos/foguete_c.glb'); N3.carregar('discob', 'modelos/disco_b.glb'); N3.carregar('droneb', 'modelos/drone_b.glb'); N3.carregar('monob', 'modelos/monomotor_b.glb'); N3.carregar('morcego', 'modelos/morcego.glb'); N3.carregar('navec', 'modelos/nave_c.glb');
 import * as NV from './nuvens.js';
 import * as A from './arte.js';
 import { criarMusica } from './musica.js';
@@ -1566,7 +1566,13 @@ function animarPorta() {
   if (!PORTA.cv) PORTA.cv = Object.assign(document.createElement('canvas'), { width: 320, height: 200 });
   const x = PORTA.cv.getContext('2d'), t = performance.now() / 1000;
   const amigos = J && J.online ? J.ids.filter(u => u !== J.eu).map((u, i) => ({ kit: kitDe(u), piloto: PL.piloto((M.players[u] || {}).look), quadro: PL.quadro(t + i * 1.3 + 0.7) })) : [];
-  PO.desenhar(x, t, { kit: meuKit(), piloto: PL.piloto(PERFIL.look), quadro: PL.quadro(t), amigos });
+  // naves 3D estacionadas no convés (com sombra suave embaixo), girando devagarinho
+  const n3 = (c, kit, X, Y, L, i) => {
+    if (!kit.m3d || !N3.pronto(kit.m3d)) return false;
+    c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(X, Y + L * 0.16, L * 0.42, L * 0.1, 0, 0, 7); c.fill();
+    return N3.desenhar(c, kit.m3d, X, Y, L * (kit.tam3d || 1), { cor: kit.cor, tempo: t + i, cam: 64, yaw: Math.sin(t * 0.5 + i) * 0.35 });
+  };
+  PO.desenhar(x, t, { kit: meuKit(), piloto: PL.piloto(PERFIL.look), quadro: PL.quadro(t), amigos, n3 });
   A.alisarCena(PORTA.cv, cvP.getContext('2d'));
   requestAnimationFrame(animarPorta);
 }
