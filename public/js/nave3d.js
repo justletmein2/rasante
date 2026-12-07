@@ -32,13 +32,15 @@ export function carregar(nome, url) {
   iniciar().then(() => new T.GLTFLoader().load(url, g => {
     const raiz = g.scene, pintura = [], luzes = [], rotores = [];
     const caixa = new T.Box3().setFromObject(raiz), centro = caixa.getCenter(new T.Vector3());
-    raiz.position.sub(centro);
+    if (!/^torre/.test(nome)) raiz.position.sub(centro);   // 'torre*' gira em volta da origem do modelo (o pivô do canhão)
     const pivo = new T.Group(); pivo.add(raiz);
+    const giros = [], nomeados = [];
+    raiz.traverse(o => { if (/^Giro/.test(o.name)) giros.push(o); if (o.name) nomeados.push(o); });
     raiz.traverse(o => { if (/^Rotor/.test(o.name)) rotores.push(o); if (/^Prop/.test(o.name)) { o.userData.prop = true; rotores.push(o); } });
     raiz.traverse(o => { if (!o.isMesh) return; const m = o.material;
       if (/^Pintura/.test(m.name)) { m.userData.base = m.color.clone(); pintura.push(m); }
       if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.1) { m.userData.brilho = m.emissiveIntensity || 1; luzes.push(m); } });
-    modelos[nome] = { raiz: pivo, pintura, luzes, rotores };
+    modelos[nome] = { raiz: pivo, pintura, luzes, rotores, giros, nomeados };
   }, undefined, () => { modelos[nome] = false; }));
 }
 export const pronto = nome => !!modelos[nome];
@@ -49,6 +51,11 @@ export function desenhar(ctx, nome, x, y, larg, o = {}) {
   const t = o.tempo || 0;
   for (const m of M.luzes) m.emissiveIntensity = m.userData.brilho * (0.85 + 0.35 * Math.sin(t * 6));
   M.rotores.forEach((r, i) => { if (r.userData.prop) r.rotation.z = t * 40; else r.rotation.y = t * 38 * (i % 2 ? 1 : -1) + i; });  // hélices girando
+  // peças que giram devagar (anel de torres...): 'giro' em radianos
+  for (const g of M.giros) g.rotation.y = (o.giro || 0) * (/Contra/.test(g.name) ? -1 : 1);
+  // peças que a gente esconde por nome (ex.: escudo aberto/fechado, rotor que é desenhado à parte)
+  if (o.ocultar) for (const n of M.nomeados) n.visible = !o.ocultar.some(pre => n.name.startsWith(pre));
+  else for (const n of M.nomeados) n.visible = true;
   olharDe(o.cam || 35);
   M.raiz.rotation.set(o.pitch || 0, o.yaw || 0, -(o.roll || 0));   // roll: inclina nas curvas / gira na esquiva
   M.raiz.scale.setScalar(o.escala || 1);

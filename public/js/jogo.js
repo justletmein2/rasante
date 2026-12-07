@@ -371,6 +371,34 @@ function noPlano(x, y, z, fn) {
   if (z > 0 && y < -10) ctx.globalAlpha *= clamp((y + 80) / 70, 0, 1); // longe: vai aparecendo da névoa
   fn(); ctx.restore();
 }
+// brilho (halo de luz somada) dos tiros: um sprite redondo por cor, desenhado direto na tela
+const HALO = {};
+function haloDe(cor) {
+  if (HALO[cor]) return HALO[cor];
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.18, cor); g.addColorStop(0.5, cor + '55'); g.addColorStop(1, cor + '00');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return (HALO[cor] = c);
+}
+function brilhoTiro(x, y, z, cor, raio, a = 1) {
+  const [sx, sy, e] = C.proj(x, y, z), r = raio * e, ga = ctx.globalAlpha, go = ctx.globalCompositeOperation, sm = ctx.imageSmoothingEnabled;
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ga * a; ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(haloDe(cor), sx - r, sy - r, r * 2, r * 2);
+  ctx.globalCompositeOperation = go; ctx.globalAlpha = ga; ctx.imageSmoothingEnabled = sm;
+}
+// ---------- inimigos "fotografados" dos modelos 3D: cada folha tem 16 ângulos (quadro 0 = nariz pra baixo) ----------
+const FOLHAS = { caca: { esc: 0.9, pu: 2.4 }, port: { esc: 0.9, pu: 2.5 }, kami: { esc: 1.1, pu: 3.0 }, heli: { esc: 0.9, pu: 3.6 }, bomb: { esc: 0.62, pu: 3.4 }, tanq: { esc: 1.15, pu: 2.9 }, canhao: { esc: 1.5, pu: 2.9 }, barco: { esc: 0.9, pu: 3.4 }, torre: { esc: 1.5, pu: 2.9, arq: 'torre_aa' } };
+const FOLHA = {};
+for (const [n, f] of Object.entries(FOLHAS)) { const im = new Image(); im.onload = () => { FOLHA[n] = { img: im, larg: f.pu * 10.4 / f.esc }; }; im.src = `img/inim/${f.arq || 'inim_' + n}.png`; }
+function tingir(im, cor) { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = cor; x.fillRect(0, 0, c.width, c.height); return c; }
+function desenharFolha(n, x, y, ang, modo = 'img', k = 1) {
+  const f = FOLHA[n]; if (!f) return false;
+  const i = ((Math.round(ang / (Math.PI / 8)) % 16) + 16) % 16, im = f[modo] || (f[modo] = tingir(f.img, modo === 'flash' ? '#ffffff' : '#000000'));
+  const w = f.larg * k, h = w / FY, sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(im, i * 128, 0, 128, 128, x - w / 2, y - h / 2, w, h); ctx.imageSmoothingEnabled = sm; return true;
+}
+const anguloPara = (x, y, tx, ty) => Math.atan2(-(tx - x), ty - y);   // mesma regra do angInim (0 = pra baixo)
 function nuvensDaCena(cena, S) { const [a, b] = faixaVisivel(S); return NV.nuvensNoTrecho(cena.semente + 7, a - 220, b + 260, W); }
 const tintaNuvem = cena => { const T = A.TEMAS[cena.tema] || {}; return T.noite ? '#1c2640' : T.lava ? '#3a302e' : null; };
 let nuv = null;
@@ -972,11 +1000,18 @@ function desenharJogo(dt) {
   for (const g of J.chao.values()) {
     if (J.mortos.has(g.id) || g.y == null || g.y < yTopo || g.y > H + 14) continue;
     noPlano(g.x, g.y, 0, () => {
-      const k = SPR.ini[g.tipo], fl = J.flash[g.id] > performance.now();
+      const k = SPR.ini[g.tipo], fl = J.flash[g.id] > performance.now(), modo = fl ? 'flash' : 'img';
       if (g.tipo === 'barco') {
         ctx.fillStyle = '#d8f3ff';
         for (let i = 0; i < 6; i++) if (A.hash2(i, Math.floor(tempo * 6), g.wx) > 0.4) ctx.fillRect(Math.round(g.x - 2 + (i % 3) * 2 - (i > 2 ? 1 : 0) * (i - 3)), Math.round(g.y - 12 - i * 2), 1, 1);
+        if (desenharFolha('barco', g.x, g.y, Math.PI, modo)) return;
         desenhar(fl ? k.flash : k.img, g.x, g.y, Math.PI);
+      } else if (FOLHA.torre && FOLHA.tanq && FOLHA.canhao) {
+        // canhão antiaéreo: ora em cima de um tanque, ora numa base de sacos de areia; a torre gira e mira em quem estiver perto
+        const [tx, ty] = alvoPara(g.id, 0), base = A.hash2(Math.floor(g.wx), Math.floor(g.wy), 11) < 0.45;
+        if (base) desenharFolha('canhao', g.x, g.y, 0, modo); else desenharFolha('tanq', g.x, g.y, g.ang, modo);
+        desenharFolha('torre', g.x, g.y - 1, anguloPara(g.x, g.y, tx, ty), modo);
+        return;
       } else desenhar(fl ? k.flash : k.img, g.x, g.y, g.ang);
       const [tx, ty] = alvoPara(g.id, 0);
       ctx.fillStyle = '#14161c'; ctx.fillRect(Math.round(g.x - 2), Math.round(g.y - 2), 4, 4);
@@ -1035,7 +1070,9 @@ function desenharJogo(dt) {
   for (const e of vivos) {
     if (e.x == null || (e.doChefe && J.mortos.has(e.doChefe))) continue;
     if (e.tipo === 'chefe' && e.chefe !== 'fortaleza') { noPlano(e.x + 7, e.y + 9, 0, () => { ctx.translate(e.x, e.y); ctx.scale(0.6, 0.6); ctx.translate(-e.x, -e.y); CF.sombra(ctx, e.chefe, e, t - e.t0, W, H); }); continue; }
-    const k = SPR.ini[e.tipo === 'kami' ? 'caca' : e.tipo]; sombraEm(k.sombra, e.x, e.y, angInim(e, t), e.tipo === 'chefe' ? 0.6 : 0.5);
+    const k = SPR.ini[e.tipo === 'kami' ? 'caca' : e.tipo], an = angInim(e, t);
+    if (FOLHA[e.tipo]) { noPlano(e.x + 7, e.y + 9, 0, () => { ctx.translate(e.x + 7, e.y + 9); ctx.scale(0.5, 0.5); ctx.translate(-(e.x + 7), -(e.y + 9)); desenharFolha(e.tipo, e.x + 7, e.y + 9, an, 'sombra'); }); continue; }
+    sombraEm(k.sombra, e.x, e.y, an, e.tipo === 'chefe' ? 0.6 : 0.5);
   }
   for (const uid of J.ids) { const r = uid === J.eu ? (J.p.vivo ? J.p : null) : (J.rem[uid] && J.rem[uid].v ? J.rem[uid] : null); if (r) sombraEm(kitDe(uid).sombra, r.x, r.y, 0); }
   ctx.globalAlpha = 1;
@@ -1052,8 +1089,8 @@ function desenharJogo(dt) {
     noPlano(e.x, e.y, ALT, () => {
       if (e.tipo === 'chefe' && e.chefe !== 'fortaleza') { CF.desenhar(ctx, e.chefe, e, t - e.t0, tempo, J.flash[e.id] > performance.now(), W, H); return; }
       const k = SPR.ini[e.tipo === 'kami' ? 'caca' : e.tipo], fl = J.flash[e.id] > performance.now();
-      desenhar(fl ? k.flash : k.img, e.x, e.y, angInim(e, t));
-      if (e.tipo === 'heli') { ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y + 1)); ctx.rotate(tempo * 22); ctx.fillStyle = 'rgba(210,218,230,.75)'; ctx.fillRect(-9, 0, 18, 1); ctx.fillRect(0, -9, 1, 18); ctx.restore(); }
+      if (!(FOLHA[e.tipo] && desenharFolha(e.tipo, e.x, e.y, angInim(e, t), fl ? 'flash' : 'img'))) desenhar(fl ? k.flash : k.img, e.x, e.y, angInim(e, t));
+      if (e.tipo === 'heli') { ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y - 1)); ctx.globalAlpha *= 0.14; ctx.fillStyle = '#dfe6ee'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 7); ctx.fill(); ctx.globalAlpha /= 0.14; ctx.rotate(tempo * 22); ctx.fillStyle = 'rgba(210,218,230,.8)'; ctx.fillRect(-15, 0, 30, 1); ctx.fillRect(0, -15, 1, 30); ctx.restore(); }
       if (e.tipo === 'chefe') desenharChefe(e, t, tempo);
       if (e.tipo === 'kami' && t - e.t0 < 0.7 && Math.floor(tempo * 10) % 2) { ctx.fillStyle = '#ff3b6b'; ctx.fillRect(Math.round(e.x) - 1, Math.round(e.y) + 8, 2, 2); }
     });
@@ -1090,12 +1127,12 @@ function desenharJogo(dt) {
   const alvosChao = [...J.chao.values()].filter(g => !J.mortos.has(g.id) && g.y != null && g.y > -20 && g.y < H);
   const zTiro = b => { let z = ALT; for (const g of alvosChao) { const d = b.y - g.y; if (d > -4 && d < 80 && Math.abs(g.x - b.x) < (g.r || 6) + 8) z = Math.min(z, ALT * clamp(d / 80, 0, 1)); } return z; };
   const desenhaBalas = (lista, alpha) => {
-    for (const b of lista) noPlano(b.x, b.y, zTiro(b), () => {
+    for (const b of lista) { const zt = zTiro(b); ctx.globalAlpha = alpha; brilhoTiro(b.x, b.y, zt, b.tipo === 'z' ? '#3fa8ff' : b.tipo === 'm' ? '#5dff8a' : '#ff9a2e', b.tipo === 'z' ? 7 + (b.larg || 4) * 0.8 : b.tipo === 'm' ? 6.5 : 5.5, 0.8); noPlano(b.x, b.y, zt, () => {
       ctx.globalAlpha = alpha;
       if (b.tipo === 'l') { const a = Math.atan2(b.vx, -b.vy); desenhar(SPR.tiros.leque, b.x, b.y, Math.abs(a) > 0.05 ? a : 0); }
       else if (b.tipo === 'z') { ctx.fillStyle = '#2f9bff'; ctx.fillRect(b.x - b.larg / 2 - 1, b.y - 6, b.larg + 2, 12); ctx.fillStyle = '#dff4ff'; ctx.fillRect(b.x - b.larg / 2, b.y - 6, b.larg, 12); }
       else if (b.tipo === 'm') desenhar(SPR.tiros.missil, b.x, b.y, Math.atan2(b.vy, b.vx) + Math.PI / 2);
-    });
+    }); }
     ctx.globalAlpha = 1;
   };
   desenhaBalas(J.balasRem, 0.55);
@@ -1121,8 +1158,9 @@ function desenharJogo(dt) {
   const agoraP = performance.now();
   for (const b of J.balasInim) {
     const z = b.zc ? ALT * clamp((agoraP - b.zc) / 380, 0, 1) : ALT;
+    if (nebl) ctx.globalAlpha = CL.visibilidade(J.climaTipo, J.fc, Math.hypot(b.x - p.x, b.y - p.y));
+    brilhoTiro(b.x, b.y, z, '#ff3b6b', 6, 0.8);
     noPlano(b.x, b.y, z, () => {
-      if (nebl) ctx.globalAlpha = CL.visibilidade(J.climaTipo, J.fc, Math.hypot(b.x - p.x, b.y - p.y));
       desenhar(SPR.tiros.inim, b.x, b.y);
     });
   }
