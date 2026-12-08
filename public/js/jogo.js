@@ -309,7 +309,18 @@ function duracao(e) {
   return 10;
 }
 // posição de um inimigo τ segundos depois de aparecer (conta pura: igual em todo celular)
+// A câmera inclinada enxerga longe pra cima (o topo da tela fica ~150 px acima do y=0 do plano) e um pouco pra fora dos lados.
+// Então cada inimigo "existe" PRE segundos antes do t0 dele, vindo de fora da tela pela mesma direção em que entraria.
+const PRE = 1.8;
 function pos(e, tau) {
+  if (tau >= 0) return posBase(e, tau);
+  const [x0, y0] = posBase(e, 0), [x1, y1] = posBase(e, 0.15);
+  let dx = x0 - x1, dy = y0 - y1; const d = Math.hypot(dx, dy);
+  if (d < 1e-3) { dx = 0; dy = -1; } else { dx /= d; dy /= d; }
+  const vel = Math.max(d / 0.15, (H * 0.6) / PRE);
+  return [x0 + dx * -tau * vel, y0 + dy * -tau * vel];
+}
+function posBase(e, tau) {
   switch (e.mov) {
     case 'mergulho': return [e.x0 + e.A * Math.sin(tau * e.w + e.ph), -14 + e.v * tau];
     case 'curva': { const k = clamp(tau / e.T, 0, 1); return [e.x0 + e.dx * k, -16 + (e.yMax + 16) * Math.sin(Math.PI * k)]; }
@@ -729,7 +740,7 @@ function efeitoBomba(x, y, minha) {
 function ativos(t) {
   const L = [];
   for (const e of J.roteiro) {
-    if (e.t0 > t) break;
+    if (e.t0 - PRE > t) break;
     if (t < e.t0 + e.dur && !J.mortos.has(e.id)) L.push(e);
   }
   return L;
