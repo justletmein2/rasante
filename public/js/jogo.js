@@ -95,24 +95,33 @@ addEventListener('pointerdown', () => { if (MENU && MENU.paused) trilhaMenu(); }
 window.__rsMenu = () => !!MENU && !MENU.paused;
 // uma música por paisagem: public/musica/<nome>.mp3 (se não existir, toca a geral)
 const FAIXAS = ['arquipelago', 'canion', 'fiorde', 'cidade', 'vulcao'], faixa = {};
-function faixaDe(tema) {
-  const s = FAIXAS[tema]; if (!s) return null;
+// música que deveria estar tocando agora: a do chefão (se ele já chegou e o arquivo existir) ou a da paisagem
+function musicaAgora() {
+  if (!J) return null;
+  if (J.alertou && !J.chefeMorto) { const c = 'chefe_' + CF.chefeDaEtapa(J.etapa); if (faixaDe(c) || faixa[c] === null) return faixa[c] ? c : FAIXAS[J.tema]; }
+  return FAIXAS[J.tema];
+}
+function faixaDe(s) {
+  if (typeof s === 'number') s = FAIXAS[s];
+  if (!s) return null;
   if (faixa[s] === undefined) {
     faixa[s] = null;
     fetch(`musica/${s}.mp3`, { method: 'HEAD' }).then(r => {
       if (r.ok && /audio|mpeg|octet/.test(r.headers.get('content-type') || '')) {
         const a = new Audio(`musica/${s}.mp3`); a.loop = true; a.volume = 0.45; a.preload = 'auto'; faixa[s] = a;
-        if (musicaQuer && J && FAIXAS[J.tema] === s) tocarMusica(true, true);
+        if (musicaQuer && J && musicaAgora() === s) tocarMusica(true, true);
       } else faixa[s] = false;
     }).catch(() => { faixa[s] = false; });
   }
   return faixa[s] || null;
 }
+let tocandoAgora = null;
 function tocarMusica(on, doComeco) {
   musicaQuer = on;
   const quer = on && musicaLigada;
-  const F = J ? faixaDe(J.tema) : null;
-  for (const s of FAIXAS) if (faixa[s] && faixa[s] !== F) faixa[s].pause();
+  const nome = musicaAgora(), F = nome ? faixaDe(nome) : null;
+  tocandoAgora = nome;
+  for (const s in faixa) if (faixa[s] && faixa[s] !== F) faixa[s].pause();
   if (F) { if (MP3) MP3.pause(); if (SYN) SYN.parar(); if (doComeco) F.currentTime = 0; if (quer) F.play().catch(() => {}); else F.pause(); return; }
   if (MP3) { if (doComeco) MP3.currentTime = 0; if (quer) MP3.play().catch(() => {}); else MP3.pause(); return; }
   const a = audio(); if (!a) return;
@@ -290,7 +299,7 @@ function gerarRoteiro(semente, etapa, n, facil = false) {
   // chefão
   const chefe = TIPO.chefe;
   const qual = CF.chefeDaEtapa(etapa);
-  L.push({ id: `chefe${etapa}`, tipo: 'chefe', chefe: qual, t0: DUR, mov: 'chefe', hp: Math.ceil(CF.HP[qual] * hpM * (facil ? 0.75 : 1)), r: chefe.r, pts: chefe.pts, fogo: { p: 'chefe', ini: 3.2, per: 0.25, n: 99999 } });
+  L.push({ id: `chefe${etapa}`, tipo: 'chefe', chefe: qual, t0: DUR, mov: 'chefe', hp: Math.ceil(CF.HP[qual] * hpM * (facil ? 0.85 : 1)), r: chefe.r, pts: chefe.pts, fogo: { p: 'chefe', ini: 3.2, per: 0.25, n: 99999 } });
   for (const a of CF.ajudantes(qual, DUR, W)) add(a.tipo, a.t0, a.mov, { ...a, doChefe: `chefe${etapa}` });
   L.sort((a, b) => a.t0 - b.t0);
   for (const e of L) e.dur = duracao(e);
@@ -489,7 +498,7 @@ function novaPartida({ semente, inicio, online, ids, etapa = 1, clima = false })
 }
 function comecarEtapa(etapa, inicio) {
   J.etapa = etapa; J.inicio = inicio;
-  J.tema = A.temaDaEtapa(J.semente, etapa); faixaDe(J.tema);
+  J.tema = A.temaDaEtapa(J.semente, etapa); faixaDe(J.tema); faixaDe('chefe_' + CF.chefeDaEtapa(etapa));
   J.facil = etapa === 1 && !J.clima;
   if (J.online && etapa === 1 && !jaFez('rs_treino')) setTimeout(() => { if (J && J.online) iniciarTreino(true); }, 50);
   J.roteiro = gerarRoteiro(J.semente, etapa, J.ids.length, J.facil);
@@ -557,22 +566,26 @@ function alvoPara(id, k) {
 function balaInim(x, y, ang, v) { J.balasInim.push({ x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, zc: J.deChao ? performance.now() : 0 }); }
 
 function dispararInimigo(e, x, y, k, t) {
-  const v = 60 * (1 + 0.08 * (J.etapa - 1)) * (J.facil ? 0.8 : 1);
-  if (J.facil && e.tipo === 'chefe' && k % 3 === 2) return;   // chefão da etapa fácil atira menos
+  let v = 60 * (1 + 0.08 * (J.etapa - 1)) * (J.facil ? 0.8 : 1);
+  // chefão: tiros mais rápidos e, abaixo da metade da vida, entra "com raiva"
+  const raiva = e.tipo === 'chefe' && vidaDe(e) < e.hp * 0.5;
+  if (e.tipo === 'chefe') v *= (J.facil ? 1.05 : 1.2) * (raiva ? 1.1 : 1);
   const [tx, ty] = alvoPara(e.id, k);
   const a = Math.atan2(ty - y, tx - x);
   const f = e.fogo;
   if (f.p === 'mira') balaInim(x, y, a, v);
   else if (f.p === 'mira3') [-0.26, 0, 0.26].forEach(d => balaInim(x, y, a + d, v));
   else if (f.p === 'anel') for (let i = 0; i < f.k; i++) balaInim(x, y, i / f.k * Math.PI * 2 + k * 0.3, v * 0.85);
-  else if (f.p === 'chefe' && e.chefe && e.chefe !== 'fortaleza') CF.disparo(e.chefe, k, t - e.t0, x, y - 4, [tx, ty], balaInim, v, W, H);
+  else if (f.p === 'chefe' && e.chefe && e.chefe !== 'fortaleza') CF.disparo(e.chefe, k, t - e.t0, x, y - 4, [tx, ty], balaInim, v, W, H, raiva);
   else if (f.p === 'chefe') {
-    if (k % 2) return; k >>= 1; // a Fortaleza atira a cada 0,5 s
+    // a Fortaleza atira a cada 0,5 s (com raiva, a cada 0,25 s); as 4 torres também atiram sozinhas
+    if (k % 3 === 1) [[-15, -1], [15, -1], [-5, -9], [5, -9]].forEach(([dx, dy], i) => { if ((k + i) % (raiva ? 1 : 2) === 0) balaInim(x + dx, y + dy, Math.atan2(ty - y - dy, tx - x - dx), v * 1.05); });
+    if (k % 2 && !raiva) return; k >>= raiva ? 0 : 1;
     const c = k % 12;
-    if (c < 4) { [-20, 20].forEach(dx => [-0.18, 0, 0.18].forEach(d => balaInim(x + dx, y + 6, Math.atan2(ty - y, tx - x - dx) + d, v))); }
-    else if (c < 8) { for (let i = 0; i < 8; i++) balaInim(x, y + 4, i / 8 * Math.PI * 2 + k * 0.33, v * 0.8); }
-    else if (c === 8 || c === 10) { for (let i = 0; i < 18; i++) balaInim(x, y, i / 18 * Math.PI * 2, v * 0.75); }
-    else { [-0.35, -0.17, 0, 0.17, 0.35].forEach(d => balaInim(x, y + 10, a + d, v * 1.1)); }
+    if (c < 4) { [-20, 20].forEach(dx => [-0.24, -0.08, 0.08, 0.24].forEach(d => balaInim(x + dx, y + 6, Math.atan2(ty - y, tx - x - dx) + d, v))); }
+    else if (c < 8) { for (let i = 0; i < 10; i++) balaInim(x, y + 4, i / 10 * Math.PI * 2 + k * 0.33, v * 0.85); if (raiva) for (let i = 0; i < 10; i++) balaInim(x, y + 4, -i / 10 * Math.PI * 2 - k * 0.33, v * 0.7); }
+    else if (c === 8 || c === 10) { const n = raiva ? 26 : 20; for (let i = 0; i < n; i++) balaInim(x, y, i / n * Math.PI * 2 + c * 0.1, v * 0.8); }
+    else { [-0.42, -0.21, 0, 0.21, 0.42].forEach(d => balaInim(x, y + 10, a + d, v * 1.15)); }
   }
 }
 
@@ -800,6 +813,8 @@ function atualizar(dt) {
   else if (t < 1) { cont.hidden = false; cont.textContent = 'JÁ!'; }
   else cont.hidden = true;
   if (t >= 0 && !J.mostrouEtapa) { J.mostrouEtapa = true; banner(`ETAPA ${J.etapa}`, A.TEMAS[J.tema].nome, 2200); }
+  // troca pra música do chefão quando ele chega, e volta pra da fase quando ele cai
+  if (musicaQuer && musicaAgora() !== tocandoAgora) tocarMusica(true, true);
   if (t > DUR - 4.5 && !J.alertou) { J.alertou = true; const q = CF.chefeDaEtapa(J.etapa); banner('ALERTA: ' + CF.NOME[q].toUpperCase(), CF.DICA[q], 3800, true); som('alerta'); }
   // clima
   const fc = J.climaTipo ? CL.forca(t) : 0, vento = fc ? CL.vento(J.climaTipo, t, fc) : 0;

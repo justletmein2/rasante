@@ -48,14 +48,14 @@
   a vida do inimigo = vida inicial − soma de todos. Itens: quem pega grava `pegos/{item}`.
   Só o meu avião leva tiro na minha tela. O anfitrião avança a etapa (`meta.etapa`, `meta.inicio`).
 - `public/js/musica.js`: trilha sintetizada (Web Audio), rock anos 80, 140 BPM, Mi menor, no molde do "take 2" do Suno.
-  Música por paisagem: `public/musica/{arquipelago,canion,fiorde,cidade,vulcao}.mp3` (se faltar, cai em `public/musica.mp3` e depois no sintetizador); menu/hangar: `public/musica/menu.mp3`. Se existir `public/musica.mp3`, o jogo toca o MP3 no lugar do sintetizador. Menu, sala, hangar e porta-aviões tocam `public/musica-menu.mp3` se existir; senão tocam direto do servidor da Suno (streaming de cdn1.suno.ai, versão 52b29050; se falhar, fica em silêncio); nunca gastar créditos de download da Suno (Lucas baixa pelo sunodownloader.io). Botões: Música (menu e ♪ no jogo) e Efeitos.
+  Música por paisagem: `public/musica/{arquipelago,canion,fiorde,cidade,vulcao}.mp3` (se faltar, cai em `public/musica.mp3` e depois no sintetizador); menu/hangar: `public/musica/menu.mp3`. Chefões: `public/musica/chefe_{fortaleza,tufao,serpente,mae}.mp3` (toca do alerta até ele cair; sem arquivo, segue a da fase). Se existir `public/musica.mp3`, o jogo toca o MP3 no lugar do sintetizador. Menu, sala, hangar e porta-aviões tocam `public/musica-menu.mp3` se existir; senão tocam direto do servidor da Suno (streaming de cdn1.suno.ai, versão 52b29050; se falhar, fica em silêncio); nunca gastar créditos de download da Suno (Lucas baixa pelo sunodownloader.io). Botões: Música (menu e ♪ no jogo) e Efeitos.
 - Hangar ("Meu avião"): modelo + cor, salvo no aparelho (`rs_aviao`) e mandado em `players/{uid}/aviao`.
   Padrão "auto": a nave combina com o boneco (alien = disco, robô = drone, Drácula = morcego, passarinho = delta,
   bichinhos = hélice, astronauta = foguete, pessoa = jato). O Lucas NÃO quer a cabeça do boneco na nave (ficava grande demais):
   as naves mostram só a cabine de vidro. (`cabecaDeSVG` continua no arte.js, sem uso.)
 - `public/js/chefes.js`: chefões em rodízio por etapa: Fortaleza (desenhada no jogo.js) → Tufão (helicóptero com laser
   e helicópteros ajudantes) → Serpente de Aço (só a cabeça leva dano cheio, gomos 30%) → Nave-Mãe (escudo; núcleo abre
-  a cada 7 s, kamikazes ajudantes). Tudo em função de tau; tiros a cada 0,25 s (`disparo`), acerto/colisão próprios.
+  a cada 7 s, kamikazes ajudantes). Tudo em função de tau; tiros a cada 0,25 s (`disparo`), acerto/colisão próprios. Abaixo de 50% da vida o chefão fica "com raiva" (atira mais e mais rápido); a Fortaleza atira também pelas 4 torres.
 - `public/js/clima.js`: clima extremo opcional (menu "Clima extremo" no solo; na sala o anfitrião liga, vai em `meta.clima`).
   Tempestade (raios, escuro, vento), Neblina (só enxerga perto do avião), Areia (ventania, visão laranja), Nevasca
   (avião escorrega no teclado). Clima por paisagem, 30% de chance de neblina. Vento empurra o avião e os tiros inimigos.

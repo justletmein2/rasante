@@ -12,7 +12,7 @@ export const DICA = {
   serpente: 'só a cabeça leva dano de verdade',
   mae: 'atire no núcleo quando o escudo abrir',
 };
-export const HP = { fortaleza: 400, tufao: 430, serpente: 470, mae: 360 };
+export const HP = { fortaleza: 540, tufao: 580, serpente: 620, mae: 500 };
 export const chefeDaEtapa = etapa => CHEFES[(etapa - 1) % CHEFES.length];
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -96,32 +96,37 @@ const maeTorres = (tau, x, y) => { const L = []; for (let i = 0; i < 8; i++) { c
 const tufaoLaser = tau => { if (tau < 3) return 0; const { ph } = fasesTufao(tau - 3); return ph >= 6.8 && ph < 8 ? 2 : ph >= 5.8 && ph < 6.8 ? 1 : 0; };
 
 // ---------- tiros (chamado a cada 0,25 s do chefão: k = número do passo) ----------
-export function disparo(tipo, k, tau, x, y, alvo, bala, v, W, H) {
+// raiva = chefão com menos da metade da vida: atira mais e mais rápido
+export function disparo(tipo, k, tau, x, y, alvo, bala, v, W, H, raiva = false) {
   const [tx, ty] = alvo;
   const mira = (ox, oy) => Math.atan2(ty - oy, tx - ox);
   if (tipo === 'tufao') {
     if (tau < 3) return;
     const { ph } = fasesTufao(tau - 3);
     if (ph < 5.5) {
-      if (k % 2 === 0) bala(x, y + 18, mira(x, y + 18), v * 1.1);           // rajada do nariz
-      if (k % 8 === 4) [-0.5, -0.25, 0, 0.25, 0.5].forEach(d => { bala(x - 19, y + 4, Math.PI / 2 + d, v * 0.8); bala(x + 19, y + 4, Math.PI / 2 + d, v * 0.8); });
-    } else if (ph >= 6.8 && ph < 7.05) for (let i = 0; i < 12; i++) bala(x, y, i / 12 * Math.PI * 2, v * 0.7);
+      if (raiva || k % 2 === 0) [-0.12, 0.12].forEach(d => bala(x, y + 18, mira(x, y + 18) + d, v * 1.15));   // rajada dupla do nariz
+      if (k % (raiva ? 4 : 6) === 3) [-0.6, -0.3, 0, 0.3, 0.6].forEach(d => { bala(x - 19, y + 4, Math.PI / 2 + d, v * 0.85); bala(x + 19, y + 4, Math.PI / 2 + d, v * 0.85); });
+    } else if (ph >= 6.8 && ph < 7.3) { const n = raiva ? 22 : 16; for (let i = 0; i < n; i++) bala(x, y, i / n * Math.PI * 2 + k * 0.2, v * 0.75); }
+    else if (raiva && k % 3 === 0) bala(x, y + 18, mira(x, y + 18), v * 1.2);   // nem no laser ele para
   } else if (tipo === 'serpente') {
     if (tau < 3) return;
     const L = gomos(tau, W, H);
     const i = k % (GOMOS + 1);
-    if (i < GOMOS) { const [gx, gy] = L[i]; if (gy > 0) bala(gx, gy, mira(gx, gy), v * 0.85); }
-    if (k % 16 === 0) [-0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6].forEach(d => bala(x, y + 7, mira(x, y) + d, v));
+    if (i < GOMOS) { const [gx, gy] = L[i]; if (gy > 0) bala(gx, gy, mira(gx, gy), v * 0.95); }
+    if (raiva) { const [gx, gy] = L[(k * 3 + 5) % GOMOS]; if (gy > 0) [-0.25, 0.25].forEach(d => bala(gx, gy, mira(gx, gy) + d, v * 0.9)); }
+    if (k % (raiva ? 8 : 12) === 0) [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75].forEach(d => bala(x, y + 7, mira(x, y) + d, v * 1.05));
   } else if (tipo === 'mae') {
     if (tau < 4) return;
     const ab = maeAberta(tau);
     const T = maeTorres(tau, x, y);
     if (!ab) { // espiral saindo das torres
-      [k % 8, (k + 4) % 8].forEach(i => { const [px, py, a] = T[i]; bala(px, py, a, v * 0.75); });
+      (raiva ? [k % 8, (k + 3) % 8, (k + 5) % 8] : [k % 8, (k + 4) % 8]).forEach(i => { const [px, py, a] = T[i]; bala(px, py, a, v * 0.8); });
+      if (k % 6 === 0) [-0.2, 0, 0.2].forEach(d => bala(x, y + 10, mira(x, y) + d, v));
     } else {
       const ph = (tau - 4) % 7;
-      if (ph < 4.75) for (let i = 0; i < 16; i++) bala(x, y, i / 16 * Math.PI * 2 + 0.2, v * 0.7);
-      else if (k % 2 === 0) [-0.22, 0, 0.22].forEach(d => bala(x, y + 6, mira(x, y) + d, v));
+      const n = raiva ? 22 : 18;
+      if (ph < 4.75) for (let i = 0; i < n; i++) bala(x, y, i / n * Math.PI * 2 + k * 0.13, v * 0.75);
+      else if (raiva || k % 2 === 0) [-0.3, -0.15, 0, 0.15, 0.3].forEach(d => bala(x, y + 6, mira(x, y) + d, v * 1.05));
     }
   }
 }
