@@ -36,14 +36,15 @@ export const CFG = {
   AVISO: 0.9,        // segundos de aviso antes do ataque sair do chefão
   AVISO_PERTO: 0.5,  // o anel vermelho só aparece nestes últimos segundos antes do tiro chegar em você
   VOO: 1.4,          // segundos que o ataque leva do chefão até os aviões
-  R_ORBE: 1.8,       // raio de cada bola de energia
+  R_ORBE: 1.4,       // raio de cada bola de energia
   R_NAVE: 1.6,       // raio do "corpo" do avião pra levar dano (menor que o desenho, pra ser justo)
-  R_BARRA: 1.2,      // meia espessura das barras de laser
+  R_BARRA: 0.95,      // meia espessura das barras de laser
   TIRO: 320,         // velocidade dos seus tiros
   KH: 1 / 45,        // quanto o dedo/seta precisa andar pra subir ou descer (por unidade da tela)
 };
 // câmera e distâncias da cidade (perseguição pelas ruas)
 const CIDADE = { VEL: 125, CAM_FOV: 68, CAM_ANG: 13, CAM_ALT: 13, CAM_DIST: 30, DIST_CHEFE: 78, RES: 2.0, CHAO: 15, GOMO_ESP: 8 };
+const camOb = { k: 0, y: null };
 let sObsPrev = null, MAPA = null, REMAP = null, s0 = 0, CX = CIDADE;   // CX: números da paisagem atual (cidade + ajustes do cânion)   // MAPA: a cidade (null nas outras paisagens); REMAP: corredor -> mundo
 const COR_CHEFE = { fortaleza: 0xffa22e, tufao: 0x36e7ff, serpente: 0x36e7ff, mae: 0xc45bff };
 const MODELO = { fortaleza: ['c_fortaleza', 54], tufao: ['c_tufao', 40], serpente: ['c_serp_cabeca', 19], mae: ['c_mae', 64] };
@@ -481,7 +482,7 @@ function navePara(uid, kit) {
 // ---------- o estágio ----------
 // começar: zera tiros e efeitos. yFix = linha (no plano do jogo) onde os aviões ficam durante o estágio.
 export function comecar(o) {
-  sObsPrev = null;
+  sObsPrev = null; camOb.k = 0; camOb.y = null;
   dimensionar();
   E = { tIni: o.tIni, yFix: o.yFix, ZS: o.yFix, tipo: D ? D.tipo : o.tipo };
   tiros = []; fx = []; limpezas = []; limpos = new Set(); tPrev = null;
@@ -693,7 +694,20 @@ function posicionar(S, dist) {
     { let mq = s0, md = 1e9; for (let q = s0 - 70; q <= s0 + 10; q += 1) { const f = MAPA.fr(q), d = (pC.x - f[0]) ** 2 + (pC.z - f[1]) ** 2; if (d < md) { md = d; mq = q; } }
       const f = MAPA.fr(mq), dx = pC.x - f[0], dz = pC.z - f[1], d = Math.hypot(dx, dz), lim = MAPA.meia(mq) + (MAPA.tipo === 'canion' ? 0 : 1.5);
       if (d > lim) { pC.x = f[0] + dx / d * lim; pC.z = f[1] + dz / d * lim; }
-      // arco de pedra por cima: a câmera mergulha junto pra passar por baixo dele
+      // arco de pedra chegando: assim que o aviso aparece, a câmera já vai pra baixo (arco alto) ou pro alto
+      // (ponte baixa) e fica lá até o arco passar por ela; depois volta devagar
+      if (MAPA.obst) {
+        const G = ALT - CIDADE.CHAO, o = MAPA.obst.find(q => q.s > mq - 3 && (q.s - s0) / velAtual() < 1.7);
+        const quer = o ? (o.tipo === 'alto' ? G + CA.ARCO.BAIXO_ALTO - 3.2 : pC.y + 7) : null;
+        if (o) camOb.y = quer;
+        camOb.k += ((o ? 1 : 0) - camOb.k) * Math.min(1, dtc * (o ? 4 : 1.6));
+        if (camOb.k > 0.001 && camOb.y != null) {
+          const dd = (camOb.y - pC.y) * camOb.k; pC.y += dd;
+          // embaixo: olha mais reto, mirando na altura do avião (senão ele some no alto da tela); em cima: só acompanha
+          if (o ? o.tipo === 'alto' : camOb.alto) alvoC.y += (my - 1.5 - alvoC.y) * camOb.k; else alvoC.y += dd * 0.7;
+        }
+        if (o) camOb.alto = o.tipo === 'alto';
+      }
       if (MAPA.tetoCam) { const teto = MAPA.tetoCam(mq); if (pC.y > teto) { const dd = pC.y - teto; pC.y = teto; alvoC.y -= dd * 0.7; } } }
   } else alvoC = pC.clone().add(dC.clone().multiplyScalar(60));
   mundo(pN);
