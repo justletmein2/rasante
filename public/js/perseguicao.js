@@ -396,6 +396,10 @@ function montarChefe(tipo) {
 const MOV = { fortaleza: [0.37, 0.23], tufao: [0.61, 0.43], serpente: [0.83, 0.57], mae: [0.29, 0.47] };
 function chefeAqui(tipo, tc, ZS) {
   const f = MOV[tipo] || MOV.fortaleza;
+  if (tipo === 'serpente') {   // ondula como dragão chinês: a onda corre pelo corpo (os gomos usam tc atrasado)
+    const ox = Math.sin(tc * 0.83) * 0.45 * lat + Math.sin(tc * 3.1) * 0.5 * lat, oy = Math.sin(tc * 3.1 + 1.3) * 0.75 * ALTV_ + Math.sin(tc * 0.57 + 1) * 0.3 * ALTV_;
+    return [ox, ALT + 6 + oy, ZS - (MAPA ? CIDADE.DIST_CHEFE : CFG.DIST_CHEFE)];
+  }
   return [Math.sin(tc * f[0]) * 0.7 * lat, ALT + 6 + Math.sin(tc * f[1] + 1) * 0.45 * ALTV_, ZS - (MAPA ? CIDADE.DIST_CHEFE : CFG.DIST_CHEFE)];
 }
 // partes do chefão que levam tiro: [x, y, z, meia largura, meia altura, multiplicador(x, y)]
@@ -658,15 +662,19 @@ function posicionar(S, dist) {
       const [cx, cy, cz] = chefeAqui(boss.tipo, tc, ZS);
       const x = lerp(ch.x - W / 2, bend(cx, cz), k), y = lerp(ALT, cy, k), z = lerp(ch.y, cz, k);
       o.position.set(x, y, z); o.scale.setScalar(boss.escN * lerp(1, CFG.CHEFE, k));
-      const yaw = boss.tipo === 'mae' ? 0 : Math.PI + (boss.tipo === 'serpente' ? Math.sin(tc * 0.83) * 0.4 * k : 0);
-      o.rotation.set(0, yaw, Math.sin(tc * 0.7) * 0.08 * k); fixar(o);
+      let yaw = boss.tipo === 'mae' ? 0 : Math.PI, pit = 0;
+      if (boss.tipo === 'serpente') {   // a cabeça acompanha a curva do corpo
+        const esp = MAPA ? CIDADE.GOMO_ESP : 5, [x1, y1] = chefeAqui('serpente', tc - 0.17, ZS);
+        yaw += Math.atan2(cx - x1, esp) * k; pit = -Math.atan2(cy - y1, esp) * k;
+      }
+      o.rotation.set(pit, yaw, Math.sin(tc * 0.7) * 0.08 * k); fixar(o);
       if (luzChefe) luzChefe.position.set(o.position.x, o.position.y + 6, o.position.z);
       if (boss.K) N3.ajustarClone(boss.K, { tempo: S.tempo, giro: boss.tipo === 'mae' ? -ch.tau * 0.8 : 0, ocultar: boss.tipo === 'mae' ? (ch.aberta ? ['Escudo', 'Tampa'] : ['Nucleo']) : undefined });
       if (boss.gomosK) {
         const es = boss.escN * lerp(1, CFG.CHEFE, k), esp = MAPA ? CIDADE.GOMO_ESP : 5;
         boss.gomosK.forEach((G, j0) => {
           const j = j0 + 1, g = ch.gomos[j0] || [ch.x, ch.y], [gx, gy, gz0] = chefeAqui('serpente', tc - j * 0.17, ZS), gz = gz0 - j * esp;
-          G.raiz.visible = true; G.raiz.position.set(lerp(g[0] - W / 2, bend(gx, gz), k), lerp(ALT, gy, k), lerp(g[1], gz, k)); G.raiz.rotation.set(0, Math.PI, 0); G.raiz.scale.setScalar(es * (1 - j * 0.03)); fixar(G.raiz);
+          G.raiz.visible = true; G.raiz.position.set(lerp(g[0] - W / 2, bend(gx, gz), k), lerp(ALT, gy, k), lerp(g[1], gz, k)); const [xa, ya] = chefeAqui('serpente', tc - (j - 1) * 0.17, ZS), [xb, yb] = chefeAqui('serpente', tc - (j + 1) * 0.17, ZS); G.raiz.rotation.set(-Math.atan2(ya - yb, esp * 2) * k, Math.PI + Math.atan2(xa - xb, esp * 2) * k, 0); G.raiz.scale.setScalar(es * (1 - j * 0.03)); fixar(G.raiz);
           N3.ajustarClone(G, { tempo: S.tempo + j * 0.3 });
         });
       }
