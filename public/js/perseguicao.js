@@ -33,6 +33,7 @@ export const CFG = {
   CHEFE: 0.75,       // tamanho do chefão na perseguição (1 = igual à luta normal)
   PERIODO: 1.7,      // segundos entre um ataque e o próximo
   AVISO: 0.9,        // segundos de aviso antes do ataque sair do chefão
+  AVISO_PERTO: 0.5,  // o anel vermelho só aparece nestes últimos segundos antes do tiro chegar em você
   VOO: 1.4,          // segundos que o ataque leva do chefão até os aviões
   R_ORBE: 1.8,       // raio de cada bola de energia
   R_NAVE: 1.6,       // raio do "corpo" do avião pra levar dano (menor que o desenho, pra ser justo)
@@ -663,6 +664,10 @@ function posicionar(S, dist) {
     if (!camYaw.p) { camYaw.p = querP.clone(); camYaw.a = querA.clone(); }
     camYaw.p.lerp(querP, 1 - Math.exp(-dtc * 4.5)); camYaw.a.lerp(querA, 1 - Math.exp(-dtc * 6));
     pC.copy(camYaw.p).add(nave); alvoC = camYaw.a.clone().add(nave);
+    // nunca deixa a câmera entrar num prédio: se ela saiu da rua (na esquina), puxa de volta pra dentro
+    { let mq = s0, md = 1e9; for (let q = s0 - 70; q <= s0 + 10; q += 1) { const f = MAPA.fr(q), d = (pC.x - f[0]) ** 2 + (pC.z - f[1]) ** 2; if (d < md) { md = d; mq = q; } }
+      const f = MAPA.fr(mq), dx = pC.x - f[0], dz = pC.z - f[1], d = Math.hypot(dx, dz), lim = MAPA.meia(mq) + 1.5;
+      if (d > lim) { pC.x = f[0] + dx / d * lim; pC.z = f[1] + dz / d * lim; } }
   } else alvoC = pC.clone().add(dC.clone().multiplyScalar(60));
   mundo(pN);
   cam.up.set(0, 1, 0);
@@ -770,8 +775,8 @@ function posicionar(S, dist) {
       if (limpezas.some(lt => lt >= A.tL && lt < A.tC)) continue;
       const voando = S.t >= A.tL, pis = Math.floor(S.tempo * 10) % 2;
       // aviso: onde vai passar (no plano dos aviões) + quanto falta (o anel vai fechando)
-      if (false && S.t < A.tC) {   // avisos desligados
-        const falta = clamp((A.tC - S.t) / (CFG.VOO + CFG.AVISO), 0, 1);
+      if (S.t < A.tC && A.tC - S.t < CFG.AVISO_PERTO) {   // aviso só quando o tiro já está chegando (o anel fecha até o impacto)
+        const falta = clamp((A.tC - S.t) / CFG.AVISO_PERTO, 0, 1);
         for (const q of A.partes) {
           if (q.f === 'o') { if (nv < 90) por(P.aviso, nv++, bend(q.u * lat, ZS), ALT + q.v * ALTV_, ZS, R_ORBE_ * (q.raio || 1) * (1 + falta * 1.2), R_ORBE_ * (q.raio || 1) * (1 + falta * 1.2), 1, pis ? 0xffffff : 0xff3b4e); }
           else if (nvb < 20) { const hz = q.f === 'h'; por(P.avisoBarra, nvb++, bend(hz ? 0 : q.u * lat, ZS), hz ? ALT + q.v * ALTV_ : ALT, ZS, hz ? lat * 2.6 : (R_BARRA_ * 2 + 0.6), hz ? (R_BARRA_ * 2 + 0.6) : ALTV_ * 2.8, 1, pis ? 0xffffff : 0xff3b4e); }
