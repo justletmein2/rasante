@@ -61,6 +61,13 @@
   (avião escorrega no teclado). Clima por paisagem, 30% de chance de neblina. Vento empurra o avião e os tiros inimigos.
 - Power-ups extras: S escudo (1 golpe), A alas (2 ajudantes por 20 s), F fúria (tiro ~2x por 8 s). Esquiva ↻ (Shift/C):
   giro de 0,45 s intocável com empurrão pro lado, recarga 2,2 s. Estado manda `es/al/fu/g` pros outros verem.
+- `public/js/perseguicao.js`: estágio de perseguição em cada chefão (uma vez por chefão). `GATILHO` s depois que ele
+  chega, a câmera desce pra trás dos aviões numa cena three.js inteira (cenário 3D por paisagem + naves + chefão),
+  os tiros inimigos param, inimigos de chão ficam parados, ajudantes seguem voando e trombando (sem atirar). Você só
+  mexe pros lados e sobe/desce (`p.h`, -1..1; a linha `p.y` fica parada). O chefão lança ataques com aviso (conta em
+  cima do relógio + semente). Acaba quando ele perde `PERDA` (15%) da vida máxima; no grupo o comandante grava
+  `meta.camChefe = {r, e, fim}`. Sem WebGL a luta segue normal. Números ajustáveis no `CFG` do arquivo.
+  Teste local: `?gatilho=3` encurta a espera; `?fps=1` mostra o contador de quadros; `__rs.cam` mostra o estado.
 - Testes: `__rs.pular(n)` vai pra etapa n, `__rs.dar('escudo')` dá item, `__rs.matarChefe()` derruba o chefão (só teste local).
 - Campanha: 4 etapas (1 por chefão) e depois "MISSÃO CUMPRIDA". Entre as etapas o jogador vai pro porta-aviões
   (`porta.js` desenha a cena 320x200; a loja fica no jogo.js, seção "porta-aviões"). Em grupo: o anfitrião grava

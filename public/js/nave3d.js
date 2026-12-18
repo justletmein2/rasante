@@ -160,3 +160,36 @@ export function desenhar(ctx, nome, x, y, larg, o = {}) {
   ctx.imageSmoothingEnabled = sm;
   return true;
 }
+
+// ---------- para o estágio de perseguição (cena 3D inteira) ----------
+// o módulo three já carregado (ou null se o WebGL/arquivo falhar)
+export async function three() { await iniciar(); return T; }
+// cópia independente de um modelo, com materiais próprios (a pintura com desenho continua funcionando)
+export function clonar(nome) {
+  const M = modelos[nome]; if (!M) return null;
+  const raiz = M.raiz.clone(true), pintura = [], luzes = [], rotores = [], giros = [], nomeados = [];
+  raiz.traverse(o => {
+    if (o.name) nomeados.push(o);
+    if (/^Giro/.test(o.name)) giros.push(o);
+    if (/^Rotor/.test(o.name)) rotores.push(o);
+    if (/^Prop/.test(o.name)) { o.userData.prop = true; rotores.push(o); }
+    if (!o.isMesh) return;
+    const velho = o.material, m = velho.clone(); o.material = m;
+    if (/^Pintura/.test(m.name)) { m.userData = {}; prepararPintura(m); pintura.push(m); }
+    if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.1) { m.userData.brilho = m.emissiveIntensity || 1; luzes.push(m); }
+  });
+  return { raiz, pintura, luzes, rotores, giros, nomeados, larg: M.larg, meia: M.ancoras.meia };
+}
+// atualiza cor/pintura/hélices de um clone (chamar antes de renderizar)
+export function ajustarClone(K, o = {}) {
+  if (o.cor) for (const m of K.pintura) m.color.set(o.cor);
+  const t = o.tempo || 0;
+  for (const m of K.luzes) m.emissiveIntensity = m.userData.brilho * (0.85 + 0.35 * Math.sin(t * 6));
+  K.rotores.forEach((r, i) => { if (r.userData.prop) r.rotation.z = t * 40; else r.rotation.y = t * 38 * (i % 2 ? 1 : -1) + i; });
+  for (const g of K.giros) g.rotation.y = (o.giro || 0) * (/Contra/.test(g.name) ? -1 : 1);
+  if (o.ocultar) for (const n of K.nomeados) n.visible = !o.ocultar.some(pre => n.name.startsWith(pre));
+  if (K.pintura.length) {
+    K.raiz.updateMatrixWorld(true); const inv = K.raiz.matrixWorld.clone().invert();
+    for (const m of K.pintura) { const u = m.userData.u; if (!u) continue; u.uPad.value = PADROES[o.pintura] || 0; u.uCor2.value.set(o.cor2 || '#ffffff'); u.uInv.value.copy(inv); u.uMeia.value = K.meia; }
+  }
+}

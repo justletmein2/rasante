@@ -89,7 +89,7 @@ function queda(n, tempo, W, H, cfg) {
     } else if (cfg.respingo) cfg.respingo(ex, ey + fim + (u - cfg.cai) * per * cfg.chao, (u - cfg.cai) / (1 - cfg.cai), i);
   }
 }
-export function desenhar(ctx, tipo, t, f, tempo, W, H, px, py, semente, VEL = 24) {
+export function desenhar(ctx, tipo, t, f, tempo, W, H, px, py, semente, VEL = 24, semRaios = false) {
   if (f <= 0) return;
   const v = vento(tipo, t, f);
   if (tipo === 'tempestade') {
@@ -110,7 +110,7 @@ export function desenhar(ctx, tipo, t, f, tempo, W, H, px, py, semente, VEL = 24
       },
     });
     // raios: círculo de aviso no chão e depois o golpe (visto de cima: um clarão ramificado)
-    for (const r of raios(tipo, t, semente, f, W, H)) {
+    for (const r of (semRaios ? [] : raios(tipo, t, semente, f, W, H))) {   // na perseguição os raios são desenhados em 3D
       if (r.aviso) {
         const k = 1 + r.u / AVISO, pisca = Math.floor(tempo * (6 + k * 14)) % 2;
         ctx.strokeStyle = pisca ? 'rgba(255,240,140,.95)' : 'rgba(255,80,90,.8)'; ctx.lineWidth = 1;

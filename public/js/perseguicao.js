@@ -1,0 +1,715 @@
+// Estágio de perseguição na luta contra o chefão.
+// Uns segundos depois que o chefão chega, a câmera desce pra trás e um pouco acima dos aviões, com o chefão
+// lá na frente, num cenário 3D de verdade (um cânion, uma avenida, um vale de lava...). Os tiros dos inimigos
+// param; o chefão passa a lançar ataques que vêm na direção da tela, sempre com aviso antes. Você só mexe pros
+// lados e pra cima/baixo; os aviões continuam atirando sozinhos. Quando o chefão perde uma parte da vida,
+// a câmera volta e a luta segue como antes.
+// Tudo que importa pro grupo (quando começa, quais ataques, de onde saem) é conta em cima do relógio da etapa
+// e da semente, igual ao resto do jogo. O fim é decidido pelo comandante da sala (jogo.js grava meta.camChefe).
+// Este arquivo cuida da cena 3D: montar, mexer, desenhar e conferir acertos. Quem decide quando começa e
+// acaba é o jogo.js.
+import * as N3 from './nave3d.js';
+import * as C from './camera.js';
+
+// ---------- números ajustáveis ----------
+export const CFG = {
+  GATILHO: 10,       // segundos depois que o chefão aparece até a câmera começar a descer
+  TRANSICAO: 1.5,    // segundos que a câmera leva pra ir (e pra voltar)
+  PERDA: 0.15,       // o estágio acaba quando o chefão perde esta fração da vida MÁXIMA (0,15 = 15%)
+  LIDER: 0.4,        // folga (s) que o comandante dá ao avisar o fim, pra todo mundo acabar no mesmo instante
+  CAM_ANG: 8,        // graus que a câmera olha pra baixo
+  CAM_ALT: 16,       // altura da câmera acima dos aviões
+  CAM_DIST: 46,      // distância da câmera atrás dos aviões
+  CAM_FOV: 60,       // abertura vertical da câmera (graus)
+  CAM_SEGUE: 0.25,   // quanto a câmera acompanha o seu avião (0 = fica parada)
+  DIST_CHEFE: 110,   // distância do chefão à frente dos aviões
+  VEL: 70,           // velocidade do cenário passando
+  CURVA: 0.0008,     // quanto o corredor faz curva (0 = reto)
+  RES: 1.6,          // pixels por unidade do jogo na imagem 3D (mais = mais nítido e mais pesado)
+  LAT: 10.8,         // até onde o avião vai pros lados (a tela estreita pode diminuir)
+  ALTV: 11,          // quanto o avião sobe e desce
+  NAVE: 7,           // largura do avião na perseguição
+  CHEFE: 0.75,       // tamanho do chefão na perseguição (1 = igual à luta normal)
+  PERIODO: 1.7,      // segundos entre um ataque e o próximo
+  AVISO: 0.9,        // segundos de aviso antes do ataque sair do chefão
+  VOO: 1.4,          // segundos que o ataque leva do chefão até os aviões
+  R_ORBE: 1.8,       // raio de cada bola de energia
+  R_NAVE: 1.6,       // raio do "corpo" do avião pra levar dano (menor que o desenho, pra ser justo)
+  R_BARRA: 1.2,      // meia espessura das barras de laser
+  TIRO: 320,         // velocidade dos seus tiros
+  KH: 1 / 45,        // quanto o dedo/seta precisa andar pra subir ou descer (por unidade da tela)
+};
+const COR_CHEFE = { fortaleza: 0xffa22e, tufao: 0x36e7ff, serpente: 0x7dff4a, mae: 0xc45bff };
+const MODELO = { fortaleza: ['c_fortaleza', 54], tufao: ['c_tufao', 40], serpente: ['c_serp_cabeca', 19], mae: ['c_mae', 64] };
+// caixa (meia largura, meia altura) do chefão pra levar tiro, na perseguição
+const CAIXA = { fortaleza: [20, 7], tufao: [15, 7], serpente: [4.5, 4.5], mae: [24, 8] };
+
+const hh = (a, b, c = 0) => { let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 1440662683); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const suave = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const lerp = (a, b, k) => a + (b - a) * k;
+
+// 0 = câmera normal, 1 = câmera da perseguição
+export function janela(t, tIni, tFim) {
+  const T = CFG.TRANSICAO;
+  if (t < tIni) return 0;
+  const kIn = suave((t - tIni) / T), kOut = tFim == null ? 0 : suave((t - tFim) / T);
+  return kIn * (1 - kOut);
+}
+
+// ---------- ataques do chefão (conta em cima do relógio + semente: igual em todo celular) ----------
+const FAIXAS = [-0.75, -0.25, 0.25, 0.75];
+const GRADE = [-1, -1 / 3, 1 / 3, 1];          // grade que cobre até os cantos (não dá pra se esconder no canto)
+const cantos = orbe => [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([u, v]) => orbe(u, v));
+function padrao(tipo, i, semente, etapa) {
+  const r = n => hh(semente + etapa * 7919, i, n);
+  const O = [];
+  const orbe = (u, v, raio = 1) => O.push({ f: 'o', u, v, raio });
+  const barraH = v => O.push({ f: 'h', v }), barraV = u => O.push({ f: 'v', u });
+  const duas = () => { const a = Math.floor(r(2) * 4); let b = Math.floor(r(3) * 3); if (b >= a) b++; return [FAIXAS[a], FAIXAS[b]]; };
+  const anel = (cu, cv, R, n, pula = -1, larg = 0) => { for (let j = 0; j < n; j++) { if (pula >= 0 && ((j - pula + n) % n) < larg) continue; const a = j / n * Math.PI * 2 + r(9); orbe(cu + Math.cos(a) * R, cv + Math.sin(a) * R); } };
+  if (tipo === 'fortaleza') {
+    const q = Math.floor(r(1) * 3);
+    if (q === 0) { const a = Math.floor(r(2) * 4), b = Math.floor(r(3) * 4); for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) if (x !== a || y !== b) orbe(GRADE[x], GRADE[y], 1.2); }   // parede de bolas com um buraco
+    else if (q === 1) duas().forEach(barraH);
+    else duas().forEach(barraV);
+  } else if (tipo === 'tufao') {
+    const q = Math.floor(r(1) * 4);
+    const L5 = [-0.85, -0.4, 0, 0.4, 0.85], f5 = n => L5[Math.floor(r(n) * 5)];
+    if (q === 0) barraH(f5(2));
+    else if (q === 1) barraV(f5(2));
+    else if (q === 2) { barraH(f5(2)); barraV(f5(3)); }                       // cruz
+    else if (r(4) < 0.5) { barraH(-0.85); barraH(0.85); } else { barraV(-0.85); barraV(0.85); }   // nas beiradas: fuja pro meio
+  } else if (tipo === 'serpente') {
+    const q = Math.floor(r(1) * 3);
+    if (q === 0) { anel(0, 0, 0.82, 10); cantos(orbe); }   // anel: o lugar seguro é o meio
+    else if (q === 1) { anel(r(2) < 0.5 ? -0.3 : 0.3, r(3) < 0.5 ? -0.3 : 0.3, 0.62, 9); cantos(orbe); }
+    else { const s = r(2) < 0.5 ? 1 : -1; for (let j = 0; j < 7; j++) { const u = -1 + j / 3; orbe(u, u * s); } }
+  } else {
+    const q = Math.floor(r(1) * 3);
+    if (q === 0) { orbe(0, 0, 2.2); [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]].forEach(([u, v]) => orbe(u, v)); }
+    else if (q === 1) { orbe(0, 0, 1.6); anel(0, 0, 0.85, 12, Math.floor(r(2) * 12), 3); cantos(orbe); }
+    else { const usados = new Set(); for (let j = 0; usados.size < 7 && j < 40; j++) { const c = Math.floor(r(10 + j) * 16); if (usados.has(c)) continue; usados.add(c); orbe(GRADE[c % 4], GRADE[c >> 2], 1.2); } }
+  }
+  return O;
+}
+const baseAtaques = tIni => tIni + CFG.TRANSICAO + 0.3 + CFG.AVISO;
+// ataques que existem agora (do aviso até passarem dos aviões)
+function ataquesEm(tipo, semente, etapa, tIni, tFim, t) {
+  const b = baseAtaques(tIni), L = [];
+  const i0 = Math.max(0, Math.floor((t - b - CFG.VOO - 0.6) / CFG.PERIODO)), i1 = Math.floor((t + CFG.AVISO - b) / CFG.PERIODO);
+  for (let i = i0; i <= i1; i++) {
+    const tL = b + i * CFG.PERIODO;
+    if (tFim != null && tL >= tFim) break;
+    L.push({ i, tL, tC: tL + CFG.VOO, partes: padrao(tipo, i, semente, etapa) });
+  }
+  return L;
+}
+
+// ---------- estado do módulo ----------
+let T = null, ren = null, cena = null, cam = null, perdido = false, ok = false;
+let W = 192, H = 340, lat = CFG.LAT, ALT = 34;
+// tela mais estreita (celular comprido): o quadro dos ataques encolhe por igual (largura, altura e tamanhos)
+let esc = 1, ALTV_ = CFG.ALTV, R_ORBE_ = CFG.R_ORBE, R_NAVE_ = CFG.R_NAVE, R_BARRA_ = CFG.R_BARRA, NAVE_ = CFG.NAVE;
+let D = null;            // dados da etapa: { tema, tipo, semente, etapa }
+let E = null;            // estado do estágio em andamento: { tIni, yFix, ... }
+let meus = [];           // geometrias/materiais criados aqui (pra liberar depois)
+let cen = null;          // cenário 3D
+let boss = null;         // chefão 3D
+const naves = new Map(); // uid -> { K, chave, escudo }
+let P = null;            // "pools" de malhas (tiros, ataques, avisos...)
+let tiros = [], fx = [], limpezas = [], limpos = new Set(), tPrev = null, ultTela = [0, 0];
+
+export const pronto = () => ok && !perdido;
+export const falhou = () => perdido;
+
+function criarRenderer() {
+  const c = document.createElement('canvas');
+  ren = new T.WebGLRenderer({ canvas: c, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  ren.setPixelRatio(1); ren.outputColorSpace = T.SRGBColorSpace; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.0;
+  c.addEventListener('webglcontextlost', e => { e.preventDefault(); perdido = true; ok = false; });
+  cam = new T.PerspectiveCamera(CFG.CAM_FOV, W / H, 1, 3000);
+}
+function dimensionar() {
+  const p = C.params();
+  if (ren && (p.W !== W || p.H !== H || ren.domElement.width !== Math.round(p.W * CFG.RES))) {
+    W = p.W; H = p.H; ren.setSize(Math.round(W * CFG.RES), Math.round(H * CFG.RES), false);
+  }
+  W = p.W; H = p.H; ALT = C.CAM.ALT;
+  lat = Math.min(CFG.LAT, 0.72 * CFG.CAM_DIST * Math.tan(CFG.CAM_FOV / 2 * Math.PI / 180) * W / H);
+  esc = lat / CFG.LAT; ALTV_ = CFG.ALTV * esc; R_ORBE_ = CFG.R_ORBE * esc; R_NAVE_ = CFG.R_NAVE * esc; R_BARRA_ = CFG.R_BARRA * esc; NAVE_ = CFG.NAVE * esc;
+}
+const minha = o => { meus.push(o); return o; };
+function liberar() {
+  for (const o of meus) try { o.dispose(); } catch {}
+  meus = [];
+}
+
+// prepara tudo antes (no alerta do chefão), pra não travar na hora. Devolve false se o 3D não der.
+export async function preparar(d) {
+  try {
+    T = await N3.three();
+    if (!T) return false;
+    if (!ren) criarRenderer();
+    if (perdido) return false;
+    dimensionar();
+    D = d;
+    montarCena(d);
+    posicionar(estadoVazio(), 0);
+    ren.compile(cena, cam);
+    ok = true;
+    return true;
+  } catch (e) { console.warn('perseguição 3D indisponível:', e); ok = false; return false; }
+}
+
+// ---------- montagem da cena ----------
+function geoBase(g) { g.translate(0, 0.5, 0); return minha(g); }
+function inst(geo, mat, n, cores = true) {
+  const m = new T.InstancedMesh(geo, mat, n);
+  m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0;
+  if (cores) { const c = new T.Color(1, 1, 1); for (let i = 0; i < n; i++) m.setColorAt(i, c); }
+  cena.add(m); return m;
+}
+function texturaCanvas(w, h, f, rep) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h);
+  const t = minha(new T.CanvasTexture(c)); t.colorSpace = T.SRGBColorSpace;
+  if (rep) { t.wrapS = t.wrapT = 1000; /* RepeatWrapping */ t.repeat.set(rep[0], rep[1]); }
+  return t;
+}
+const TEMA3D = [
+  { // Arquipélago: entre rochedos e ilhas, mar azul
+    ceu: 0x9fd4f2, chao: ['#1b5fc6', '#2f80dc', '#0e43a8', '#58a8ee'], luz: [0xffffff, 0x3a5a7a, 1.1, 0xfff4e0, 1.8], meia: 30,
+  },
+  { // Cânion: paredes de rocha vermelha, rio lá embaixo
+    ceu: 0xe8b07a, chao: ['#c28a52', '#dca86c', '#9c6a3e', '#c28a52'], faixa: ['#1665a6', '#2a80bf', '#0f4f8c', '#4a9fd4'], larguraFaixa: 34, luz: [0xffe8c8, 0x6a3a20, 1.1, 0xffd9a0, 1.9], meia: 28,
+  },
+  { // Fiorde: cânion de gelo sobre água escura
+    ceu: 0xb9cfe0, chao: ['#0f3a5e', '#1a5076', '#0a2846', '#2d6a8e'], luz: [0xe8f2ff, 0x3a4a5a, 1.1, 0xffffff, 1.5], meia: 30, part: [0xffffff, 0.55],
+  },
+  { // Cidade à noite: avenida entre prédios acesos
+    ceu: 0x0b1430, chao: ['#1e2230', '#262b3a', '#1a1d28', '#2f3542'], faixa: 'rua', larguraFaixa: 46, luz: [0x6a7aa8, 0x101420, 0.8, 0x9fb0ff, 0.7], meia: 28,
+  },
+  { // Vulcão: vale de lava entre rochas pretas
+    ceu: 0x3a1812, chao: ['#241c1e', '#30262a', '#1a1416', '#3e2e2a'], faixa: 'lava', larguraFaixa: 38, luz: [0xffb080, 0x401008, 0.9, 0xff9a60, 1.3], meia: 30, part: [0xffa040, 0.8],
+  },
+];
+function ruido(x, w, h, cores, n = 260, tam = [2, 6]) {
+  x.fillStyle = cores[0]; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) { x.fillStyle = cores[1 + (i % (cores.length - 1))]; const s = tam[0] + hh(i, 3, 7) * (tam[1] - tam[0]); x.fillRect(hh(i, 1, 7) * w, hh(i, 2, 7) * h, s * (1 + hh(i, 4, 7) * 2), s * 0.6); }
+}
+
+function montarCena(d) {
+  liberar();
+  cena = new T.Scene();
+  const TM = TEMA3D[d.tema] || TEMA3D[0];
+  cena.background = new T.Color(TM.ceu);
+  cena.fog = new T.Fog(TM.ceu, 120, 420);
+  const [hc, hg, hi, sc, si] = TM.luz;
+  cena.add(new T.HemisphereLight(hc, hg, hi));
+  const sol = new T.DirectionalLight(sc, si); sol.position.set(-60, 120, 40); cena.add(sol); cena.add(sol.target);
+  cen = montarCenario(d.tema, TM, d.semente + d.etapa * 31);
+  boss = montarChefe(d.tipo);
+  montarPools();
+  naves.clear();
+  for (const nv of d.naves) navePara(nv.uid, nv.kit);
+}
+
+// ---------- cenário ----------
+const FATIA = 16, ATRAS = 4, FRENTE = 28;
+function montarCenario(tema, TM, sem) {
+  const N = ATRAS + FRENTE + 1;
+  const box = geoBase(new T.BoxGeometry(1, 1, 1)), cil = geoBase(new T.CylinderGeometry(1, 1, 1, 7)), cone = geoBase(new T.ConeGeometry(1, 1, 6)), ico = minha(new T.IcosahedronGeometry(1, 0));
+  const lamb = (o = {}) => minha(new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true, ...o }));
+  const R = { tema, sem, partes: [] };
+  // chão grande (água, areia, rocha) com textura que rola
+  const texChao = texturaCanvas(64, 64, (x, w, h) => ruido(x, w, h, TM.chao), [24, 30]);
+  const chaoMat = minha(tema === 4 ? new T.MeshLambertMaterial({ map: texChao }) : new T.MeshLambertMaterial({ map: texChao }));
+  const chao = new T.Mesh(minha(new T.PlaneGeometry(1600, 2000)), chaoMat);
+  chao.rotation.x = -Math.PI / 2; chao.position.set(0, 0, -700); cena.add(chao);
+  R.texChao = texChao; R.chao = chao;
+  // faixa no meio (rio, rua, lava) que acompanha a curva
+  if (TM.faixa) {
+    const NS = 40, pos = new Float32Array((NS + 1) * 2 * 3), uv = new Float32Array((NS + 1) * 2 * 2), idx = [];
+    for (let j = 0; j <= NS; j++) { uv.set([0, j / 4, 1, j / 4], j * 4); if (j < NS) { const a = j * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+    const g = minha(new T.BufferGeometry()); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(idx);
+    g.attributes.position.setUsage(T.DynamicDrawUsage);
+    let tex, mat;
+    if (TM.faixa === 'rua') {
+      tex = texturaCanvas(32, 64, (x, w, h) => { ruido(x, w, h, ['#262b3a', '#2f3542', '#1e2230'], 120, [1, 3]); x.fillStyle = '#ffd27a'; x.fillRect(w / 2 - 1, 0, 2, h * 0.55); x.fillStyle = '#e8eef5'; x.fillRect(1, 0, 1, h); x.fillRect(w - 2, 0, 1, h); });
+      mat = minha(new T.MeshLambertMaterial({ map: tex, emissive: 0x202533, emissiveIntensity: 1 }));
+    } else if (TM.faixa === 'lava') {
+      tex = texturaCanvas(32, 64, (x, w, h) => { ruido(x, w, h, ['#ff8a1a', '#ffc23a', '#e8501a', '#fff08a'], 160, [2, 7]); });
+      mat = minha(new T.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    } else {
+      tex = texturaCanvas(32, 64, (x, w, h) => ruido(x, w, h, TM.faixa, 160, [1, 4]));
+      mat = minha(new T.MeshLambertMaterial({ map: tex }));
+    }
+    tex.wrapS = tex.wrapT = 1000;
+    const m = new T.Mesh(g, mat); m.frustumCulled = false; cena.add(m);
+    R.faixa = { g, NS, larg: TM.larguraFaixa, tex };
+  }
+  const n = N * 2;
+  if (tema === 0) {        // arquipélago
+    R.corpo = inst(cil, lamb(), n); R.topo = inst(cil, lamb(), n); R.ilha = inst(cil, lamb(), N); R.mato = inst(cil, lamb(), N);
+  } else if (tema === 1) { // cânion
+    R.corpo = inst(box, lamb(), n); R.topo = inst(box, lamb(), n); R.borda = inst(box, lamb(), n);
+  } else if (tema === 2) { // fiorde
+    R.corpo = inst(box, lamb(), n); R.topo = inst(box, lamb({ color: 0xffffff }), n); R.pico = inst(cone, lamb(), n); R.ilha = inst(box, lamb({ color: 0xf2f8ff }), N * 2);
+  } else if (tema === 3) { // cidade à noite
+    const jan = texturaCanvas(16, 32, (x, w, h) => { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); for (let j = 0; j < 14; j++) for (let i = 0; i < 6; i++) if (hh(i, j, 77) < 0.42) { x.fillStyle = hh(i, j, 78) < 0.3 ? '#9fd3ff' : '#ffd27a'; x.fillRect(1 + i * 2.5, 1 + j * 2.2, 1.4, 1.2); } });
+    R.corpo = inst(box, lamb({ emissiveMap: jan, emissive: 0xffffff, emissiveIntensity: 1.1 }), n);
+    R.topo = inst(box, lamb(), n);
+    R.poste = inst(cil, lamb({ color: 0x4a5060 }), n); R.lampada = inst(minha(new T.SphereGeometry(1, 6, 4)), minha(new T.MeshBasicMaterial({ color: 0xffe9a8, toneMapped: false })), n, false);
+  } else {                 // vulcão
+    R.corpo = inst(ico, lamb(), n * 2); R.pico = inst(cone, lamb(), n);
+  }
+  // partículas (neve, brasas)
+  if (TEMA3D[tema].part) {
+    const NP = 160, pos = new Float32Array(NP * 3), g = minha(new T.BufferGeometry());
+    g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.attributes.position.setUsage(T.DynamicDrawUsage);
+    const pm = minha(new T.PointsMaterial({ color: TEMA3D[tema].part[0], size: TEMA3D[tema].part[1], sizeAttenuation: true, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
+    const pts = new T.Points(g, pm); pts.frustumCulled = false; cena.add(pts);
+    R.part = { g, NP };
+  }
+  R.cor = new T.Color(); R.m = new T.Matrix4(); R.v = new T.Vector3();
+  return R;
+}
+const PAL = {
+  0: { rocha: [0x7d7a6e, 0x5c5a52, 0xa29e8e], mato: [0x46a03a, 0x2f7a2e, 0x6cc24a], areia: 0xe2cc8c },
+  1: { rocha: [0xa04c2a, 0xc8653a, 0x7a3a22, 0xe0854e], topo: [0xe8a860, 0xd08a4a, 0xf6c886] },
+  2: { gelo: [0x8e96a2, 0xb8c4d0, 0x6a727e], pico: [0xdce5ee, 0xb8c4d0] },
+  3: { predio: [0x262b3a, 0x2f3542, 0x3a3f4c], topo: [0x4a5060, 0x3a3f4c] },
+  4: { rocha: [0x241c1e, 0x30262a, 0x3e2e2a, 0x1a1416], pico: [0x30262a, 0x46383a] },
+};
+const pick = (L, r) => L[Math.floor(r * L.length) % L.length];
+function colocar(im, i, x, y, z, sx, sy, sz, ry, cor, R) {
+  const m = R.m; m.makeRotationY(ry); m.scale(R.v.set(sx, sy, sz)); m.setPosition(x, y, z);
+  im.setMatrixAt(i, m); if (cor != null && im.instanceColor) im.setColorAt(i, R.cor.setHex(cor));
+}
+// dist: quanto o cenário já andou; curva(d): desvio lateral a d unidades à frente dos aviões
+function atualizarCenario(R, dist, ZS, curva, tempo) {
+  const k0 = Math.floor(dist / FATIA) - ATRAS, P = PAL[R.tema], MEIA = TEMA3D[R.tema].meia, s0 = R.sem;
+  const cont = {}; const usa = nome => (cont[nome] = (cont[nome] || 0) + 1) - 1;
+  for (let k = k0; k <= k0 + ATRAS + FRENTE; k++) {
+    const d0 = k * FATIA - dist;
+    for (const s of [-1, 1]) {
+      const r = n => hh(k * 2 + (s > 0 ? 1 : 0), s0, n);
+      const d = d0 + r(9) * FATIA * 0.6, z = ZS - d, cx = curva(d);
+      if (R.tema === 0) {
+        const raio = 6 + r(2) * 8, x = cx + s * (MEIA + raio * 0.6 + r(1) * 12), alt = 18 + r(3) * 45;
+        colocar(R.corpo, usa('corpo'), x, 0, z, raio, alt, raio, r(4) * 3, pick(P.rocha, r(5)), R);
+        colocar(R.topo, usa('topo'), x, alt, z, raio * 0.92, 2.5 + r(6) * 2, raio * 0.92, r(4) * 3, pick(P.mato, r(7)), R);
+      } else if (R.tema === 1) {
+        const w = 12 + r(1) * 14, x = cx + s * (MEIA + w / 2 + r(2) * 3), alt = 40 + r(3) * 55;
+        colocar(R.corpo, usa('corpo'), x, 0, z, w, alt, FATIA * 1.15, (r(4) - 0.5) * 0.25, pick(P.rocha, r(5)), R);
+        colocar(R.topo, usa('topo'), x + s * w * 0.2, alt, z, w * 0.6, 8 + r(6) * 18, FATIA * 0.9, (r(4) - 0.5) * 0.3, pick(P.rocha, r(8)), R);
+        colocar(R.borda, usa('borda'), x - s * w * 0.35, 0, z, w * 0.5, 6 + r(7) * 8, FATIA * 1.1, 0, pick(P.topo, r(6)), R);
+      } else if (R.tema === 2) {
+        const w = 12 + r(1) * 12, x = cx + s * (MEIA + w / 2 + r(2) * 4), alt = 35 + r(3) * 50, ry = (r(4) - 0.5) * 0.5;
+        colocar(R.corpo, usa('corpo'), x, 0, z, w, alt, FATIA * 1.05, ry, pick(P.gelo, r(5)), R);
+        colocar(R.topo, usa('topo'), x, alt, z, w * 1.02, 3 + r(6) * 2, FATIA * 1.07, ry, null, R);
+        if (r(7) < 0.5) colocar(R.pico, usa('pico'), x + s * 2, alt + 3, z, w * 0.4, 10 + r(8) * 14, w * 0.4, r(4) * 3, pick(P.pico, r(6)), R);
+      } else if (R.tema === 3) {
+        const w = 10 + r(1) * 9, x = cx + s * (MEIA + w / 2 + r(2) * 3), alt = 30 + r(3) * 65;
+        colocar(R.corpo, usa('corpo'), x, 0, z, w, alt, FATIA * 0.78, 0, pick(P.predio, r(5)), R);
+        colocar(R.topo, usa('topo'), x, alt, z, w * 0.7, 2 + r(6) * 5, FATIA * 0.5, 0, pick(P.topo, r(7)), R);
+        const xp = cx + s * (MEIA - 3);
+        colocar(R.poste, usa('poste'), xp, 0, ZS - d0, 0.35, 10, 0.35, 0, null, R);
+        colocar(R.lampada, usa('lampada'), xp - s * 0.8, 10, ZS - d0, 0.7, 0.45, 0.7, 0, null, R);
+      } else {
+        for (let q = 0; q < 2; q++) {
+          const sc = 8 + r(1 + q) * 9, x = cx + s * (MEIA + sc * 0.5 + r(2 + q) * 10 + q * 9), zz = z - q * FATIA * 0.45;
+          colocar(R.corpo, usa('corpo'), x, sc * 0.4, zz, sc, sc * (0.7 + r(3 + q) * 1.3), sc, r(4 + q) * 6, pick(P.rocha, r(5 + q)), R);
+        }
+        if (r(8) < 0.35) colocar(R.pico, usa('pico'), cx + s * (MEIA + 14 + r(6) * 8), 0, z, 6, 24 + r(7) * 30, 6, 0, pick(P.pico, r(5)), R);
+      }
+    }
+    // coisas no meio, baixas (abaixo de onde os aviões voam)
+    const rm = n => hh(k, s0 + 99, n), dm = d0 + FATIA * 0.5, zm = ZS - dm, cm = curva(dm);
+    if (R.tema === 0 && rm(1) < 0.3) {
+      const raio = 5 + rm(2) * 5, x = cm + (rm(3) - 0.5) * 36;
+      colocar(R.ilha, usa('ilha'), x, 0, zm, raio, 2.2, raio, 0, P.areia, R);
+      colocar(R.mato, usa('mato'), x, 2.2, zm, raio * 0.7, 2 + rm(4) * 3, raio * 0.7, rm(5) * 3, pick(P.mato, rm(6)), R);
+    } else if (R.tema === 2 && rm(1) < 0.45) {
+      for (let q = 0; q < 2; q++) { const w = 3 + rm(2 + q) * 6; colocar(R.ilha, usa('ilha'), cm + (rm(4 + q) - 0.5) * 44, 0, zm - q * 6, w, 0.7, w * 0.8, rm(6 + q) * 3, null, R); }
+    }
+  }
+  for (const nome of ['corpo', 'topo', 'borda', 'pico', 'ilha', 'mato', 'poste', 'lampada']) {
+    const im = R[nome]; if (!im) continue;
+    im.count = cont[nome] || 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  }
+  // chão rolando
+  R.chao.position.z = ZS - 700;   // o chão acompanha a linha dos aviões
+  R.texChao.offset.y = dist / (2000 / 30);
+  if (R.faixa) {
+    const F = R.faixa, a = F.g.attributes.position.array;
+    for (let j = 0; j <= F.NS; j++) {
+      const d = -60 + j * (520 / F.NS), z = ZS - d, cx = curva(d);
+      a.set([cx - F.larg / 2, 0.2, z, cx + F.larg / 2, 0.2, z], j * 6);
+    }
+    F.g.attributes.position.needsUpdate = true;
+    F.tex.offset.y = dist / (520 / F.NS * 4);
+  }
+  if (R.part) {
+    const a = R.part.g.attributes.position.array, sobe = R.tema === 4;
+    for (let i = 0; i < R.part.NP; i++) {
+      const bx = (hh(i, 1, 5) - 0.5) * 90, by = hh(i, 2, 5) * 70, bz = hh(i, 3, 5) * 260;
+      const zz = ((bz + dist * 1.0) % 260), yy = sobe ? (by + tempo * (6 + hh(i, 4, 5) * 10)) % 70 : 70 - ((70 - by + tempo * (5 + hh(i, 4, 5) * 6)) % 70);
+      const d = 220 - zz;
+      a[i * 3] = bx + curva(Math.max(0, d)) + Math.sin(tempo + i) * 2; a[i * 3 + 1] = yy; a[i * 3 + 2] = ZS - d;
+    }
+    R.part.g.attributes.position.needsUpdate = true;
+  }
+}
+
+// ---------- chefão ----------
+function montarChefe(tipo) {
+  const B = { tipo, K: null, larg: 1, gomos: null };
+  const [nome, largJogo] = MODELO[tipo];
+  const K = N3.clonar(nome);
+  if (K) { B.K = K; B.escN = largJogo / (K.larg || 10); cena.add(K.raiz); }
+  else { const m = new T.Mesh(minha(new T.BoxGeometry(largJogo, 8, 20)), minha(new T.MeshLambertMaterial({ color: 0x5a6070 }))); B.caixa = m; B.escN = 1; cena.add(m); }
+  if (tipo === 'serpente') B.gomos = inst(minha(new T.SphereGeometry(1, 10, 8)), minha(new T.MeshStandardMaterial({ color: 0x5f8a3a, metalness: 0.5, roughness: 0.4 })), 10, false);
+  return B;
+}
+// posição do chefão na perseguição (tc = segundos desde o começo do estágio)
+const MOV = { fortaleza: [0.37, 0.23], tufao: [0.61, 0.43], serpente: [0.83, 0.57], mae: [0.29, 0.47] };
+function chefeAqui(tipo, tc, ZS) {
+  const f = MOV[tipo] || MOV.fortaleza;
+  return [Math.sin(tc * f[0]) * 0.7 * lat, ALT + 6 + Math.sin(tc * f[1] + 1) * 0.45 * ALTV_, ZS - CFG.DIST_CHEFE];
+}
+// partes do chefão que levam tiro: [x, y, z, meia largura, meia altura, multiplicador(x, y)]
+function partesChefe(tipo, tc, tau, ZS, maeAberta) {
+  const [x, y, z] = chefeAqui(tipo, tc, ZS), [hw, hh2] = CAIXA[tipo];
+  if (tipo === 'mae') {
+    const ab = maeAberta(tau);
+    return [{ x, y, z, hw, hh: hh2, mult: (bx, by) => !ab ? 0 : Math.hypot(bx - x, (by - y) * 2) < 8 ? 1.5 : 0.25, elipse: true }];
+  }
+  const L = [{ x, y, z, hw, hh: hh2, mult: () => 1 }];
+  if (tipo === 'serpente') for (let j = 1; j <= 10; j++) { const [gx, gy] = chefeAqui(tipo, tc - j * 0.17, ZS); L.push({ x: gx, y: gy, z: z - j * 5, hw: 3, hh: 3, mult: () => 0.3 }); }
+  return L;
+}
+
+// ---------- tiros, ataques e avisos ----------
+function montarPools() {
+  const basic = o => minha(new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false, ...o }));
+  const brilho = o => basic({ transparent: true, opacity: 0.35, blending: T.AdditiveBlending, depthWrite: false, ...o });
+  const esf = minha(new T.SphereGeometry(1, 12, 8)), esf2 = minha(new T.SphereGeometry(1, 8, 6)), caixa = minha(new T.BoxGeometry(1, 1, 1));
+  P = {
+    orbe: inst(esf, basic(), 90), halo: inst(esf2, brilho(), 90),
+    barra: inst(caixa, basic(), 20), barraHalo: inst(caixa, brilho({ opacity: 0.3 }), 20),
+    aviso: inst(minha(new T.RingGeometry(0.72, 1, 28)), basic({ transparent: true, opacity: 0.9, depthWrite: false, side: T.DoubleSide }), 90),
+    avisoBarra: inst(minha(new T.PlaneGeometry(1, 1)), basic({ transparent: true, opacity: 0.28, depthWrite: false, side: T.DoubleSide }), 20),
+    tiro: inst(caixa, basic({ fog: true }), 420),
+    ajCorpo: inst(caixa, minha(new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true })), 30),
+    ajAsa: inst(caixa, minha(new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true })), 30),
+    ajLuz: inst(esf2, basic({ fog: true }), 30),
+    raio: inst(geoBase(new T.CylinderGeometry(1, 1, 1, 10, 1, true)), brilho({ opacity: 0.4, side: T.DoubleSide }), 6),
+    item: [], itemMat: new Map(),
+    escudoMat: brilho({ color: 0x7fe3ff, opacity: 0.25 }),
+    m: new T.Matrix4(), q: new T.Quaternion(), v: new T.Vector3(), s: new T.Vector3(), cor: new T.Color(),
+  };
+  P.planoItem = minha(new T.PlaneGeometry(1, 1));
+}
+function por(im, i, x, y, z, sx, sy, sz, cor, q) {
+  P.v.set(x, y, z); P.s.set(sx, sy, sz); P.m.compose(P.v, q || P.q.set(0, 0, 0, 1), P.s); im.setMatrixAt(i, P.m);
+  if (cor != null && im.instanceColor) im.setColorAt(i, typeof cor === 'number' ? P.cor.setHex(cor) : cor);
+}
+function fechar(im, n) { im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+
+// aviões: um clone do modelo de cada um (ou um cone, se o modelo não carregou)
+function navePara(uid, kit) {
+  const chave = (kit && kit.m3d) || 'jatoa';
+  let n = naves.get(uid);
+  if (n && n.chave === chave) { if (n.K && !n.K.raiz.parent) cena.add(n.K.raiz); if (!n.escudo.parent) cena.add(n.escudo); return n; }
+  const K = N3.clonar(chave) || N3.clonar('jatoa');
+  let raiz, larg;
+  if (K) { raiz = K.raiz; larg = K.larg || 6; }
+  else { const g = new T.ConeGeometry(1.5, 5, 6); g.rotateX(-Math.PI / 2); raiz = new T.Mesh(g, new T.MeshLambertMaterial({ color: (kit && kit.cor) || '#ff6a1a' })); larg = 3; }
+  const escudo = new T.Mesh(minha(new T.SphereGeometry(1, 14, 10)), P.escudoMat);
+  n = { K, raiz, larg, chave, escudo, tam3d: (kit && kit.tam3d) || 1 };
+  naves.set(uid, n); cena.add(raiz); cena.add(escudo);
+  return n;
+}
+
+// ---------- o estágio ----------
+// começar: zera tiros e efeitos. yFix = linha (no plano do jogo) onde os aviões ficam durante o estágio.
+export function comecar(o) {
+  dimensionar();
+  E = { tIni: o.tIni, yFix: o.yFix, ZS: o.yFix, tipo: D ? D.tipo : o.tipo };
+  tiros = []; fx = []; limpezas = []; limpos = new Set(); tPrev = null;
+}
+export function terminar() { E = null; tiros = []; fx = []; }
+export const ativo = () => !!E;
+const sl = () => lat / (W / 2 - 8);
+export const mapX = px => (px - W / 2) * sl();
+const KZ = () => CFG.DIST_CHEFE * 0.95 / Math.max(60, E.yFix - 20);
+const mapZ = py => E.ZS - (E.yFix - py) * KZ();
+export const altura = h => ALT + h * ALTV_;
+
+// bomba: some com os ataques que estiverem no ar
+export function bomba(t) { if (E) limpezas.push(t); }
+
+// tiros que o jogo criou no plano (lista2D) -> tiros 3D saindo do avião
+export function atirar(lista, ox, oy, h, meu) {
+  if (!E) return;
+  const s = sl(), X0 = mapX(ox), Y0 = altura(h);
+  for (const b of lista) {
+    if (b.tras || b.vy > 0) continue;   // tiro pra trás não tem o que acertar aqui
+    const vz = b.tipo === 'm' ? -CFG.TIRO * 0.45 : b.tipo === 'z' ? -CFG.TIRO * 1.15 : -CFG.TIRO;
+    tiros.push({ x: X0 + (b.x - ox) * s, y: Y0 + (b.tipo === 'm' ? 0.6 : 0), z: E.ZS - 3 + (b.y - oy) * 0.3, vx: b.vx * s * (b.tipo === 'm' ? 0.5 : 1), vy: 0, vz, tipo: b.tipo, dmg: b.dmg, larg: b.larg || 0, fura: b.fura ? new Set() : null, guia: !!b.guia || b.tipo === 'm', vida: b.vida != null ? b.vida : 1.6, meu });
+  }
+  if (tiros.length > 400) tiros.splice(0, tiros.length - 400);
+}
+
+function faisca(x, y, z, cor, n = 4, vel = 14) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, b = Math.random() * Math.PI - Math.PI / 2; fx.push({ t: 'p', x, y, z, vx: Math.cos(a) * Math.cos(b) * vel, vy: Math.sin(b) * vel, vz: Math.sin(a) * Math.cos(b) * vel, vida: 0.25 + Math.random() * 0.2, max: 0.45, cor }); }
+}
+function estouro(x, y, z, tam = 1, cor = '#ffb347') {
+  fx.push({ t: 'exp', x, y, z, vida: 0.5, max: 0.5, tam, cor });
+  faisca(x, y, z, cor, 8 * tam, 20 * tam);
+}
+
+// a cada quadro: tiros 3D, acertos no chefão e nos ajudantes, ataques do chefão no seu avião.
+// S = o que o jogo sabe agora (veja montar no jogo.js); cb = { danificar(e, d), acertouMe() }
+export function atualizar(dt, S, cb) {
+  if (!E) return;
+  const t = S.t, tc = t - E.tIni, ZS = E.ZS;
+  // chefão
+  const ch = S.chefe;
+  const partes = ch && !ch.morto ? partesChefe(E.tipo, tc, ch.tau, ZS, S.maeAberta) : [];
+  const ajud = S.ajudantes.map(a => ({ e: a.e, x: mapX(a.x), z: mapZ(a.y), r: 2.4 }));
+  for (let i = tiros.length - 1; i >= 0; i--) {
+    const b = tiros[i];
+    b.vida -= dt;
+    if (b.guia && partes.length) {      // míssil vai atrás do chefão
+      const alvo = partes[0];
+      b.vx += clamp((alvo.x - b.x) * 3 - b.vx, -60, 60) * dt * 3; b.vy += clamp((alvo.y - b.y) * 3 - b.vy, -60, 60) * dt * 3;
+      b.vz = Math.max(-CFG.TIRO * 0.9, b.vz - 220 * dt);
+    }
+    const z0 = b.z;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+    let fora = b.vida <= 0 || b.z < ZS - CFG.DIST_CHEFE - 70;
+    if (!fora) {
+      for (const pt of partes) {
+        if (!(z0 > pt.z && b.z <= pt.z)) continue;
+        if (b.fura && b.fura.has(pt)) continue;
+        const dx = b.x - pt.x, dy = b.y - pt.y, lx = pt.hw + (b.larg || 0) * 0.12;
+        const dentro = pt.elipse ? Math.hypot(dx / lx, dy / pt.hh) < 1 : Math.abs(dx) < lx && Math.abs(dy) < pt.hh;
+        if (!dentro) continue;
+        const m = pt.mult(b.x, b.y);
+        if (b.meu && m > 0 && ch && ch.e) cb.danificar(ch.e, b.dmg * m);
+        faisca(b.x, b.y, pt.z + 1, m > 0.5 ? '#fff3a8' : '#9aa3b4', b.meu ? 3 : 2);
+        if (b.fura && m > 0) b.fura.add(pt); else { fora = true; break; }
+      }
+    }
+    if (!fora && b.meu) {
+      for (const a of ajud) {
+        if (!(z0 > a.z && b.z <= a.z) || Math.abs(b.x - a.x) > a.r + (b.larg || 0) * 0.12) continue;
+        if (b.fura) { if (b.fura.has(a.e)) continue; b.fura.add(a.e); cb.danificar(a.e, b.dmg); }
+        else { cb.danificar(a.e, b.dmg); faisca(b.x, b.y, a.z, '#fff3a8', 3); fora = true; break; }
+      }
+    }
+    if (fora) tiros.splice(i, 1);
+  }
+  // ataques do chefão: só o meu avião confere acerto (cada celular cuida do seu, como no resto do jogo)
+  const L = ch && !ch.morto ? ataquesEm(E.tipo, S.semente, S.etapa, E.tIni, S.tFim, t) : [];
+  const tp = tPrev == null ? t : tPrev; tPrev = t;
+  const eu = S.eu, mx = mapX(eu.x), my = altura(eu.h);
+  let acertou = false;
+  for (const A of L) {
+    const sumiu = limpezas.some(lt => lt >= A.tL && lt < A.tC);
+    if (sumiu) {
+      if (!limpos.has(A.i)) { limpos.add(A.i); const pos = posAtaque(A, Math.min(t, A.tC), ZS, tc); for (const q of pos) estouro(q.x, q.y, q.z, 0.6, '#fff3c4'); }
+      continue;
+    }
+    if (!(tp < A.tC && t >= A.tC) || acertou || !eu.vivo || eu.inv) continue;
+    for (const q of A.partes) {
+      const u = q.u, v = q.v;
+      if (q.f === 'o') { if (Math.hypot(mx - u * lat, my - (ALT + v * ALTV_)) < R_ORBE_ * (q.raio || 1) + R_NAVE_) { acertou = true; break; } }
+      else if (q.f === 'h') { if (Math.abs(my - (ALT + v * ALTV_)) < R_BARRA_ + R_NAVE_ * 0.7) { acertou = true; break; } }
+      else if (Math.abs(mx - u * lat) < R_BARRA_ + R_NAVE_) { acertou = true; break; }
+    }
+  }
+  if (acertou) { estouro(mx, my, ZS, 1.2, '#ff6a1a'); cb.acertouMe(); }
+  // efeitos
+  for (let i = fx.length - 1; i >= 0; i--) { const q = fx[i]; q.vida -= dt; if (q.vida <= 0) { fx.splice(i, 1); continue; } if (q.t === 'p') { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; } }
+}
+// onde estão as peças de um ataque no instante t (antes da curva do cenário)
+function posAtaque(A, t, ZS, tc) {
+  const k = (t - A.tL) / CFG.VOO, [bx, by, bz] = chefeAqui(E.tipo, A.tL - E.tIni, ZS), L = [];
+  for (const q of A.partes) {
+    const ex = q.f === 'h' ? 0 : q.u * lat, ey = q.f === 'v' ? ALT : ALT + q.v * ALTV_;
+    L.push({ q, x: lerp(bx, ex, k), y: lerp(by, ey, k), z: lerp(bz, ZS, k), ex, ey });
+  }
+  return L;
+}
+
+// ---------- desenho ----------
+const tmpA = { pos: null, quat: null };
+function estadoVazio() { return { t: 0, k: 0, tempo: 0, naves: [], ajudantes: [], itens: [], raios: [], chefe: null, eu: { x: W / 2, h: 0, vivo: true } }; }
+let curv = 0;
+const curva = d => curv * d * d;
+// posiciona tudo (k = mistura entre câmera normal e perseguição)
+function posicionar(S, dist) {
+  const p = C.params(), k = S.k, ZS = E ? E.ZS : p.yRef, tc = E ? S.t - E.tIni : 0;
+  curv = CFG.CURVA * (Math.sin(tc * 0.21 + (D ? D.semente % 7 : 0)) * 0.8 + Math.sin(tc * 0.09 + 1.3) * 0.4) * k;
+  const bend = (x, z) => x + curva(Math.max(0, ZS - z));
+  // câmera
+  const eu = S.eu, mx = mapX(eu.x), my = altura(eu.h);
+  const pN = new T.Vector3(0, ALT + p.hp, p.yRef + p.Y0), dN = new T.Vector3(0, -p.ca, -p.sa);
+  const ang = CFG.CAM_ANG * Math.PI / 180;
+  const pC = new T.Vector3(mx * CFG.CAM_SEGUE, ALT + CFG.CAM_ALT + (my - ALT) * CFG.CAM_SEGUE, ZS + CFG.CAM_DIST), dC = new T.Vector3(0, -Math.sin(ang), -Math.cos(ang));
+  cam.up.set(0, 1, 0);
+  cam.position.copy(pN); cam.lookAt(pN.clone().add(dN)); const qN = cam.quaternion.clone();
+  cam.position.copy(pC); cam.lookAt(pC.clone().add(dC)); const qC = cam.quaternion.clone();
+  cam.position.lerpVectors(pN, pC, k); cam.quaternion.slerpQuaternions(qN, qC, k);
+  cam.fov = lerp(C.CAM.fov, CFG.CAM_FOV, k); cam.aspect = W / H; cam.near = lerp(20, 1, k); cam.far = lerp(3000, 600, k); cam.updateProjectionMatrix();
+  cena.fog.near = lerp(700, 120, k); cena.fog.far = lerp(1800, 420, k);
+  // cenário
+  if (cen) atualizarCenario(cen, dist, ZS, curva, S.tempo);
+  // aviões
+  for (const n of naves.values()) { n.raiz.visible = false; n.escudo.visible = false; }
+  for (const a of S.naves) {
+    const n = navePara(a.uid, a.kit || {});   // (cria na hora se alguém entrou depois)
+    if (!a.vivo || a.pisca) continue;
+    const Xc = mapX(a.x), Yc = altura(a.h), Xn = a.x - W / 2, Zn = a.y;
+    const x = lerp(Xn, Xc, k), y = lerp(ALT, Yc, k), z = lerp(Zn, ZS, k);
+    const escN = 21.6 * (n.tam3d || 1) / 10.4, escC = NAVE_ / n.larg;
+    let roll = (a.bank || 0) * 1.3, pitch = 0;
+    if (a.giro && (!a.mn || a.mn === 'giro')) roll = a.giro * Math.PI * 2 * (a.giroDir || 1);
+    if (a.giro && a.mn === 'looping') pitch = -a.giro * Math.PI * 2;
+    n.raiz.visible = true; n.raiz.position.set(x, y, z); n.raiz.rotation.set(pitch, 0, -roll); n.raiz.scale.setScalar(lerp(escN, escC, k));
+    if (n.K) N3.ajustarClone(n.K, { ...((a.kit || {}).vis || {}), cor: (a.kit || {}).cor, cor2: (a.kit || {}).cor2, tempo: S.tempo });
+    if (a.escudo) { n.escudo.visible = true; n.escudo.position.set(x, y, z); n.escudo.scale.setScalar(lerp(12, NAVE_ * 0.75, k)); }
+    if (a.eu) tmpA.pos = [x, y, z];
+  }
+  // chefão
+  const ch = S.chefe;
+  if (boss) {
+    const o = boss.K ? boss.K.raiz : boss.caixa;
+    o.visible = !!ch && !ch.morto;
+    if (ch && !ch.morto) {
+      const [cx, cy, cz] = chefeAqui(boss.tipo, tc, ZS);
+      const x = lerp(ch.x - W / 2, bend(cx, cz), k), y = lerp(ALT, cy, k), z = lerp(ch.y, cz, k);
+      o.position.set(x, y, z); o.scale.setScalar(boss.escN * lerp(1, CFG.CHEFE, k));
+      const yaw = boss.tipo === 'mae' ? 0 : Math.PI + (boss.tipo === 'serpente' ? Math.sin(tc * 0.83) * 0.4 * k : 0);
+      o.rotation.set(0, yaw, Math.sin(tc * 0.7) * 0.08 * k);
+      if (boss.K) N3.ajustarClone(boss.K, { tempo: S.tempo, giro: boss.tipo === 'mae' ? -ch.tau * 0.8 : 0, ocultar: boss.tipo === 'mae' ? (ch.aberta ? ['Escudo', 'Tampa'] : ['Nucleo']) : undefined });
+      if (boss.gomos) {
+        const es = boss.escN * lerp(1, CFG.CHEFE, k);
+        for (let j = 1; j <= 10; j++) {
+          const g = ch.gomos[j - 1] || [ch.x, ch.y], [gx, gy, gz0] = chefeAqui('serpente', tc - j * 0.17, ZS), gz = gz0 - j * 5;
+          por(boss.gomos, j - 1, lerp(g[0] - W / 2, bend(gx, gz), k), lerp(ALT, gy, k), lerp(g[1], gz, k), 5.2 * es / boss.escN * 0.5, 5.2 * es / boss.escN * 0.5, 5.2 * es / boss.escN * 0.5);
+        }
+        fechar(boss.gomos, 10);
+      }
+    } else if (boss.gomos) fechar(boss.gomos, 0);
+  }
+  // ajudantes (helicópteros, kamikazes): mesmo lugar do plano do jogo, na altura do seu avião
+  let na = 0;
+  const yAj = altura(eu.h * 0.85);
+  for (const a of S.ajudantes) {
+    if (na >= 30) break;
+    const Xc = mapX(a.x), Zc = mapZ(a.y), Xn = a.x - W / 2, x = lerp(Xn, bend(Xc, Zc), k), y = lerp(ALT, yAj, k), z = lerp(a.y, Zc, k);
+    const s = lerp(1.6, 1, k), heli = a.tipo === 'heli';
+    por(P.ajCorpo, na, x, y, z, 1.6 * s, 1.3 * s, 4.4 * s, heli ? 0x4a5446 : 0x8a2a2a);
+    por(P.ajAsa, na, x, y + (heli ? 0.9 * s : 0), z + (heli ? 0 : 0.6), (heli ? 6.5 : 5.2) * s, 0.2 * s, (heli ? 6.5 : 1.4) * s, heli ? 0x9aa3b4 : 0x5a1a1a, heli ? P.q.setFromAxisAngle(P.v.set(0, 1, 0), S.tempo * 20) : null);
+    por(P.ajLuz, na, x, y + 0.3, z + 2.3 * s, 0.45, 0.45, 0.45, Math.floor(S.tempo * 6) % 2 ? 0xff3b6b : 0xffd27a);
+    a._3 = [x, y, z]; na++;
+  }
+  fechar(P.ajCorpo, na); fechar(P.ajAsa, na); fechar(P.ajLuz, na);
+  // itens: plaquinhas viradas pra câmera
+  P.item.forEach(m => { m.visible = false; });
+  let ni = 0;
+  for (const it of S.itens) {
+    if (ni >= 8) break;
+    let m = P.item[ni]; if (!m) { m = new T.Mesh(P.planoItem, null); cena.add(m); P.item.push(m); }
+    let mat = P.itemMat.get(it.img);
+    if (!mat) { const tx = minha(new T.CanvasTexture(it.img)); tx.colorSpace = T.SRGBColorSpace; tx.magFilter = T.NearestFilter; mat = minha(new T.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, toneMapped: false })); P.itemMat.set(it.img, mat); }
+    m.material = mat; m.visible = true;
+    const Xc = mapX(it.x), Zc = mapZ(it.y);
+    m.position.set(lerp(it.x - W / 2, bend(Xc, Zc), k), lerp(ALT, yAj, k), lerp(it.y, Zc, k)); m.quaternion.copy(cam.quaternion); m.scale.setScalar(lerp(10, 3.2, k));
+    ni++;
+  }
+  // raios da tempestade: coluna de aviso e o golpe
+  let nr = 0;
+  for (const r of S.raios) {
+    if (nr >= 6) break;
+    const Xc = mapX(r.x), Zc = mapZ(r.y), x = lerp(r.x - W / 2, bend(Xc, Zc), k), z = lerp(r.y, Zc, k);
+    const pisca = Math.floor(S.tempo * 14) % 2;
+    por(P.raio, nr, x, 0, z, 13 * sl() * lerp(4, 1, k) + 0.4, r.aviso ? 90 : 140, 13 * KZ() + 0.4, r.aviso ? (pisca ? 0xfff08c : 0xff505a) : 0xffffff);
+    nr++;
+  }
+  fechar(P.raio, nr);
+  // ataques do chefão e avisos
+  let no = 0, nb = 0, nv = 0, nvb = 0;
+  const cor = COR_CHEFE[E ? E.tipo : 'fortaleza'] || 0xffffff;
+  if (E && ch && !ch.morto) {
+    for (const A of ataquesEm(E.tipo, S.semente, S.etapa, E.tIni, S.tFim, S.t)) {
+      if (limpezas.some(lt => lt >= A.tL && lt < A.tC)) continue;
+      const voando = S.t >= A.tL, pis = Math.floor(S.tempo * 10) % 2;
+      // aviso: onde vai passar (no plano dos aviões) + quanto falta (o anel vai fechando)
+      if (S.t < A.tC) {
+        const falta = clamp((A.tC - S.t) / (CFG.VOO + CFG.AVISO), 0, 1);
+        for (const q of A.partes) {
+          if (q.f === 'o') { if (nv < 90) por(P.aviso, nv++, bend(q.u * lat, ZS), ALT + q.v * ALTV_, ZS, R_ORBE_ * (q.raio || 1) * (1 + falta * 1.2), R_ORBE_ * (q.raio || 1) * (1 + falta * 1.2), 1, pis ? 0xffffff : 0xff3b4e); }
+          else if (nvb < 20) { const hz = q.f === 'h'; por(P.avisoBarra, nvb++, bend(hz ? 0 : q.u * lat, ZS), hz ? ALT + q.v * ALTV_ : ALT, ZS, hz ? lat * 2.6 : (R_BARRA_ * 2 + 0.6), hz ? (R_BARRA_ * 2 + 0.6) : ALTV_ * 2.8, 1, pis ? 0xffffff : 0xff3b4e); }
+        }
+      }
+      if (!voando) continue;
+      for (const pq of posAtaque(A, S.t, ZS, S.t - E.tIni)) {
+        const q = pq.q, x = bend(pq.x, pq.z);
+        if (q.f === 'o') { if (no < 90) { const r = R_ORBE_ * (q.raio || 1); por(P.orbe, no, x, pq.y, pq.z, r * 0.7, r * 0.7, r * 0.7, 0xffffff); por(P.halo, no, x, pq.y, pq.z, r * 1.25, r * 1.25, r * 1.25, cor); no++; } }
+        else if (nb < 20) {
+          const hz = q.f === 'h', sx = hz ? lat * 2.6 : R_BARRA_ * 1.4, sy = hz ? R_BARRA_ * 1.4 : ALTV_ * 2.8;
+          por(P.barra, nb, x, pq.y, pq.z, sx, sy, 1.6, 0xffffff); por(P.barraHalo, nb, x, pq.y, pq.z, sx + 1.6, sy + 1.6, 2.6, cor); nb++;
+        }
+      }
+    }
+  }
+  fechar(P.orbe, no); fechar(P.halo, no); fechar(P.barra, nb); fechar(P.barraHalo, nb); fechar(P.aviso, nv); fechar(P.avisoBarra, nvb);
+  // tiros (os seus e os dos amigos)
+  let nt = 0;
+  for (const b of tiros) {
+    if (nt >= 420) break;
+    const x = bend(b.x, b.z);
+    if (b.tipo === 'z') por(P.tiro, nt++, x, b.y, b.z, 0.25 + b.larg * 0.12, 0.3, 7, b.meu ? 0x8fd3ff : 0x3f7fbf);
+    else if (b.tipo === 'm') por(P.tiro, nt++, x, b.y, b.z, 0.45, 0.45, 1.8, b.meu ? 0x9dffb0 : 0x4f9f6a);
+    else por(P.tiro, nt++, x, b.y, b.z, 0.35, 0.35, 3, b.meu ? 0xffc46a : 0xb07a3a);
+  }
+  fechar(P.tiro, nt);
+  return bend;
+}
+
+// desenha a cena 3D no canvas do jogo (alpha: mistura com a visão normal, na transição)
+const vP = { v: null };
+export function desenhar(ctx, S, alpha) {
+  if (!ok || perdido || !cena) return false;
+  dimensionar();
+  const dist = E ? (S.t - E.tIni) * CFG.VEL : 0;
+  tmpA.pos = null;
+  posicionar(S, dist);
+  ren.render(cena, cam);
+  const sm = ctx.imageSmoothingEnabled;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(ren.domElement, 0, 0, W, H);
+  // efeitos por cima (faíscas e estouros, projetados na tela)
+  if (!vP.v) vP.v = new T.Vector3();
+  const v = vP.v, F = (H / 2) / Math.tan(cam.fov / 2 * Math.PI / 180);
+  const tela = (x, y, z) => { v.set(x, y, z).project(cam); if (v.z > 1) return null; return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H, F / Math.max(1, cam.position.distanceTo(P.v.set(x, y, z)))]; };
+  ctx.globalCompositeOperation = 'lighter';
+  for (const q of fx) {
+    const pt = tela(q.x + curva(Math.max(0, (E ? E.ZS : 0) - q.z)), q.y, q.z); if (!pt) continue;
+    const a = q.vida / q.max;
+    if (q.t === 'p') { ctx.globalAlpha = alpha * a; ctx.fillStyle = q.cor; const s = Math.max(1, 0.8 * pt[2]); ctx.fillRect(pt[0] - s / 2, pt[1] - s / 2, s, s); }
+    else { const r = (1 - a) * 6 * q.tam * pt[2] + 2; ctx.globalAlpha = alpha * a; const g = ctx.createRadialGradient(pt[0], pt[1], 0, pt[0], pt[1], r); g.addColorStop(0, '#fff8d0'); g.addColorStop(0.4, q.cor); g.addColorStop(1, 'rgba(255,90,20,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(pt[0], pt[1], r, 0, 7); ctx.fill(); }
+  }
+  ctx.restore(); ctx.imageSmoothingEnabled = sm;
+  // onde o seu avião aparece na tela (o clima usa pra abrir o "buraco" da neblina)
+  if (tmpA.pos) { const pt = tela(tmpA.pos[0], tmpA.pos[1], tmpA.pos[2]); if (pt) ultTela = [pt[0], pt[1]]; }
+  return true;
+}
+export const telaEu = () => ultTela;
+// um estouro no lugar de um avião ou ajudante que caiu (posição no plano do jogo)
+export function estouroNoPlano(px, py, h, tam = 1.4) { if (E) estouro(mapX(px), altura(h), mapZ(py), tam); }
