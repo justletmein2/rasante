@@ -493,6 +493,16 @@ export function atirar(lista, ox, oy, h, meu) {
   if (tiros.length > 400) tiros.splice(0, tiros.length - 400);
 }
 
+let impactos = 0, ultVidro = 0;
+// tiro na janela: clarão, estilhaços de vidro caindo, papéis flutuando (e o barulhinho de vidro)
+function quebrarJanela(x, y, z, cb) {
+  const s = -Math.sign(x);   // pra fora da fachada (pro meio da rua)
+  fx.push({ t: 'exp', x, y, z, vida: 0.35, max: 0.35, tam: 0.7, cor: '#ffb347' });
+  for (let i = 0; i < 14; i++) fx.push({ t: 'p', x, y: y + (Math.random() - 0.5) * 2, z: z + (Math.random() - 0.5) * 2, vx: s * (4 + Math.random() * 14), vy: 2 + Math.random() * 10, vz: (Math.random() - 0.5) * 10, g: 38, vida: 0.7 + Math.random() * 0.5, max: 1.2, cor: Math.random() < 0.7 ? '#cfefff' : '#8fd0ff', tam: 0.7 });
+  for (let i = 0; i < 6; i++) fx.push({ t: 'p', x, y, z: z + (Math.random() - 0.5) * 3, vx: s * (2 + Math.random() * 6), vy: 3 + Math.random() * 5, vz: (Math.random() - 0.5) * 6, g: 5, arrasto: 1.6, vida: 1.6 + Math.random() * 1.2, max: 2.8, cor: Math.random() < 0.8 ? '#f4f1e8' : '#e8e0c8', tam: 1.5, papel: true });
+  const ag = performance.now();
+  if (cb && cb.som && ag - ultVidro > 110) { ultVidro = ag; cb.som('vidro'); if (Math.random() < 0.06) cb.som('alarme'); }
+}
 function faisca(x, y, z, cor, n = 4, vel = 14) {
   for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, b = Math.random() * Math.PI - Math.PI / 2; fx.push({ t: 'p', x, y, z, vx: Math.cos(a) * Math.cos(b) * vel, vy: Math.sin(b) * vel, vz: Math.sin(a) * Math.cos(b) * vel, vida: 0.25 + Math.random() * 0.2, max: 0.45, cor }); }
 }
@@ -505,6 +515,7 @@ function estouro(x, y, z, tam = 1, cor = '#ffb347') {
 // S = o que o jogo sabe agora (veja montar no jogo.js); cb = { danificar(e, d), acertouMe() }
 export function atualizar(dt, S, cb) {
   if (!E) return;
+  impactos = 0;
   const t = S.t, tc = t - E.tIni, ZS = E.ZS;
   // chefão
   const ch = S.chefe;
@@ -521,6 +532,11 @@ export function atualizar(dt, S, cb) {
     const z0 = b.z;
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
     let fora = b.vida <= 0 || b.z < ZS - CFG.DIST_CHEFE - 70;
+    // cidade: tiro que sai da rua bate na fachada -> explosão, vidro e papel voando
+    if (!fora && MAPA) {
+      const sL = MAPA.S0 + (t - E.tIni) * CFG.VEL + (ZS - b.z), lim = MAPA.meia(sL) + CI.CID.CALC;
+      if (Math.abs(b.x) > lim) { fora = true; if (impactos < 3) { impactos++; quebrarJanela(Math.sign(b.x) * lim, b.y, b.z, cb); } }
+    }
     if (!fora) {
       for (const pt of partes) {
         if (!(z0 > pt.z && b.z <= pt.z)) continue;
@@ -564,7 +580,7 @@ export function atualizar(dt, S, cb) {
   }
   if (acertou) { estouro(mx, my, ZS, 1.2, '#ff6a1a'); cb.acertouMe(); }
   // efeitos
-  for (let i = fx.length - 1; i >= 0; i--) { const q = fx[i]; q.vida -= dt; if (q.vida <= 0) { fx.splice(i, 1); continue; } if (q.t === 'p') { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; } }
+  for (let i = fx.length - 1; i >= 0; i--) { const q = fx[i]; q.vida -= dt; if (q.vida <= 0) { fx.splice(i, 1); continue; } if (q.t === 'p') { if (q.g) q.vy -= q.g * dt; if (q.arrasto) { const k = Math.max(0, 1 - q.arrasto * dt); q.vx *= k; q.vz *= k; q.vy = Math.max(q.vy, -4); } q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; } }
 }
 // onde estão as peças de um ataque no instante t (antes da curva do cenário)
 function posAtaque(A, t, ZS, tc) {
@@ -761,7 +777,7 @@ export function desenhar(ctx, S, alpha) {
   for (const q of fx) {
     const w = REMAP ? REMAP(q.x, q.y, q.z) : [q.x + curva(Math.max(0, (E ? E.ZS : 0) - q.z)), q.y, q.z], pt = tela(w[0], w[1], w[2]); if (!pt) continue;
     const a = q.vida / q.max;
-    if (q.t === 'p') { ctx.globalAlpha = alpha * a; ctx.fillStyle = q.cor; const s = Math.max(1, 0.8 * pt[2]); ctx.fillRect(pt[0] - s / 2, pt[1] - s / 2, s, s); }
+    if (q.t === 'p') { ctx.globalAlpha = alpha * Math.min(1, a * 1.5); ctx.fillStyle = q.cor; const s = Math.max(1, 0.8 * pt[2] * (q.tam || 1)); if (q.papel) { const w = Math.abs(Math.sin(q.vida * 9)) * s + 0.5; ctx.fillRect(pt[0] - w / 2, pt[1] - s * 0.35, w, s * 0.7); } else ctx.fillRect(pt[0] - s / 2, pt[1] - s / 2, s, s); }
     else { const r = (1 - a) * 6 * q.tam * pt[2] + 2; ctx.globalAlpha = alpha * a; const g = ctx.createRadialGradient(pt[0], pt[1], 0, pt[0], pt[1], r); g.addColorStop(0, '#fff8d0'); g.addColorStop(0.4, q.cor); g.addColorStop(1, 'rgba(255,90,20,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(pt[0], pt[1], r, 0, 7); ctx.fill(); }
   }
   ctx.restore(); ctx.imageSmoothingEnabled = sm;

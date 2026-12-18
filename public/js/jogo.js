@@ -30,7 +30,9 @@ const W = 192;                  // largura em pixels de verdade (o resto é ampl
 let H = 340;
 const CH = 128;                 // altura de cada pedaço de chão
 const VEL = 24;                 // rolagem do chão (px/s)
-const DUR = (rede.LOCAL && +PARAMS.get('dur')) || 96; // segundos até o chefão
+// recorte de teste (?recorte=cidade): começa direto na etapa da Serpente, na cidade, com o chefão chegando rápido
+const RECORTE = PARAMS.get('recorte') === 'cidade';
+const DUR = (rede.LOCAL && +PARAMS.get('dur')) || (RECORTE ? 7 : 96); // segundos até o chefão
 const ETAPAS = 4; // a campanha: uma etapa por chefão, depois vitória
 const ARMAS = ['laranja', 'azul', 'verde'];
 const NOME_ARMA = { laranja: 'LEQUE', azul: 'LASER', verde: 'MÍSSIL' };
@@ -230,6 +232,16 @@ function som(tipo, forca = 1) {
     const s = a.createBufferSource(); s.buffer = buf;
     const f = a.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(3000, t + dur);
     s.connect(f); f.connect(g); g.gain.setValueAtTime(0.12, t); s.start(t);
+  } else if (tipo === 'vidro') {   // vidro estilhaçando (baixinho)
+    const dur = 0.3, buf = a.createBuffer(1, a.sampleRate * dur, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+    const s = a.createBufferSource(); s.buffer = buf; const f = a.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 3200;
+    s.connect(f); f.connect(g); g.gain.setValueAtTime(0.05, t); s.start(t);
+    for (let i = 0; i < 4; i++) { const o = a.createOscillator(), gi = a.createGain(), t0 = t + 0.02 + Math.random() * 0.18; o.type = 'sine'; o.frequency.value = 3000 + Math.random() * 4000; o.connect(gi); gi.connect(a.destination); gi.gain.setValueAtTime(0.012, t0); gi.gain.exponentialRampToValueAtTime(0.0003, t0 + 0.12); o.start(t0); o.stop(t0 + 0.13); }
+  } else if (tipo === 'alarme') {   // alarme de carro lá longe
+    const o = a.createOscillator(), f = a.createBiquadFilter(); o.type = 'square'; f.type = 'lowpass'; f.frequency.value = 1400; o.connect(f); f.connect(g);
+    for (let i = 0; i < 16; i++) o.frequency.setValueAtTime(i % 2 ? 900 : 1250, t + i * 0.16);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.012, t + 0.3); g.gain.setValueAtTime(0.012, t + 2.2); g.gain.linearRampToValueAtTime(0.0001, t + 2.6); o.start(t); o.stop(t + 2.6);
   } else if (tipo === 'morte') {
     const o = a.createOscillator(); o.type = 'triangle'; o.connect(g);
     o.frequency.setValueAtTime(600, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.6);
@@ -499,7 +511,7 @@ function novaPartida({ semente, inicio, online, ids, etapa = 1, clima = false })
 }
 function comecarEtapa(etapa, inicio) {
   J.etapa = etapa; J.inicio = inicio;
-  J.tema = A.temaDaEtapa(J.semente, etapa); faixaDe(J.tema); faixaDe('chefe_' + CF.chefeDaEtapa(etapa));
+  J.tema = RECORTE ? 3 : A.temaDaEtapa(J.semente, etapa); faixaDe(J.tema); faixaDe('chefe_' + CF.chefeDaEtapa(etapa));
   J.facil = etapa === 1 && !J.clima;
   if (J.online && etapa === 1 && !jaFez('rs_treino')) setTimeout(() => { if (J && J.online) iniciarTreino(true); }, 50);
   J.roteiro = gerarRoteiro(J.semente, etapa, J.ids.length, J.facil);
@@ -840,7 +852,8 @@ function renascer() {
 // Acaba quando o chefão perde PERDA da vida máxima desde o começo do estágio. No grupo, quem decide é o
 // comandante da sala: ele grava meta.camChefe = { r: rodada, e: etapa, fim: hora (relógio da etapa) } e
 // todo mundo acaba no mesmo instante.
-const GATILHO = (rede.LOCAL && +PARAMS.get('gatilho')) || PS.CFG.GATILHO;
+const GATILHO = (rede.LOCAL && +PARAMS.get('gatilho')) || (RECORTE ? 3 : PS.CFG.GATILHO);
+if (RECORTE) PS.CFG.PERDA = 0.35;   // no recorte a perseguição dura mais, pra dar tempo de testar
 const camLigada = () => !!(J && J.cam && J.cam.on);
 const chefeDoRoteiro = () => J.roteiro.find(e => e.tipo === 'chefe');
 function passoCamera(t) {
@@ -1118,7 +1131,7 @@ function atualizar(dt) {
   };
   moveBalas(J.balas, true);
   moveBalas(J.balasRem, false);
-  if (CC) PS.atualizar(dt, cenaPS(t, performance.now() / 1000), { danificar, acertouMe: () => { if (p.vivo && agoraMs() > p.inv) morrer(); } });
+  if (CC) PS.atualizar(dt, cenaPS(t, performance.now() / 1000), { danificar, som, acertouMe: () => { if (p.vivo && agoraMs() > p.inv) morrer(); } });
 
   // quem morreu (pelo dano somado de todo mundo)
   for (const e of alvosTiro) if (!J.mortos.has(e.id) && vidaDe(e) <= 0) matar(e, e.x, e.y);
@@ -1689,8 +1702,8 @@ let climaSolo = false;
 try { climaSolo = localStorage.getItem('rs_clima') === '1'; } catch {}
 function comecarSolo(treino) {
   M.code = null;
-  novaPartida({ semente: Math.floor(Math.random() * 1e9), inicio: Date.now() + 3200, online: false, clima: climaSolo });
-  if (treino || !jaFez('rs_treino')) iniciarTreino(false);
+  novaPartida({ semente: Math.floor(Math.random() * 1e9), inicio: Date.now() + 3200, online: false, clima: RECORTE ? false : climaSolo, ...(RECORTE ? { etapa: 3 } : {}) });
+  if (!RECORTE && (treino || !jaFez('rs_treino'))) iniciarTreino(false);
 }
 // =====================================================================
 //                    TREINO (primeira vez) E DICAS
@@ -2072,3 +2085,4 @@ iniciar();
 
 // pra testes automáticos
 window.__rs = { esquivar, get HG() { return HG; }, abrirPorta, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
+if (RECORTE) setTimeout(() => toast('RECORTE DE TESTE: toque em Decolar · perseguição na cidade', 7000), 1500);
