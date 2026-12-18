@@ -853,7 +853,6 @@ function renascer() {
 // comandante da sala: ele grava meta.camChefe = { r: rodada, e: etapa, fim: hora (relógio da etapa) } e
 // todo mundo acaba no mesmo instante.
 const GATILHO = (rede.LOCAL && +PARAMS.get('gatilho')) || (RECORTE ? 3 : PS.CFG.GATILHO);
-if (RECORTE) PS.CFG.PERDA = 0.35;   // no recorte a perseguição dura mais, pra dar tempo de testar
 const camLigada = () => !!(J && J.cam && J.cam.on);
 const chefeDoRoteiro = () => J.roteiro.find(e => e.tipo === 'chefe');
 function passoCamera(t) {
@@ -877,7 +876,7 @@ function passoCamera(t) {
       J.balasInim = []; J.balas = []; J.balasRem = [];
       p.h = 0; p.y = K.yFix;
       PS.comecar({ tIni, yFix: K.yFix });
-      banner('PERSEGUIÇÃO!', 'arraste pros lados e pra cima/baixo', 2600);
+      setTimeout(() => banner('PERSEGUIÇÃO!', 'arraste pros lados e pra cima/baixo', 2200), 1900);
     }
   }
   // fim do estágio (calculado mesmo por quem ficou sem 3D, pra o comandante sempre avisar)
@@ -893,7 +892,7 @@ function passoCamera(t) {
     if (fim != null) K.tFim = Math.max(fim, tIni);
   }
   K.k = PS.janela(t, K.tIni, K.tFim);
-  const acabou = K.tFim != null && t >= K.tFim + PS.CFG.TRANSICAO;
+  const acabou = K.tFim != null && t >= K.tFim + PS.ESPERA_SAIDA + PS.CFG.TRANSICAO;
   if (acabou || (K.on && PS.falhou())) {   // câmera de volta (ou o 3D caiu no meio): segue a luta normal
     K.acabou = true;
     if (K.on) { p.y = K.yFix; p.h = 0; if (J.toques) J.toques.alvoX = J.toques.alvoY = null; }
@@ -901,6 +900,59 @@ function passoCamera(t) {
     return false;
   }
   return K.on;
+}
+// ---------- a "fenda": close do piloto no cockpit enquanto a câmera troca (entrada e saída da perseguição) ----------
+const FALA = {
+  entra: { fortaleza: 'Ih! A Fortaleza tá descendo pro meio da cidade!', tufao: 'O Tufão mergulhou! Atrás dele!', serpente: 'Oh não! A Serpente está descendo a altitude!', mae: 'A Nave-Mãe tá baixando! Vamos atrás!' },
+  sai: { fortaleza: 'Ela subiu de novo! Volta pra formação!', tufao: 'Ele subiu! Formação, pessoal!', serpente: 'Ufa! Ela voltou pro alto!', mae: 'Subiu de novo! Em formação!' },
+};
+function desenharFenda(t, tempo) {
+  const K = J && J.cam; if (!K || !K.pronto || J.treino) return;
+  const ch = chefeDoRoteiro(); if (!ch) return;
+  const T = PS.CFG.TRANSICAO, tIni = ch.t0 + GATILHO;
+  let a = null, fala;
+  if (K.tFim != null && t >= K.tFim) { a = t - K.tFim; fala = FALA.sai; if (a > PS.ESPERA_SAIDA + T + 0.45) return; a -= 0.25; }   // saída: abre logo que o chefão perde a vida
+  else if (!K.acabou) { a = t - tIni + 0.5; fala = FALA.entra; if (a < 0 || a > T + 1) return; a -= 0.25; }
+  if (a == null) return;
+  const dur = fala === FALA.sai ? PS.ESPERA_SAIDA + T + 0.2 : T + 0.75;
+  const abre = clamp((a + 0.25) / 0.25, 0, 1) * clamp((dur - a) / 0.25, 0, 1);
+  if (abre <= 0) return;
+  const ab = abre * abre * (3 - 2 * abre), cy = H * 0.44, hB = H * 0.32 * ab, sk = 12;
+  ctx.save();
+  // escurece o resto da tela (a câmera está trocando ali atrás)
+  ctx.globalAlpha = 0.72 * ab; ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+  // a fenda (paralelogramo) com bordas laranja
+  ctx.beginPath(); ctx.moveTo(0, cy - hB / 2 + sk); ctx.lineTo(W, cy - hB / 2 - sk); ctx.lineTo(W, cy + hB / 2 - sk); ctx.lineTo(0, cy + hB / 2 + sk); ctx.closePath();
+  ctx.save(); ctx.clip();
+  const g = ctx.createLinearGradient(0, cy - hB / 2, 0, cy + hB / 2); g.addColorStop(0, '#0d1530'); g.addColorStop(1, '#1b2a4a'); ctx.fillStyle = g; ctx.fillRect(0, cy - hB / 2 - sk, W, hB + sk * 2);
+  // linhas de velocidade passando atrás do vidro
+  ctx.fillStyle = 'rgba(160,200,255,.25)';
+  for (let i = 0; i < 14; i++) { const yy = cy - hB / 2 + ((i * 37) % 100) / 100 * hB, xx = ((i * 53 + tempo * 420) % (W + 60)) - 30; ctx.fillRect(W - xx, yy, 18 + (i % 3) * 10, 1); }
+  // cockpit: arco do canopi, painel com luzinhas
+  const px = W * 0.25, base = cy + hB / 2;
+  ctx.strokeStyle = '#2c3a5c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(px, base + 6, W * 0.24, hB * 0.95, 0, Math.PI, 0); ctx.stroke();
+  ctx.strokeStyle = 'rgba(200,230,255,.18)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px - W * 0.16, base - hB * 0.7); ctx.lineTo(px - W * 0.05, base - hB * 0.92); ctx.stroke();
+  // o piloto (o mesmo bonequinho do hangar), em close
+  const pil = PL.piloto(PERFIL.look), q = pil.quadros[PL.quadro(tempo + 0.3)];
+  if (q) { const hq = hB * 0.95, wq = hq * q.width / q.height, sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(q, Math.round(px - wq / 2), Math.round(base - hq + 2 + Math.sin(tempo * 9) * 0.6), Math.round(wq), Math.round(hq)); ctx.imageSmoothingEnabled = sm; }
+  ctx.fillStyle = '#121a2e'; ctx.fillRect(0, base - hB * 0.16, W * 0.52, hB * 0.2);
+  for (let i = 0; i < 7; i++) { ctx.fillStyle = ['#ff4a5a', '#3fff8a', '#ffd23a', '#36e7ff'][(i + Math.floor(tempo * 3)) % 4]; ctx.globalAlpha = 0.5 + 0.5 * ((i + Math.floor(tempo * 6)) % 2); ctx.fillRect(6 + i * 11, base - hB * 0.1, 4, 2); }
+  ctx.globalAlpha = 1;
+  // balão de fala (o texto vai aparecendo)
+  const txt = (fala[ch.chefe || 'fortaleza'] || '').slice(0, Math.max(0, Math.floor((a + 0.1) * 40))), bx = W * 0.48, bw = W * 0.49, by = cy - hB * 0.38, bh = hB * 0.62;
+  if (ab > 0.6) {
+    ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, 4) : ctx.rect(bx, by, bw, bh); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(bx, by + bh * 0.55); ctx.lineTo(bx - 7, by + bh * 0.7); ctx.lineTo(bx, by + bh * 0.75); ctx.fill();
+    ctx.fillStyle = '#14161c'; ctx.font = '7px Silkscreen, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    const palavras = txt.split(' '); let linha = '', yy = by + 4;
+    for (const w of palavras) { const tt = linha ? linha + ' ' + w : w; if (ctx.measureText(tt).width > bw - 8) { ctx.fillText(linha, bx + 4, yy); yy += 9; linha = w; } else linha = tt; }
+    if (linha) ctx.fillText(linha, bx + 4, yy);
+  }
+  ctx.restore();
+  ctx.strokeStyle = '#ff8a2a'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, cy - hB / 2 + sk); ctx.lineTo(W, cy - hB / 2 - sk); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, cy + hB / 2 + sk); ctx.lineTo(W, cy + hB / 2 - sk); ctx.stroke();
+  ctx.restore();
 }
 // o que a cena 3D precisa saber neste instante
 function cenaPS(t, tempo) {
@@ -1021,7 +1073,7 @@ function atualizar(dt) {
       if (Math.abs(dy) < 30) p.h = clamp((p.h || 0) - dy * PS.CFG.KH, -1, 1);
       if (J.toques) { J.toques.py -= dy; if (J.toques.alvoY != null) J.toques.alvoY -= dy; }
       p.y = K.yFix;
-      if (K.tFim != null && t >= K.tFim) p.h *= Math.max(0, 1 - dt * 2.5);   // na volta da câmera, desce pra altura normal
+      if (K.tFim != null && t >= K.tFim + PS.ESPERA_SAIDA) p.h *= Math.max(0, 1 - dt * 2.5);   // na volta da câmera, desce pra altura normal
     }
     p.bank = (p.bank || 0) + (clamp((p.x - (p.xAnt ?? p.x)) / Math.max(dt, 0.001) / 320, -0.35, 0.35) - (p.bank || 0)) * Math.min(1, dt * 10); p.xAnt = p.x;
     // alas (aviõezinhos ajudantes)
@@ -1426,6 +1478,7 @@ function desenharJogo(dt) {
     ctx.font = '8px Silkscreen, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2 + 0.5, H - 10.5); ctx.fillStyle = '#f3ead8'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2, H - 11);
   }
   ctx.restore();
+  desenharFenda(t, tempo);
   if (J.fade > 0) { ctx.globalAlpha = J.fade; ctx.fillStyle = '#0b1226'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
 }
 function angInim(e, t) {

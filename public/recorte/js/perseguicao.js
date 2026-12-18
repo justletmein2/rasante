@@ -16,7 +16,7 @@ import * as CI from './cidade3d.js';
 export const CFG = {
   GATILHO: 10,       // segundos depois que o chefão aparece até a câmera começar a descer
   TRANSICAO: 1.5,    // segundos que a câmera leva pra ir (e pra voltar)
-  PERDA: 0.15,       // o estágio acaba quando o chefão perde esta fração da vida MÁXIMA (0,15 = 15%)
+  PERDA: 0.30,       // o estágio acaba quando o chefão perde esta fração da vida MÁXIMA (0,30 = 30%). É o ÚNICO jeito de sair (fora o chefão cair)
   LIDER: 0.4,        // folga (s) que o comandante dá ao avisar o fim, pra todo mundo acabar no mesmo instante
   CAM_ANG: 8,        // graus que a câmera olha pra baixo
   CAM_ALT: 16,       // altura da câmera acima dos aviões
@@ -41,7 +41,7 @@ export const CFG = {
   KH: 1 / 45,        // quanto o dedo/seta precisa andar pra subir ou descer (por unidade da tela)
 };
 // câmera e distâncias da cidade (perseguição pelas ruas)
-const CIDADE = { CAM_ANG: 13, CAM_ALT: 13, CAM_DIST: 30, DIST_CHEFE: 78, RES: 2.0, CHAO: 15, GOMO_ESP: 8 };
+const CIDADE = { VEL: 125, CAM_FOV: 68, CAM_ANG: 13, CAM_ALT: 13, CAM_DIST: 30, DIST_CHEFE: 78, RES: 2.0, CHAO: 15, GOMO_ESP: 8 };
 let MAPA = null, REMAP = null, s0 = 0;   // MAPA: a cidade (null nas outras paisagens); REMAP: corredor -> mundo
 const COR_CHEFE = { fortaleza: 0xffa22e, tufao: 0x36e7ff, serpente: 0x36e7ff, mae: 0xc45bff };
 const MODELO = { fortaleza: ['c_fortaleza', 54], tufao: ['c_tufao', 40], serpente: ['c_serp_cabeca', 19], mae: ['c_mae', 64] };
@@ -54,10 +54,12 @@ const suave = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const lerp = (a, b, k) => a + (b - a) * k;
 
 // 0 = câmera normal, 1 = câmera da perseguição
+export const ESPERA_SAIDA = 0.45;   // a fenda com o piloto abre antes da câmera começar a voltar
+const velAtual = () => MAPA ? CIDADE.VEL : CFG.VEL;
 export function janela(t, tIni, tFim) {
   const T = CFG.TRANSICAO;
   if (t < tIni) return 0;
-  const kIn = suave((t - tIni) / T), kOut = tFim == null ? 0 : suave((t - tFim) / T);
+  const kIn = suave((t - tIni) / T), kOut = tFim == null ? 0 : suave((t - tFim - ESPERA_SAIDA) / T);
   return kIn * (1 - kOut);
 }
 
@@ -444,9 +446,9 @@ function fixar(o, girar = true) {
   if (girar) o.quaternion.premultiply(yawQ(w[3]));
 }
 const qTmp = { q: null };
-function por(im, i, x, y, z, sx, sy, sz, cor, q) {
+function por(im, i, x, y, z, sx, sy, sz, cor, q, mundo = false) {
   let qq = q || P.q.set(0, 0, 0, 1);
-  if (REMAP) { const w = REMAP(x, y, z); x = w[0]; z = w[2]; if (!qTmp.q) qTmp.q = new T.Quaternion(); qq = qTmp.q.copy(yawQ(w[3])).multiply(qq); }
+  if (REMAP && !mundo) { const w = REMAP(x, y, z); x = w[0]; z = w[2]; if (!qTmp.q) qTmp.q = new T.Quaternion(); qq = qTmp.q.copy(yawQ(w[3])).multiply(qq); }
   P.v.set(x, y, z); P.s.set(sx, sy, sz); P.m.compose(P.v, qq, P.s); im.setMatrixAt(i, P.m);
   if (cor != null && im.instanceColor) im.setColorAt(i, typeof cor === 'number' ? P.cor.setHex(cor) : cor);
 }
@@ -492,16 +494,22 @@ export function atirar(lista, ox, oy, h, meu) {
   for (const b of lista) {
     if (b.tras || b.vy > 0) continue;   // tiro pra trás não tem o que acertar aqui
     const vz = b.tipo === 'm' ? -CFG.TIRO * 0.45 : b.tipo === 'z' ? -CFG.TIRO * 1.15 : -CFG.TIRO;
-    tiros.push({ x: X0 + (b.x - ox) * s, y: Y0 + (b.tipo === 'm' ? 0.6 : 0), z: E.ZS - 3 + (b.y - oy) * 0.3, vx: b.vx * s * (b.tipo === 'm' ? 0.5 : 1), vy: 0, vz, tipo: b.tipo, dmg: b.dmg, larg: b.larg || 0, fura: b.fura ? new Set() : null, guia: !!b.guia || b.tipo === 'm', vida: b.vida != null ? b.vida : 1.6, meu });
+    const T3 = { x: X0 + (b.x - ox) * s, y: Y0 + (b.tipo === 'm' ? 0.6 : 0), z: E.ZS - 3 + (b.y - oy) * 0.3, vx: b.vx * s * (b.tipo === 'm' ? 0.5 : 1), vy: 0, vz, tipo: b.tipo, dmg: b.dmg, larg: b.larg || 0, fura: b.fura ? new Set() : null, guia: !!b.guia || b.tipo === 'm', vida: b.vida != null ? b.vida : 1.6, meu };
+    if (MAPA && REMAP) {   // na cidade o tiro vai RETO no mundo (só o teleguiado faz curva): na esquina ele passa e explode nos prédios
+      const w = REMAP(T3.x, T3.y, T3.z), sy = Math.sin(w[3]), cy = Math.cos(w[3]), f = -T3.vz;
+      Object.assign(T3, { mundo: true, wx: w[0], wy: T3.y, wz: w[2], wvx: -sy * f + cy * T3.vx, wvz: -cy * f - sy * T3.vx, sG: s0 + (E.ZS - T3.z) });
+    }
+    tiros.push(T3);
   }
   if (tiros.length > 400) tiros.splice(0, tiros.length - 400);
 }
 
 let impactos = 0, ultVidro = 0;
 // tiro na janela: clarão, estilhaços de vidro caindo, papéis flutuando (e o barulhinho de vidro)
-function quebrarJanela(x, y, z, cb) {
+function quebrarJanela(x, y, z, cb, grande = false) {
   const s = -Math.sign(x);   // pra fora da fachada (pro meio da rua)
-  fx.push({ t: 'exp', x, y, z, vida: 0.35, max: 0.35, tam: 0.7, cor: '#ffb347' });
+  fx.push({ t: 'exp', x, y, z, vida: grande ? 0.6 : 0.35, max: grande ? 0.6 : 0.35, tam: grande ? 1.6 : 0.7, cor: '#ffb347' });
+  if (grande) for (let i = 0; i < 6; i++) fx.push({ t: 'p', x, y, z, vx: s * (6 + Math.random() * 16), vy: 4 + Math.random() * 14, vz: (Math.random() - 0.5) * 14, g: 30, vida: 0.5 + Math.random() * 0.4, max: 0.9, cor: Math.random() < 0.5 ? '#ffb347' : '#ff6a1a', tam: 1.1 });
   for (let i = 0; i < 14; i++) fx.push({ t: 'p', x, y: y + (Math.random() - 0.5) * 2, z: z + (Math.random() - 0.5) * 2, vx: s * (4 + Math.random() * 14), vy: 2 + Math.random() * 10, vz: (Math.random() - 0.5) * 10, g: 38, vida: 0.7 + Math.random() * 0.5, max: 1.2, cor: Math.random() < 0.7 ? '#cfefff' : '#8fd0ff', tam: 0.7 });
   for (let i = 0; i < 6; i++) fx.push({ t: 'p', x, y, z: z + (Math.random() - 0.5) * 3, vx: s * (2 + Math.random() * 6), vy: 3 + Math.random() * 5, vz: (Math.random() - 0.5) * 6, g: 5, arrasto: 1.6, vida: 1.6 + Math.random() * 1.2, max: 2.8, cor: Math.random() < 0.8 ? '#f4f1e8' : '#e8e0c8', tam: 1.5, papel: true });
   const ag = performance.now();
@@ -520,7 +528,7 @@ function estouro(x, y, z, tam = 1, cor = '#ffb347') {
 export function atualizar(dt, S, cb) {
   if (!E) return;
   impactos = 0;
-  const t = S.t, tc = t - E.tIni, ZS = E.ZS;
+  const t = S.t, tc = t - E.tIni, ZS = E.ZS, sNow = MAPA ? MAPA.S0 + tc * velAtual() : 0;
   // chefão
   const ch = S.chefe;
   const partes = ch && !ch.morto ? partesChefe(E.tipo, tc, ch.tau, ZS, S.maeAberta) : [];
@@ -528,19 +536,29 @@ export function atualizar(dt, S, cb) {
   for (let i = tiros.length - 1; i >= 0; i--) {
     const b = tiros[i];
     b.vida -= dt;
-    if (b.guia && partes.length) {      // míssil vai atrás do chefão
+    if (b.guia && partes.length && !b.mundo) {      // míssil vai atrás do chefão
       const alvo = partes[0];
       b.vx += clamp((alvo.x - b.x) * 3 - b.vx, -60, 60) * dt * 3; b.vy += clamp((alvo.y - b.y) * 3 - b.vy, -60, 60) * dt * 3;
       b.vz = Math.max(-CFG.TIRO * 0.9, b.vz - 220 * dt);
     }
     const z0 = b.z;
-    b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-    let fora = b.vida <= 0 || b.z < ZS - CFG.DIST_CHEFE - 70;
-    // cidade: tiro que sai da rua bate na fachada -> explosão, vidro e papel voando
-    if (!fora && MAPA) {
-      const sL = MAPA.S0 + (t - E.tIni) * CFG.VEL + (ZS - b.z), lim = MAPA.meia(sL) + CI.CID.CALC;
-      if (Math.abs(b.x) > lim) { fora = true; if (impactos < 3) { impactos++; quebrarJanela(Math.sign(b.x) * lim, b.y, b.z, cb); } }
-    }
+    let fora = false;
+    if (b.mundo) {
+      // anda reto no mundo; o teleguiado vira atrás do chefão
+      if (b.guia && partes.length && REMAP) {
+        const a = partes[0], w = REMAP(a.x, a.y, a.z), dx = w[0] - b.wx, dz = w[2] - b.wz, l = Math.hypot(dx, dz) || 1, v = Math.hypot(b.wvx, b.wvz);
+        b.wvx += (dx / l * v - b.wvx) * Math.min(1, dt * 4); b.wvz += (dz / l * v - b.wvz) * Math.min(1, dt * 4); b.vy += clamp((a.y - b.wy) * 3 - b.vy, -60, 60) * dt * 3;
+      }
+      b.wx += b.wvx * dt; b.wz += b.wvz * dt; b.wy += b.vy * dt;
+      // onde ele está no "corredor" (pra conferir acerto no chefão e nos prédios)
+      let mel = b.sG, md = 1e9;
+      for (let q = b.sG - 4; q <= b.sG + 14; q += 0.5) { const f = MAPA.fr(q), d = (b.wx - f[0]) ** 2 + (b.wz - f[1]) ** 2; if (d < md) { md = d; mel = q; } }
+      const f = MAPA.fr(mel); b.sG = mel;
+      b.x = (b.wx - f[0]) * -f[3] + (b.wz - f[1]) * f[2]; b.y = b.wy; b.z = ZS - (mel - sNow);
+      const lim = MAPA.meia(mel) + CI.CID.CALC;
+      if (Math.abs(b.x) > lim) { fora = true; if (impactos < 4) { impactos++; quebrarJanela(Math.sign(b.x) * lim, b.y, b.z, cb, true); } }
+    } else { b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; }
+    fora = fora || b.vida <= 0 || b.z < ZS - CFG.DIST_CHEFE - 70;
     if (!fora) {
       for (const pt of partes) {
         if (!(z0 > pt.z && b.z <= pt.z)) continue;
@@ -631,7 +649,7 @@ function posicionar(S, dist) {
   cam.position.copy(pN); cam.lookAt(alvoN); const qN = cam.quaternion.clone();
   cam.position.copy(pC); cam.lookAt(alvoC); const qC = cam.quaternion.clone();
   cam.position.lerpVectors(pN, pC, k); cam.quaternion.slerpQuaternions(qN, qC, k);
-  cam.fov = lerp(C.CAM.fov, CFG.CAM_FOV, k); cam.aspect = W / H; cam.near = lerp(20, 1, k); cam.far = lerp(3000, MAPA ? 1500 : 600, k); cam.updateProjectionMatrix();
+  cam.fov = lerp(C.CAM.fov, MAPA ? CIDADE.CAM_FOV : CFG.CAM_FOV, k); cam.aspect = W / H; cam.near = lerp(20, 1, k); cam.far = lerp(3000, MAPA ? 1500 : 600, k); cam.updateProjectionMatrix();
   if (cena.fog) { cena.fog.near = lerp(700, 120, k); cena.fog.far = lerp(1800, 420, k); }
   if (MAPA) MAPA.ceu.position.set(cam.position.x, MAPA.ceu.position.y, cam.position.z);
   // cenário
@@ -756,6 +774,11 @@ function posicionar(S, dist) {
   let nt = 0;
   for (const b of tiros) {
     if (nt >= 420) break;
+    if (b.mundo) {
+      const q = yawQ(Math.atan2(b.wvx, b.wvz)), cr = b.meu ? (b.tipo === 'z' ? 0x8fd3ff : b.tipo === 'm' ? 0x9dffb0 : 0xffc46a) : (b.tipo === 'z' ? 0x3f7fbf : b.tipo === 'm' ? 0x4f9f6a : 0xb07a3a);
+      const [sx, sy, sz] = b.tipo === 'z' ? [0.25 + b.larg * 0.12, 0.3, 7] : b.tipo === 'm' ? [0.45, 0.45, 1.8] : [0.35, 0.35, 3];
+      por(P.tiro, nt++, b.wx, b.wy, b.wz, sx, sy, sz, cr, q, true); continue;
+    }
     const x = bend(b.x, b.z);
     if (b.tipo === 'z') por(P.tiro, nt++, x, b.y, b.z, 0.25 + b.larg * 0.12, 0.3, 7, b.meu ? 0x8fd3ff : 0x3f7fbf);
     else if (b.tipo === 'm') por(P.tiro, nt++, x, b.y, b.z, 0.45, 0.45, 1.8, b.meu ? 0x9dffb0 : 0x4f9f6a);
@@ -770,7 +793,7 @@ const vP = { v: null };
 export function desenhar(ctx, S, alpha) {
   if (!ok || perdido || !cena) return false;
   dimensionar();
-  const dist = E ? (S.t - E.tIni) * CFG.VEL : 0;
+  const dist = E ? (S.t - E.tIni) * velAtual() : 0;
   tmpA.pos = null;
   posicionar(S, dist);
   ren.render(cena, cam);
