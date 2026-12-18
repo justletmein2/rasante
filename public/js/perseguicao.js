@@ -10,6 +10,7 @@
 // acaba é o jogo.js.
 import * as N3 from './nave3d.js';
 import * as C from './camera.js';
+import * as CI from './cidade3d.js';
 
 // ---------- números ajustáveis ----------
 export const CFG = {
@@ -39,7 +40,10 @@ export const CFG = {
   TIRO: 320,         // velocidade dos seus tiros
   KH: 1 / 45,        // quanto o dedo/seta precisa andar pra subir ou descer (por unidade da tela)
 };
-const COR_CHEFE = { fortaleza: 0xffa22e, tufao: 0x36e7ff, serpente: 0x7dff4a, mae: 0xc45bff };
+// câmera e distâncias da cidade (perseguição pelas ruas)
+const CIDADE = { CAM_ANG: 13, CAM_ALT: 13, CAM_DIST: 30, DIST_CHEFE: 78, RES: 2.0, CHAO: 15, GOMO_ESP: 8 };
+let MAPA = null, REMAP = null, s0 = 0;   // MAPA: a cidade (null nas outras paisagens); REMAP: corredor -> mundo
+const COR_CHEFE = { fortaleza: 0xffa22e, tufao: 0x36e7ff, serpente: 0x36e7ff, mae: 0xc45bff };
 const MODELO = { fortaleza: ['c_fortaleza', 54], tufao: ['c_tufao', 40], serpente: ['c_serp_cabeca', 19], mae: ['c_mae', 64] };
 // caixa (meia largura, meia altura) do chefão pra levar tiro, na perseguição
 const CAIXA = { fortaleza: [20, 7], tufao: [15, 7], serpente: [4.5, 4.5], mae: [24, 8] };
@@ -107,6 +111,7 @@ function ataquesEm(tipo, semente, etapa, tIni, tFim, t) {
 }
 
 // ---------- estado do módulo ----------
+let luzChefe = null; const camYaw = { v: null, t: 0 };
 let T = null, ren = null, cena = null, cam = null, perdido = false, ok = false;
 let W = 192, H = 340, lat = CFG.LAT, ALT = 34;
 // tela mais estreita (celular comprido): o quadro dos ataques encolhe por igual (largura, altura e tamanhos)
@@ -132,8 +137,9 @@ function criarRenderer() {
 }
 function dimensionar() {
   const p = C.params();
-  if (ren && (p.W !== W || p.H !== H || ren.domElement.width !== Math.round(p.W * CFG.RES))) {
-    W = p.W; H = p.H; ren.setSize(Math.round(W * CFG.RES), Math.round(H * CFG.RES), false);
+  const RES = MAPA ? CIDADE.RES : CFG.RES;
+  if (ren && (p.W !== W || p.H !== H || ren.domElement.width !== Math.round(p.W * RES))) {
+    W = p.W; H = p.H; ren.setSize(Math.round(W * RES), Math.round(H * RES), false);
   }
   W = p.W; H = p.H; ALT = C.CAM.ALT;
   lat = Math.min(CFG.LAT, 0.72 * CFG.CAM_DIST * Math.tan(CFG.CAM_FOV / 2 * Math.PI / 180) * W / H);
@@ -155,6 +161,7 @@ export async function preparar(d) {
     dimensionar();
     D = d;
     montarCena(d);
+    dimensionar();
     posicionar(estadoVazio(), 0);
     ren.compile(cena, cam);
     ok = true;
@@ -202,12 +209,21 @@ function montarCena(d) {
   liberar();
   cena = new T.Scene();
   const TM = TEMA3D[d.tema] || TEMA3D[0];
-  cena.background = new T.Color(TM.ceu);
-  cena.fog = new T.Fog(TM.ceu, 120, 420);
-  const [hc, hg, hi, sc, si] = TM.luz;
-  cena.add(new T.HemisphereLight(hc, hg, hi));
-  const sol = new T.DirectionalLight(sc, si); sol.position.set(-60, 120, 40); cena.add(sol); cena.add(sol.target);
-  cen = montarCenario(d.tema, TM, d.semente + d.etapa * 31);
+  MAPA = null; REMAP = null; luzChefe = null; camYaw.v = null; camYaw.t = 0;
+  if (d.tema === 3) {   // cidade: ruas em grade, sem névoa; as esquinas tampam a visão
+    cena.add(new T.HemisphereLight(0x7088c8, 0x1a1620, 2.2));
+    const lua = new T.DirectionalLight(0xb8c8f0, 1.3); lua.position.set(-40, 120, 60); cena.add(lua); cena.add(lua.target);
+    MAPA = CI.criar(T, cena, (d.semente + d.etapa * 31) >>> 0, C.CAM.ALT - CIDADE.CHAO, minha);
+    luzChefe = new T.PointLight(COR_CHEFE[d.tipo] || 0x40e0ff, 420, 90, 2); cena.add(luzChefe);
+    cen = null;
+  } else {
+    cena.background = new T.Color(TM.ceu);
+    cena.fog = new T.Fog(TM.ceu, 120, 420);
+    const [hc, hg, hi, sc, si] = TM.luz;
+    cena.add(new T.HemisphereLight(hc, hg, hi));
+    const sol = new T.DirectionalLight(sc, si); sol.position.set(-60, 120, 40); cena.add(sol); cena.add(sol.target);
+    cen = montarCenario(d.tema, TM, d.semente + d.etapa * 31);
+  }
   boss = montarChefe(d.tipo);
   montarPools();
   naves.clear();
@@ -369,14 +385,18 @@ function montarChefe(tipo) {
   const K = N3.clonar(nome);
   if (K) { B.K = K; B.escN = largJogo / (K.larg || 10); cena.add(K.raiz); }
   else { const m = new T.Mesh(minha(new T.BoxGeometry(largJogo, 8, 20)), minha(new T.MeshLambertMaterial({ color: 0x5a6070 }))); B.caixa = m; B.escN = 1; cena.add(m); }
-  if (tipo === 'serpente') B.gomos = inst(minha(new T.SphereGeometry(1, 10, 8)), minha(new T.MeshStandardMaterial({ color: 0x5f8a3a, metalness: 0.5, roughness: 0.4 })), 10, false);
+  if (tipo === 'serpente') {
+    const L = []; for (let j = 0; j < 10; j++) { const g = N3.clonar('c_serp_gomo'); if (!g) break; L.push(g); cena.add(g.raiz); }
+    if (L.length === 10) B.gomosK = L;
+    else B.gomos = inst(minha(new T.SphereGeometry(1, 10, 8)), minha(new T.MeshStandardMaterial({ color: 0x8a909a, metalness: 0.6, roughness: 0.35 })), 10, false);
+  }
   return B;
 }
 // posição do chefão na perseguição (tc = segundos desde o começo do estágio)
 const MOV = { fortaleza: [0.37, 0.23], tufao: [0.61, 0.43], serpente: [0.83, 0.57], mae: [0.29, 0.47] };
 function chefeAqui(tipo, tc, ZS) {
   const f = MOV[tipo] || MOV.fortaleza;
-  return [Math.sin(tc * f[0]) * 0.7 * lat, ALT + 6 + Math.sin(tc * f[1] + 1) * 0.45 * ALTV_, ZS - CFG.DIST_CHEFE];
+  return [Math.sin(tc * f[0]) * 0.7 * lat, ALT + 6 + Math.sin(tc * f[1] + 1) * 0.45 * ALTV_, ZS - (MAPA ? CIDADE.DIST_CHEFE : CFG.DIST_CHEFE)];
 }
 // partes do chefão que levam tiro: [x, y, z, meia largura, meia altura, multiplicador(x, y)]
 function partesChefe(tipo, tc, tau, ZS, maeAberta) {
@@ -386,7 +406,7 @@ function partesChefe(tipo, tc, tau, ZS, maeAberta) {
     return [{ x, y, z, hw, hh: hh2, mult: (bx, by) => !ab ? 0 : Math.hypot(bx - x, (by - y) * 2) < 8 ? 1.5 : 0.25, elipse: true }];
   }
   const L = [{ x, y, z, hw, hh: hh2, mult: () => 1 }];
-  if (tipo === 'serpente') for (let j = 1; j <= 10; j++) { const [gx, gy] = chefeAqui(tipo, tc - j * 0.17, ZS); L.push({ x: gx, y: gy, z: z - j * 5, hw: 3, hh: 3, mult: () => 0.3 }); }
+  if (tipo === 'serpente') for (let j = 1; j <= 10; j++) { const [gx, gy] = chefeAqui(tipo, tc - j * 0.17, ZS); L.push({ x: gx, y: gy, z: z - j * (MAPA ? CIDADE.GOMO_ESP : 5), hw: 3, hh: 3, mult: () => 0.3 }); }
   return L;
 }
 
@@ -411,8 +431,19 @@ function montarPools() {
   };
   P.planoItem = minha(new T.PlaneGeometry(1, 1));
 }
+const qYaw = { q: null, eixo: null };
+function yawQ(a) { if (!qYaw.q) { qYaw.q = new T.Quaternion(); qYaw.eixo = new T.Vector3(0, 1, 0); } return qYaw.q.setFromAxisAngle(qYaw.eixo, a); }
+// leva um objeto do corredor pro mundo da cidade (posição e, se girar, a direção da rua)
+function fixar(o, girar = true) {
+  if (!REMAP) return;
+  const w = REMAP(o.position.x, o.position.y, o.position.z); o.position.set(w[0], w[1], w[2]);
+  if (girar) o.quaternion.premultiply(yawQ(w[3]));
+}
+const qTmp = { q: null };
 function por(im, i, x, y, z, sx, sy, sz, cor, q) {
-  P.v.set(x, y, z); P.s.set(sx, sy, sz); P.m.compose(P.v, q || P.q.set(0, 0, 0, 1), P.s); im.setMatrixAt(i, P.m);
+  let qq = q || P.q.set(0, 0, 0, 1);
+  if (REMAP) { const w = REMAP(x, y, z); x = w[0]; z = w[2]; if (!qTmp.q) qTmp.q = new T.Quaternion(); qq = qTmp.q.copy(yawQ(w[3])).multiply(qq); }
+  P.v.set(x, y, z); P.s.set(sx, sy, sz); P.m.compose(P.v, qq, P.s); im.setMatrixAt(i, P.m);
   if (cor != null && im.instanceColor) im.setColorAt(i, typeof cor === 'number' ? P.cor.setHex(cor) : cor);
 }
 function fechar(im, n) { im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
@@ -553,19 +584,36 @@ const curva = d => curv * d * d;
 // posiciona tudo (k = mistura entre câmera normal e perseguição)
 function posicionar(S, dist) {
   const p = C.params(), k = S.k, ZS = E ? E.ZS : p.yRef, tc = E ? S.t - E.tIni : 0;
-  curv = CFG.CURVA * (Math.sin(tc * 0.21 + (D ? D.semente % 7 : 0)) * 0.8 + Math.sin(tc * 0.09 + 1.3) * 0.4) * k;
+  curv = MAPA ? 0 : CFG.CURVA * (Math.sin(tc * 0.21 + (D ? D.semente % 7 : 0)) * 0.8 + Math.sin(tc * 0.09 + 1.3) * 0.4) * k;
+  if (MAPA) { s0 = MAPA.S0 + dist; REMAP = (x, y, z) => { const w = MAPA.ponto(s0, x, ZS - z); return [w[0], y, w[1], w[2]]; }; MAPA.atualizar(s0); }
+  else REMAP = null;
   const bend = (x, z) => x + curva(Math.max(0, ZS - z));
   // câmera
   const eu = S.eu, mx = mapX(eu.x), my = altura(eu.h);
   const pN = new T.Vector3(0, ALT + p.hp, p.yRef + p.Y0), dN = new T.Vector3(0, -p.ca, -p.sa);
-  const ang = CFG.CAM_ANG * Math.PI / 180;
-  const pC = new T.Vector3(mx * CFG.CAM_SEGUE, ALT + CFG.CAM_ALT + (my - ALT) * CFG.CAM_SEGUE, ZS + CFG.CAM_DIST), dC = new T.Vector3(0, -Math.sin(ang), -Math.cos(ang));
+  const CA = MAPA ? CIDADE : CFG, ang = CA.CAM_ANG * Math.PI / 180;
+  const pC = new T.Vector3(mx * CFG.CAM_SEGUE, ALT + CA.CAM_ALT + (my - ALT) * CFG.CAM_SEGUE, ZS + CA.CAM_DIST), dC = new T.Vector3(0, -Math.sin(ang), -Math.cos(ang));
+  // na cidade, a câmera vai atrás pelos trilhos da rua e olha pra um ponto à frente no trajeto
+  const mundo = v => { if (!REMAP) return v; const w = REMAP(v.x, v.y, v.z); return v.set(w[0], w[1], w[2]); };
+  const alvoN = mundo(pN.clone().add(dN.clone().multiplyScalar(60)));
+  let alvoC;
+  if (MAPA) {   // câmera atrás da nave, virando com atraso suave nas esquinas (a nave fica sempre no quadro)
+    const agoraC = performance.now(), dtc = camYaw.t ? Math.min(0.1, (agoraC - camYaw.t) / 1000) : 1; camYaw.t = agoraC;
+    const w0 = REMAP(pC.x, ALT, ZS), alvoYaw = w0[3];
+    if (camYaw.v == null) camYaw.v = alvoYaw;
+    let dy = alvoYaw - camYaw.v; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); camYaw.v += dy * Math.min(1, dtc * 7);
+    const sy = Math.sin(camYaw.v), cy = Math.cos(camYaw.v), tras = CA.CAM_DIST, frente = 16, queda = Math.tan(ang) * (tras + frente);
+    pC.set(w0[0] + sy * tras, pC.y, w0[2] + cy * tras);
+    alvoC = new T.Vector3(w0[0] - sy * frente, pC.y - queda, w0[2] - cy * frente);
+  } else alvoC = pC.clone().add(dC.clone().multiplyScalar(60));
+  mundo(pN);
   cam.up.set(0, 1, 0);
-  cam.position.copy(pN); cam.lookAt(pN.clone().add(dN)); const qN = cam.quaternion.clone();
-  cam.position.copy(pC); cam.lookAt(pC.clone().add(dC)); const qC = cam.quaternion.clone();
+  cam.position.copy(pN); cam.lookAt(alvoN); const qN = cam.quaternion.clone();
+  cam.position.copy(pC); cam.lookAt(alvoC); const qC = cam.quaternion.clone();
   cam.position.lerpVectors(pN, pC, k); cam.quaternion.slerpQuaternions(qN, qC, k);
-  cam.fov = lerp(C.CAM.fov, CFG.CAM_FOV, k); cam.aspect = W / H; cam.near = lerp(20, 1, k); cam.far = lerp(3000, 600, k); cam.updateProjectionMatrix();
-  cena.fog.near = lerp(700, 120, k); cena.fog.far = lerp(1800, 420, k);
+  cam.fov = lerp(C.CAM.fov, CFG.CAM_FOV, k); cam.aspect = W / H; cam.near = lerp(20, 1, k); cam.far = lerp(3000, MAPA ? 1500 : 600, k); cam.updateProjectionMatrix();
+  if (cena.fog) { cena.fog.near = lerp(700, 120, k); cena.fog.far = lerp(1800, 420, k); }
+  if (MAPA) MAPA.ceu.position.set(cam.position.x, MAPA.ceu.position.y, cam.position.z);
   // cenário
   if (cen) atualizarCenario(cen, dist, ZS, curva, S.tempo);
   // aviões
@@ -579,10 +627,11 @@ function posicionar(S, dist) {
     let roll = (a.bank || 0) * 1.3, pitch = 0;
     if (a.giro && (!a.mn || a.mn === 'giro')) roll = a.giro * Math.PI * 2 * (a.giroDir || 1);
     if (a.giro && a.mn === 'looping') pitch = -a.giro * Math.PI * 2;
-    n.raiz.visible = true; n.raiz.position.set(x, y, z); n.raiz.rotation.set(pitch, 0, -roll); n.raiz.scale.setScalar(lerp(escN, escC, k));
+    if (MAPA) roll += clamp(-MAPA.curvatura(s0 + ZS - z) * 14, -0.9, 0.9) * k;
+    n.raiz.visible = true; n.raiz.position.set(x, y, z); n.raiz.rotation.set(pitch, 0, -roll); n.raiz.scale.setScalar(lerp(escN, escC, k)); fixar(n.raiz);
     if (n.K) N3.ajustarClone(n.K, { ...((a.kit || {}).vis || {}), cor: (a.kit || {}).cor, cor2: (a.kit || {}).cor2, tempo: S.tempo });
-    if (a.escudo) { n.escudo.visible = true; n.escudo.position.set(x, y, z); n.escudo.scale.setScalar(lerp(12, NAVE_ * 0.75, k)); }
-    if (a.eu) tmpA.pos = [x, y, z];
+    if (a.escudo) { n.escudo.visible = true; n.escudo.position.set(x, y, z); n.escudo.scale.setScalar(lerp(12, NAVE_ * 0.75, k)); fixar(n.escudo, false); }
+    if (a.eu) tmpA.pos = [n.raiz.position.x, n.raiz.position.y, n.raiz.position.z];
   }
   // chefão
   const ch = S.chefe;
@@ -594,8 +643,17 @@ function posicionar(S, dist) {
       const x = lerp(ch.x - W / 2, bend(cx, cz), k), y = lerp(ALT, cy, k), z = lerp(ch.y, cz, k);
       o.position.set(x, y, z); o.scale.setScalar(boss.escN * lerp(1, CFG.CHEFE, k));
       const yaw = boss.tipo === 'mae' ? 0 : Math.PI + (boss.tipo === 'serpente' ? Math.sin(tc * 0.83) * 0.4 * k : 0);
-      o.rotation.set(0, yaw, Math.sin(tc * 0.7) * 0.08 * k);
+      o.rotation.set(0, yaw, Math.sin(tc * 0.7) * 0.08 * k); fixar(o);
+      if (luzChefe) luzChefe.position.set(o.position.x, o.position.y + 6, o.position.z);
       if (boss.K) N3.ajustarClone(boss.K, { tempo: S.tempo, giro: boss.tipo === 'mae' ? -ch.tau * 0.8 : 0, ocultar: boss.tipo === 'mae' ? (ch.aberta ? ['Escudo', 'Tampa'] : ['Nucleo']) : undefined });
+      if (boss.gomosK) {
+        const es = boss.escN * lerp(1, CFG.CHEFE, k), esp = MAPA ? CIDADE.GOMO_ESP : 5;
+        boss.gomosK.forEach((G, j0) => {
+          const j = j0 + 1, g = ch.gomos[j0] || [ch.x, ch.y], [gx, gy, gz0] = chefeAqui('serpente', tc - j * 0.17, ZS), gz = gz0 - j * esp;
+          G.raiz.visible = true; G.raiz.position.set(lerp(g[0] - W / 2, bend(gx, gz), k), lerp(ALT, gy, k), lerp(g[1], gz, k)); G.raiz.rotation.set(0, Math.PI, 0); G.raiz.scale.setScalar(es * (1 - j * 0.03)); fixar(G.raiz);
+          N3.ajustarClone(G, { tempo: S.tempo + j * 0.3 });
+        });
+      }
       if (boss.gomos) {
         const es = boss.escN * lerp(1, CFG.CHEFE, k);
         for (let j = 1; j <= 10; j++) {
@@ -604,7 +662,7 @@ function posicionar(S, dist) {
         }
         fechar(boss.gomos, 10);
       }
-    } else if (boss.gomos) fechar(boss.gomos, 0);
+    } else { if (boss.gomos) fechar(boss.gomos, 0); if (boss.gomosK) boss.gomosK.forEach(G => { G.raiz.visible = false; }); }
   }
   // ajudantes (helicópteros, kamikazes): mesmo lugar do plano do jogo, na altura do seu avião
   let na = 0;
@@ -629,7 +687,7 @@ function posicionar(S, dist) {
     if (!mat) { const tx = minha(new T.CanvasTexture(it.img)); tx.colorSpace = T.SRGBColorSpace; tx.magFilter = T.NearestFilter; mat = minha(new T.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, toneMapped: false })); P.itemMat.set(it.img, mat); }
     m.material = mat; m.visible = true;
     const Xc = mapX(it.x), Zc = mapZ(it.y);
-    m.position.set(lerp(it.x - W / 2, bend(Xc, Zc), k), lerp(ALT, yAj, k), lerp(it.y, Zc, k)); m.quaternion.copy(cam.quaternion); m.scale.setScalar(lerp(10, 3.2, k));
+    m.position.set(lerp(it.x - W / 2, bend(Xc, Zc), k), lerp(ALT, yAj, k), lerp(it.y, Zc, k)); fixar(m, false); m.quaternion.copy(cam.quaternion); m.scale.setScalar(lerp(10, 3.2, k));
     ni++;
   }
   // raios da tempestade: coluna de aviso e o golpe
@@ -650,7 +708,7 @@ function posicionar(S, dist) {
       if (limpezas.some(lt => lt >= A.tL && lt < A.tC)) continue;
       const voando = S.t >= A.tL, pis = Math.floor(S.tempo * 10) % 2;
       // aviso: onde vai passar (no plano dos aviões) + quanto falta (o anel vai fechando)
-      if (S.t < A.tC) {
+      if (false && S.t < A.tC) {   // avisos desligados
         const falta = clamp((A.tC - S.t) / (CFG.VOO + CFG.AVISO), 0, 1);
         for (const q of A.partes) {
           if (q.f === 'o') { if (nv < 90) por(P.aviso, nv++, bend(q.u * lat, ZS), ALT + q.v * ALTV_, ZS, R_ORBE_ * (q.raio || 1) * (1 + falta * 1.2), R_ORBE_ * (q.raio || 1) * (1 + falta * 1.2), 1, pis ? 0xffffff : 0xff3b4e); }
@@ -660,7 +718,8 @@ function posicionar(S, dist) {
       if (!voando) continue;
       for (const pq of posAtaque(A, S.t, ZS, S.t - E.tIni)) {
         const q = pq.q, x = bend(pq.x, pq.z);
-        if (q.f === 'o') { if (no < 90) { const r = R_ORBE_ * (q.raio || 1); por(P.orbe, no, x, pq.y, pq.z, r * 0.7, r * 0.7, r * 0.7, 0xffffff); por(P.halo, no, x, pq.y, pq.z, r * 1.25, r * 1.25, r * 1.25, cor); no++; } }
+        if (pq.z > ZS + 3) continue;   // já passou dos aviões: some (não enche a tela)
+        if (q.f === 'o') { if (no < 90) { const r = R_ORBE_ * (q.raio || 1); por(P.orbe, no, x, pq.y, pq.z, r * 0.55, r * 0.55, r * 0.55, 0xe8fdff); por(P.halo, no, x, pq.y, pq.z, r * 1.15, r * 1.15, r * 1.15, cor); no++; } }
         else if (nb < 20) {
           const hz = q.f === 'h', sx = hz ? lat * 2.6 : R_BARRA_ * 1.4, sy = hz ? R_BARRA_ * 1.4 : ALTV_ * 2.8;
           por(P.barra, nb, x, pq.y, pq.z, sx, sy, 1.6, 0xffffff); por(P.barraHalo, nb, x, pq.y, pq.z, sx + 1.6, sy + 1.6, 2.6, cor); nb++;
@@ -700,7 +759,7 @@ export function desenhar(ctx, S, alpha) {
   const tela = (x, y, z) => { v.set(x, y, z).project(cam); if (v.z > 1) return null; return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H, F / Math.max(1, cam.position.distanceTo(P.v.set(x, y, z)))]; };
   ctx.globalCompositeOperation = 'lighter';
   for (const q of fx) {
-    const pt = tela(q.x + curva(Math.max(0, (E ? E.ZS : 0) - q.z)), q.y, q.z); if (!pt) continue;
+    const w = REMAP ? REMAP(q.x, q.y, q.z) : [q.x + curva(Math.max(0, (E ? E.ZS : 0) - q.z)), q.y, q.z], pt = tela(w[0], w[1], w[2]); if (!pt) continue;
     const a = q.vida / q.max;
     if (q.t === 'p') { ctx.globalAlpha = alpha * a; ctx.fillStyle = q.cor; const s = Math.max(1, 0.8 * pt[2]); ctx.fillRect(pt[0] - s / 2, pt[1] - s / 2, s, s); }
     else { const r = (1 - a) * 6 * q.tam * pt[2] + 2; ctx.globalAlpha = alpha * a; const g = ctx.createRadialGradient(pt[0], pt[1], 0, pt[0], pt[1], r); g.addColorStop(0, '#fff8d0'); g.addColorStop(0.4, q.cor); g.addColorStop(1, 'rgba(255,90,20,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(pt[0], pt[1], r, 0, 7); ctx.fill(); }
