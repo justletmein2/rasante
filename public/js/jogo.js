@@ -2138,4 +2138,12 @@ iniciar();
 
 // pra testes automáticos
 window.__rs = { esquivar, get HG() { return HG; }, abrirPorta, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
-if (RECORTE) setTimeout(() => toast('RECORTE DE TESTE: toque em Decolar · perseguição na cidade', 7000), 1500);
+if (RECORTE) {
+  setTimeout(() => toast('RECORTE DE TESTE: toque em Decolar · perseguição na cidade', 7000), 1500);
+  // diagnóstico no canto: versão e se o 3D ligou (se falhar, mostra o motivo)
+  const dg = Object.assign(document.createElement('div'), { id: 'diag' });
+  Object.assign(dg.style, { position: 'fixed', left: '4px', bottom: '2px', zIndex: 99, font: '10px monospace', color: '#9fe', background: 'rgba(0,0,0,.55)', padding: '1px 4px', pointerEvents: 'none', maxWidth: '96vw' });
+  document.body.appendChild(dg);
+  let gl = 'sem WebGL'; try { const c = document.createElement('canvas'); gl = c.getContext('webgl2') ? 'webgl2' : c.getContext('webgl') ? 'webgl1' : 'sem WebGL'; } catch {}
+  setInterval(() => { dg.textContent = `recorte v6 · ${gl} · naves 3D: ${N3.pronto('naveb') || N3.pronto('jatoa') ? 'ok' : 'não'}${N3.diag.perdido ? ' (perdido)' : ''}${N3.diag.erro ? ' · ' + N3.diag.erro : ''}${PS.erro() ? ' · perseg: ' + PS.erro() : ''}`; }, 700);
+}

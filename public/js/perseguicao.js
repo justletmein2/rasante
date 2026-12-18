@@ -127,6 +127,8 @@ const naves = new Map(); // uid -> { K, chave, escudo }
 let P = null;            // "pools" de malhas (tiros, ataques, avisos...)
 let tiros = [], fx = [], limpezas = [], limpos = new Set(), tPrev = null, ultTela = [0, 0];
 
+let erroPS = null;
+export const erro = () => erroPS || (perdido ? 'contexto 3D perdido' : null);
 export const pronto = () => ok && !perdido;
 export const falhou = () => perdido;
 
@@ -135,6 +137,7 @@ function criarRenderer() {
   ren = new T.WebGLRenderer({ canvas: c, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   ren.setPixelRatio(1); ren.outputColorSpace = T.SRGBColorSpace; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.0;
   c.addEventListener('webglcontextlost', e => { e.preventDefault(); perdido = true; ok = false; });
+  c.addEventListener('webglcontextrestored', () => { perdido = false; ok = !!cena; });
   cam = new T.PerspectiveCamera(CFG.CAM_FOV, W / H, 1, 3000);
 }
 function dimensionar() {
@@ -168,7 +171,7 @@ export async function preparar(d) {
     ren.compile(cena, cam);
     ok = true;
     return true;
-  } catch (e) { console.warn('perseguição 3D indisponível:', e); ok = false; return false; }
+  } catch (e) { console.warn('perseguição 3D indisponível:', e); erroPS = String(e && e.message || e).slice(0, 80); ok = false; return false; }
 }
 
 // ---------- montagem da cena ----------

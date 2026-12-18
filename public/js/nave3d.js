@@ -5,12 +5,16 @@ const modelos = {};           // nome -> { raiz, pintura: [materiais], luzes: [m
 const TAM = 224;              // pixels do quadradinho onde a nave é renderizada
 const VISTA = 5.2;            // meia-largura da vista (unidades do modelo)
 
+// diagnóstico (o recorte de teste mostra na tela): por que o 3D não ligou
+export const diag = { erro: null, perdido: false };
 async function iniciar() {
   if (carregando) return carregando;
   carregando = (async () => {
-    T = await import('./vendor/three-gltf.min.js');
+    try { T = await import('./vendor/three-gltf.min.js'); } catch (e) { diag.erro = 'three: ' + (e && e.message || e); throw e; }
     const c = document.createElement('canvas'); c.width = c.height = TAM;
-    ren = new T.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    c.addEventListener('webglcontextlost', e => { e.preventDefault(); diag.perdido = true; });
+    c.addEventListener('webglcontextrestored', () => { diag.perdido = false; });
+    try { ren = new T.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true }); } catch (e) { diag.erro = 'WebGL: ' + (e && e.message || e); throw e; }
     ren.setClearColor(0x000000, 0); ren.outputColorSpace = T.SRGBColorSpace; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 0.9;
     cena = new T.Scene();
     cena.add(new T.HemisphereLight(0xdfe9ff, 0x2a2f3a, 1.2));
