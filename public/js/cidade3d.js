@@ -168,6 +168,20 @@ function Montador() {
       for (let i = 0; i < n; i += 2) { const q = k => [cx + Math.cos(k / n * Math.PI * 2) * r, y1, cz + Math.sin(k / n * Math.PI * 2) * r]; face([[cx, y1, cz], q(i + 2), q(i + 1), q(i)], [0, 1, 0], c, null); }
     },
     plano(pts, c, uvs = null) { face(pts, [0, 1, 0], c, uvs); },
+    // quadrilátero em coordenadas locais com uma cor por canto (a normal sai dos próprios pontos)
+    quad(p, cols) {
+      const b = pos.length / 3, w = p.map(q => W(...q));
+      const ax = w[2][0] - w[0][0], ay = w[2][1] - w[0][1], az = w[2][2] - w[0][2], bx = w[3][0] - w[1][0], by = w[3][1] - w[1][1], bz = w[3][2] - w[1][2];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      for (let i = 0; i < 4; i++) { pos.push(...w[i]); nor.push(nx, ny, nz); cor.push(...cols[i]); uv.push(0.001, 0.001); }
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    },
+    // quadrilátero já em coordenadas do mundo (o rio que segue a curva), com textura
+    quadMundo(p, uvs) {
+      const b = pos.length / 3;
+      for (let i = 0; i < 4; i++) { pos.push(...p[i]); nor.push(0, 1, 0); cor.push(1, 1, 1); uv.push(...uvs[i]); }
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    },
     vazio: () => idx.length === 0,
     geo(T) {
       const g = new T.BufferGeometry();
@@ -354,3 +368,4 @@ export function criar(T, cena, sem, G, minha) {
     meia: s => TR.HW[Math.max(0, Math.min(TR.n - 1, Math.floor(s)))],
   };
 }
+export { Montador, hex, hh };

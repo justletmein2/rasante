@@ -11,6 +11,7 @@
 import * as N3 from './nave3d.js';
 import * as C from './camera.js';
 import * as CI from './cidade3d.js';
+import * as CA from './canion3d.js';
 
 // ---------- números ajustáveis ----------
 export const CFG = {
@@ -43,7 +44,7 @@ export const CFG = {
 };
 // câmera e distâncias da cidade (perseguição pelas ruas)
 const CIDADE = { VEL: 125, CAM_FOV: 68, CAM_ANG: 13, CAM_ALT: 13, CAM_DIST: 30, DIST_CHEFE: 78, RES: 2.0, CHAO: 15, GOMO_ESP: 8 };
-let MAPA = null, REMAP = null, s0 = 0;   // MAPA: a cidade (null nas outras paisagens); REMAP: corredor -> mundo
+let MAPA = null, REMAP = null, s0 = 0, CX = CIDADE;   // CX: números da paisagem atual (cidade + ajustes do cânion)   // MAPA: a cidade (null nas outras paisagens); REMAP: corredor -> mundo
 const COR_CHEFE = { fortaleza: 0xffa22e, tufao: 0x36e7ff, serpente: 0x36e7ff, mae: 0xc45bff };
 const MODELO = { fortaleza: ['c_fortaleza', 54], tufao: ['c_tufao', 40], serpente: ['c_serp_cabeca', 19], mae: ['c_mae', 64] };
 // caixa (meia largura, meia altura) do chefão pra levar tiro, na perseguição
@@ -56,7 +57,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 
 // 0 = câmera normal, 1 = câmera da perseguição
 export const ESPERA_SAIDA = 0.45;   // a fenda com o piloto abre antes da câmera começar a voltar
-const velAtual = () => MAPA ? CIDADE.VEL : CFG.VEL;
+const velAtual = () => MAPA ? CX.VEL : CFG.VEL;
 export function janela(t, tIni, tFim) {
   const T = CFG.TRANSICAO;
   if (t < tIni) return 0;
@@ -143,7 +144,7 @@ function criarRenderer() {
 }
 function dimensionar() {
   const p = C.params();
-  const RES = MAPA ? CIDADE.RES : CFG.RES;
+  const RES = MAPA ? CX.RES : CFG.RES;
   if (ren && (p.W !== W || p.H !== H || ren.domElement.width !== Math.round(p.W * RES))) {
     W = p.W; H = p.H; ren.setSize(Math.round(W * RES), Math.round(H * RES), false);
   }
@@ -216,13 +217,17 @@ function montarCena(d) {
   cena = new T.Scene();
   const TM = TEMA3D[d.tema] || TEMA3D[0];
   MAPA = null; REMAP = null; luzChefe = null; camYaw.v = null; camYaw.t = 0; camYaw.p = null;
-  if (d.tema === 3) {   // cidade: ruas em grade, sem névoa; as esquinas tampam a visão
-    cena.add(new T.HemisphereLight(0x7088c8, 0x1a1620, 2.2));
-    const lua = new T.DirectionalLight(0xb8c8f0, 1.3); lua.position.set(-40, 120, 60); cena.add(lua); cena.add(lua.target);
-    MAPA = CI.criar(T, cena, (d.semente + d.etapa * 31) >>> 0, C.CAM.ALT - CIDADE.CHAO, minha);
-    luzChefe = new T.PointLight(COR_CHEFE[d.tipo] || 0x40e0ff, 420, 90, 2); cena.add(luzChefe);
+  if (d.tema === 3 || d.tema === 1) {   // cidade (ruas tortas) e cânion: sem névoa, as curvas tampam a visão
+    if (d.tema === 3) {
+      cena.add(new T.HemisphereLight(0x7088c8, 0x1a1620, 2.2));
+      const lua = new T.DirectionalLight(0xb8c8f0, 1.3); lua.position.set(-40, 120, 60); cena.add(lua); cena.add(lua.target);
+    }
+    MAPA = (d.tema === 3 ? CI : CA).criar(T, cena, (d.semente + d.etapa * 31) >>> 0, C.CAM.ALT - CIDADE.CHAO, minha);
+    CX = MAPA.cam ? { ...CIDADE, ...MAPA.cam } : CIDADE;
+    luzChefe = new T.PointLight(COR_CHEFE[d.tipo] || 0x40e0ff, MAPA.luzChefe || 420, 90, 2); cena.add(luzChefe);
     cen = null;
   } else {
+    CX = CIDADE;
     cena.background = new T.Color(TM.ceu);
     cena.fog = new T.Fog(TM.ceu, 120, 420);
     const [hc, hg, hi, sc, si] = TM.luz;
@@ -404,9 +409,9 @@ function chefeAqui(tipo, tc, ZS) {
   const f = MOV[tipo] || MOV.fortaleza;
   if (tipo === 'serpente') {   // ondula como dragão chinês: a onda corre pelo corpo (os gomos usam tc atrasado)
     const ox = Math.sin(tc * 0.83) * 0.45 * lat + Math.sin(tc * 3.1) * 0.5 * lat, oy = Math.sin(tc * 3.1 + 1.3) * 0.75 * ALTV_ + Math.sin(tc * 0.57 + 1) * 0.3 * ALTV_;
-    return [ox, ALT + 6 + oy, ZS - (MAPA ? CIDADE.DIST_CHEFE : CFG.DIST_CHEFE)];
+    return [ox, ALT + 6 + oy, ZS - (MAPA ? CX.DIST_CHEFE : CFG.DIST_CHEFE)];
   }
-  return [Math.sin(tc * f[0]) * 0.7 * lat, ALT + 6 + Math.sin(tc * f[1] + 1) * 0.45 * ALTV_, ZS - (MAPA ? CIDADE.DIST_CHEFE : CFG.DIST_CHEFE)];
+  return [Math.sin(tc * f[0]) * 0.7 * lat, ALT + 6 + Math.sin(tc * f[1] + 1) * 0.45 * ALTV_, ZS - (MAPA ? CX.DIST_CHEFE : CFG.DIST_CHEFE)];
 }
 // partes do chefão que levam tiro: [x, y, z, meia largura, meia altura, multiplicador(x, y)]
 function partesChefe(tipo, tc, tau, ZS, maeAberta) {
@@ -416,7 +421,7 @@ function partesChefe(tipo, tc, tau, ZS, maeAberta) {
     return [{ x, y, z, hw, hh: hh2, mult: (bx, by) => !ab ? 0 : Math.hypot(bx - x, (by - y) * 2) < 8 ? 1.5 : 0.25, elipse: true }];
   }
   const L = [{ x, y, z, hw, hh: hh2, mult: () => 1 }];
-  if (tipo === 'serpente') for (let j = 1; j <= 10; j++) { const [gx, gy] = chefeAqui(tipo, tc - j * 0.17, ZS); L.push({ x: gx, y: gy, z: z - j * (MAPA ? CIDADE.GOMO_ESP : 5), hw: 3, hh: 3, mult: () => 0.3 }); }
+  if (tipo === 'serpente') for (let j = 1; j <= 10; j++) { const [gx, gy] = chefeAqui(tipo, tc - j * 0.17, ZS); L.push({ x: gx, y: gy, z: z - j * (MAPA ? CX.GOMO_ESP : 5), hw: 3, hh: 3, mult: () => 0.3 }); }
   return L;
 }
 
@@ -519,6 +524,7 @@ function addFx(o) {
 }
 // tiro na janela: clarão, estilhaços de vidro caindo, papéis flutuando (e o barulhinho de vidro)
 function quebrarJanela(x, y, z, cb, grande = false) {
+  if (MAPA && MAPA.tipo === 'canion') return quebrarRocha(x, y, z, cb, grande);
   const s = -Math.sign(x);   // pra fora da fachada (pro meio da rua)
   addFx({ t: 'exp', x, y, z, vida: grande ? 0.6 : 0.35, max: grande ? 0.6 : 0.35, tam: grande ? 1.6 : 0.7, cor: '#ffb347' });
   if (grande) for (let i = 0; i < 6; i++) addFx({ t: 'p', x, y, z, vx: s * (6 + Math.random() * 16), vy: 4 + Math.random() * 14, vz: (Math.random() - 0.5) * 14, g: 30, vida: 0.5 + Math.random() * 0.4, max: 0.9, cor: Math.random() < 0.5 ? '#ffb347' : '#ff6a1a', tam: 1.1 });
@@ -526,6 +532,15 @@ function quebrarJanela(x, y, z, cb, grande = false) {
   for (let i = 0; i < 6; i++) addFx({ t: 'p', x, y, z: z + (Math.random() - 0.5) * 3, vx: s * (2 + Math.random() * 6), vy: 3 + Math.random() * 5, vz: (Math.random() - 0.5) * 6, g: 5, arrasto: 1.6, vida: 1.6 + Math.random() * 1.2, max: 2.8, cor: Math.random() < 0.8 ? '#f4f1e8' : '#e8e0c8', tam: 1.5, papel: true });
   const ag = performance.now();
   if (cb && cb.som && ag - ultVidro > 110) { ultVidro = ag; cb.som('vidro'); if (Math.random() < 0.06) cb.som('alarme'); }
+}
+// tiro na parede do cânion: estouro, lascas de pedra caindo e nuvem de poeira
+function quebrarRocha(x, y, z, cb, grande) {
+  const s = -Math.sign(x);
+  addFx({ t: 'exp', x, y, z, vida: grande ? 0.55 : 0.35, max: grande ? 0.55 : 0.35, tam: grande ? 1.5 : 0.7, cor: '#ffb347' });
+  for (let i = 0; i < 12; i++) addFx({ t: 'p', x, y, z: z + (Math.random() - 0.5) * 2, vx: s * (4 + Math.random() * 12), vy: 3 + Math.random() * 10, vz: (Math.random() - 0.5) * 10, g: 40, vida: 0.7 + Math.random() * 0.5, max: 1.2, cor: ['#a8502e', '#c46a3c', '#7a3a22'][i % 3], tam: 1 });
+  for (let i = 0; i < 5; i++) addFx({ t: 'p', x, y, z: z + (Math.random() - 0.5) * 3, vx: s * (1 + Math.random() * 3), vy: 1 + Math.random() * 3, vz: (Math.random() - 0.5) * 3, g: -0.5, arrasto: 1.2, vida: 1.2 + Math.random() * 0.8, max: 2, cor: '#e2c49a', tam: 3.2, poeira: true });
+  const ag = performance.now();
+  if (cb && cb.som && ag - ultVidro > 140) { ultVidro = ag; cb.som('boom', 0.35); }
 }
 function faisca(x, y, z, cor, n = 4, vel = 14) {
   for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, b = Math.random() * Math.PI - Math.PI / 2; addFx({ t: 'p', x, y, z, vx: Math.cos(a) * Math.cos(b) * vel, vy: Math.sin(b) * vel, vz: Math.sin(a) * Math.cos(b) * vel, vida: 0.25 + Math.random() * 0.2, max: 0.45, cor }); }
@@ -567,7 +582,7 @@ export function atualizar(dt, S, cb) {
       for (let q = b.sG - 4; q <= b.sG + 14; q += 0.5) { const f = MAPA.fr(q), d = (b.wx - f[0]) ** 2 + (b.wz - f[1]) ** 2; if (d < md) { md = d; mel = q; } }
       const f = MAPA.fr(mel); b.sG = mel;
       b.x = (b.wx - f[0]) * -f[3] + (b.wz - f[1]) * f[2]; b.y = b.wy; b.z = ZS - (mel - sNow);
-      const lim = MAPA.meia(mel) + CI.CID.CALC;
+      const lim = MAPA.parede ? MAPA.parede(mel) : MAPA.meia(mel) + CI.CID.CALC;
       if (Math.abs(b.x) > lim) { fora = true; if (impactos < 4) { impactos++; quebrarJanela(Math.sign(b.x) * lim, b.y, b.z, cb, true); } }
     } else { b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; }
     fora = fora || b.vida <= 0 || b.z < ZS - CFG.DIST_CHEFE - 70;
@@ -635,14 +650,14 @@ const curva = d => curv * d * d;
 function posicionar(S, dist) {
   const p = C.params(), k = S.k, ZS = E ? E.ZS : p.yRef, tc = E ? S.t - E.tIni : 0;
   curv = MAPA ? 0 : CFG.CURVA * (Math.sin(tc * 0.21 + (D ? D.semente % 7 : 0)) * 0.8 + Math.sin(tc * 0.09 + 1.3) * 0.4) * k;
-  if (MAPA) { s0 = MAPA.S0 + dist; REMAP = (x, y, z) => { const w = MAPA.ponto(s0, x, ZS - z); return [w[0], y, w[1], w[2]]; }; MAPA.atualizar(s0); }
+  if (MAPA) { s0 = MAPA.S0 + dist; REMAP = (x, y, z) => { const w = MAPA.ponto(s0, x, ZS - z); return [w[0], y, w[1], w[2]]; }; MAPA.atualizar(s0, S.tempo); }
   else REMAP = null;
   const bend = (x, z) => x + curva(Math.max(0, ZS - z));
   // câmera
   const eu = S.eu, mx = mapX(eu.x), my = altura(eu.h);
   const pN = new T.Vector3(0, ALT + p.hp, p.yRef + p.Y0), dN = new T.Vector3(0, -p.ca, -p.sa);
-  const CA = MAPA ? CIDADE : CFG, ang = CA.CAM_ANG * Math.PI / 180;
-  const pC = new T.Vector3(mx * CFG.CAM_SEGUE, ALT + CA.CAM_ALT + (my - ALT) * CFG.CAM_SEGUE, ZS + CA.CAM_DIST), dC = new T.Vector3(0, -Math.sin(ang), -Math.cos(ang));
+  const CA_ = MAPA ? CX : CFG, ang = CA_.CAM_ANG * Math.PI / 180;
+  const pC = new T.Vector3(mx * CFG.CAM_SEGUE, ALT + CA_.CAM_ALT + (my - ALT) * CFG.CAM_SEGUE, ZS + CA_.CAM_DIST), dC = new T.Vector3(0, -Math.sin(ang), -Math.cos(ang));
   // na cidade, a câmera vai atrás pelos trilhos da rua e olha pra um ponto à frente no trajeto
   const mundo = v => { if (!REMAP) return v; const w = REMAP(v.x, v.y, v.z); return v.set(w[0], w[1], w[2]); };
   const alvoN = mundo(pN.clone().add(dN.clone().multiplyScalar(60)));
@@ -652,7 +667,7 @@ function posicionar(S, dist) {
     const w0 = REMAP(pC.x, ALT, ZS), alvoYaw = w0[3];
     if (camYaw.v == null) camYaw.v = alvoYaw;
     let dy = alvoYaw - camYaw.v; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); camYaw.v += dy * Math.min(1, dtc * 5);
-    const sy = Math.sin(camYaw.v), cy = Math.cos(camYaw.v), tras = CA.CAM_DIST, frente = 16, queda = Math.tan(ang) * (tras + frente);
+    const sy = Math.sin(camYaw.v), cy = Math.cos(camYaw.v), tras = CA_.CAM_DIST, frente = 16, queda = Math.tan(ang) * (tras + frente);
     // balanço de "câmera na mão" + tranco quando algo explode
     const tt = agoraC / 1000, sacode = Math.min(1.2, fx.length / 60);
     const bx = Math.sin(tt * 1.3) * 0.9 + Math.sin(tt * 3.7) * 0.3 + (Math.random() - 0.5) * sacode, by = Math.sin(tt * 0.9 + 1) * 0.7 + (Math.random() - 0.5) * sacode * 0.6;
@@ -666,7 +681,7 @@ function posicionar(S, dist) {
     pC.copy(camYaw.p).add(nave); alvoC = camYaw.a.clone().add(nave);
     // nunca deixa a câmera entrar num prédio: se ela saiu da rua (na esquina), puxa de volta pra dentro
     { let mq = s0, md = 1e9; for (let q = s0 - 70; q <= s0 + 10; q += 1) { const f = MAPA.fr(q), d = (pC.x - f[0]) ** 2 + (pC.z - f[1]) ** 2; if (d < md) { md = d; mq = q; } }
-      const f = MAPA.fr(mq), dx = pC.x - f[0], dz = pC.z - f[1], d = Math.hypot(dx, dz), lim = MAPA.meia(mq) + 1.5;
+      const f = MAPA.fr(mq), dx = pC.x - f[0], dz = pC.z - f[1], d = Math.hypot(dx, dz), lim = MAPA.meia(mq) + (MAPA.tipo === 'canion' ? 0 : 1.5);
       if (d > lim) { pC.x = f[0] + dx / d * lim; pC.z = f[1] + dz / d * lim; } }
   } else alvoC = pC.clone().add(dC.clone().multiplyScalar(60));
   mundo(pN);
@@ -674,7 +689,7 @@ function posicionar(S, dist) {
   cam.position.copy(pN); cam.lookAt(alvoN); const qN = cam.quaternion.clone();
   cam.position.copy(pC); cam.lookAt(alvoC); const qC = cam.quaternion.clone();
   cam.position.lerpVectors(pN, pC, k); cam.quaternion.slerpQuaternions(qN, qC, k);
-  cam.fov = lerp(C.CAM.fov, MAPA ? CIDADE.CAM_FOV : CFG.CAM_FOV, k); cam.aspect = W / H; cam.near = lerp(20, 1, k); cam.far = lerp(3000, MAPA ? 1500 : 600, k); cam.updateProjectionMatrix();
+  cam.fov = lerp(C.CAM.fov, MAPA ? CX.CAM_FOV : CFG.CAM_FOV, k); cam.aspect = W / H; cam.near = lerp(20, 1, k); cam.far = lerp(3000, MAPA ? 1500 : 600, k); cam.updateProjectionMatrix();
   if (cena.fog) { cena.fog.near = lerp(700, 120, k); cena.fog.far = lerp(1800, 420, k); }
   if (MAPA) MAPA.ceu.position.set(cam.position.x, MAPA.ceu.position.y, cam.position.z);
   // cenário
@@ -707,14 +722,14 @@ function posicionar(S, dist) {
       o.position.set(x, y, z); o.scale.setScalar(boss.escN * lerp(1, CFG.CHEFE, k));
       let yaw = boss.tipo === 'mae' ? 0 : Math.PI, pit = 0;
       if (boss.tipo === 'serpente') {   // a cabeça acompanha a curva do corpo
-        const esp = MAPA ? CIDADE.GOMO_ESP : 5, [x1, y1] = chefeAqui('serpente', tc - 0.17, ZS);
+        const esp = MAPA ? CX.GOMO_ESP : 5, [x1, y1] = chefeAqui('serpente', tc - 0.17, ZS);
         yaw += Math.atan2(cx - x1, esp) * k; pit = -Math.atan2(cy - y1, esp) * k;
       }
       o.rotation.set(pit, yaw, Math.sin(tc * 0.7) * 0.08 * k); fixar(o);
       if (luzChefe) luzChefe.position.set(o.position.x, o.position.y + 6, o.position.z);
       if (boss.K) N3.ajustarClone(boss.K, { tempo: S.tempo, giro: boss.tipo === 'mae' ? -ch.tau * 0.8 : 0, ocultar: boss.tipo === 'mae' ? (ch.aberta ? ['Escudo', 'Tampa'] : ['Nucleo']) : undefined });
       if (boss.gomosK) {
-        const es = boss.escN * lerp(1, CFG.CHEFE, k), esp = MAPA ? CIDADE.GOMO_ESP : 5;
+        const es = boss.escN * lerp(1, CFG.CHEFE, k), esp = MAPA ? CX.GOMO_ESP : 5;
         boss.gomosK.forEach((G, j0) => {
           const j = j0 + 1, g = ch.gomos[j0] || [ch.x, ch.y], [gx, gy, gz0] = chefeAqui('serpente', tc - j * 0.17, ZS), gz = gz0 - j * esp;
           G.raiz.visible = true; G.raiz.position.set(lerp(g[0] - W / 2, bend(gx, gz), k), lerp(ALT, gy, k), lerp(g[1], gz, k)); const [xa, ya] = chefeAqui('serpente', tc - (j - 1) * 0.17, ZS), [xb, yb] = chefeAqui('serpente', tc - (j + 1) * 0.17, ZS); G.raiz.rotation.set(-Math.atan2(ya - yb, esp * 2) * k, Math.PI + Math.atan2(xa - xb, esp * 2) * k, 0); G.raiz.scale.setScalar(es * (1 - j * 0.03)); fixar(G.raiz);
@@ -833,7 +848,7 @@ export function desenhar(ctx, S, alpha) {
   for (const q of fx) {
     const w = q.w ? [q.x, q.y, q.z] : REMAP ? REMAP(q.x, q.y, q.z) : [q.x + curva(Math.max(0, (E ? E.ZS : 0) - q.z)), q.y, q.z], pt = tela(w[0], w[1], w[2]); if (!pt) continue;
     const a = q.vida / q.max;
-    if (q.t === 'p') { ctx.globalAlpha = alpha * Math.min(1, a * 1.5); ctx.fillStyle = q.cor; const s = Math.max(1, 0.8 * pt[2] * (q.tam || 1)); if (q.papel) { const w = Math.abs(Math.sin(q.vida * 9)) * s + 0.5; ctx.fillRect(pt[0] - w / 2, pt[1] - s * 0.35, w, s * 0.7); } else ctx.fillRect(pt[0] - s / 2, pt[1] - s / 2, s, s); }
+    if (q.t === 'p') { ctx.globalAlpha = alpha * Math.min(1, a * 1.5); ctx.fillStyle = q.cor; const s = Math.max(1, 0.8 * pt[2] * (q.tam || 1)); if (q.papel) { const w = Math.abs(Math.sin(q.vida * 9)) * s + 0.5; ctx.fillRect(pt[0] - w / 2, pt[1] - s * 0.35, w, s * 0.7); } else if (q.poeira) { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = alpha * a * 0.45; ctx.beginPath(); ctx.arc(pt[0], pt[1], s * (1.6 - a), 0, 7); ctx.fill(); ctx.globalCompositeOperation = 'lighter'; } else ctx.fillRect(pt[0] - s / 2, pt[1] - s / 2, s, s); }
     else { const r = (1 - a) * 6 * q.tam * pt[2] + 2; ctx.globalAlpha = alpha * a; const g = ctx.createRadialGradient(pt[0], pt[1], 0, pt[0], pt[1], r); g.addColorStop(0, '#fff8d0'); g.addColorStop(0.4, q.cor); g.addColorStop(1, 'rgba(255,90,20,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(pt[0], pt[1], r, 0, 7); ctx.fill(); }
   }
   ctx.restore(); ctx.imageSmoothingEnabled = sm;
