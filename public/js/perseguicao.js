@@ -414,7 +414,20 @@ function chefeAqui(tipo, tc, ZS) {
     const ox = Math.sin(tc * 0.83) * 0.45 * lat + Math.sin(tc * 3.1) * 0.5 * lat, oy = Math.sin(tc * 3.1 + 1.3) * 0.75 * ALTV_ + Math.sin(tc * 0.57 + 1) * 0.3 * ALTV_;
     return [ox, ALT + 6 + oy, ZS - (MAPA ? CX.DIST_CHEFE : CFG.DIST_CHEFE)];
   }
-  return [Math.sin(tc * f[0]) * 0.7 * lat, ALT + 6 + Math.sin(tc * f[1] + 1) * 0.45 * ALTV_, ZS - (MAPA ? CX.DIST_CHEFE : CFG.DIST_CHEFE)];
+  // voo solto, de helicóptero: várias ondas de ritmos diferentes somadas (nunca repete igual), sobe e desce bastante,
+  // chega mais perto e se afasta; a inclinação vem da velocidade (veja inclChefe)
+  const a = AMP_CHEFE[tipo] || 1;
+  const x = (0.5 * Math.sin(tc * f[0]) + 0.25 * Math.sin(tc * f[0] * 2.3 + 1.7) + 0.12 * Math.sin(tc * 1.9 + 0.4)) * lat * a;
+  const y = ALT + 5 + (0.55 * Math.sin(tc * f[1] + 1) + 0.3 * Math.sin(tc * f[1] * 2.7 + 2.1) + 0.12 * Math.sin(tc * 2.3)) * ALTV_ * a;
+  const z = ZS - (MAPA ? CX.DIST_CHEFE : CFG.DIST_CHEFE) + (9 * Math.sin(tc * 0.29 + 0.5) + 3 * Math.sin(tc * 0.83)) * a;
+  return [x, y, z];
+}
+const AMP_CHEFE = { fortaleza: 0.6, tufao: 1, mae: 0.8 };
+// inclinação do chefão pela velocidade: deita pro lado da curva, abaixa o nariz quando acelera, levanta quando sobe
+function inclChefe(tipo, tc, ZS) {
+  const A = chefeAqui(tipo, tc - 0.06, ZS), B = chefeAqui(tipo, tc + 0.06, ZS), vx = (B[0] - A[0]) / 0.12, vy = (B[1] - A[1]) / 0.12, vz = (B[2] - A[2]) / 0.12;
+  const forte = tipo === 'tufao' ? 1 : 0.6;
+  return { roll: clamp(-vx * 0.05, -0.55, 0.55) * forte, pit: (clamp(vy * 0.03, -0.3, 0.3) + clamp(vz * 0.025, -0.25, 0.25)) * forte, yaw: clamp(vx * 0.02, -0.25, 0.25) * forte };
 }
 // partes do chefão que levam tiro: [x, y, z, meia largura, meia altura, multiplicador(x, y)]
 function partesChefe(tipo, tc, tau, ZS, maeAberta) {
@@ -756,7 +769,9 @@ function posicionar(S, dist) {
         const esp = MAPA ? CX.GOMO_ESP : 5, [x1, y1] = chefeAqui('serpente', tc - 0.17, ZS);
         yaw += Math.atan2(cx - x1, esp) * k; pit = -Math.atan2(cy - y1, esp) * k;
       }
-      o.rotation.set(pit, yaw, Math.sin(tc * 0.7) * 0.08 * k); fixar(o);
+      let roll = Math.sin(tc * 0.7) * 0.08 * k;
+      if (boss.tipo !== 'serpente') { const I = inclChefe(boss.tipo, tc, ZS); pit += I.pit * k; yaw += I.yaw * k; roll = I.roll * k + Math.sin(tc * 1.7) * 0.03 * k; }
+      o.rotation.set(pit, yaw, roll); fixar(o);
       if (luzChefe) luzChefe.position.set(o.position.x, o.position.y + 6, o.position.z);
       if (boss.K) N3.ajustarClone(boss.K, { tempo: S.tempo, giro: boss.tipo === 'mae' ? -ch.tau * 0.8 : 0, ocultar: boss.tipo === 'mae' ? (ch.aberta ? ['Escudo', 'Tampa'] : ['Nucleo']) : undefined });
       if (boss.gomosK) {

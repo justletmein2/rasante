@@ -313,15 +313,19 @@ export function criar(T, cena, sem, G, minha, estilo = 'canion') {
       if (!folgaOk(u0, s * zf, u1)) break;
       // faixa de rocha escura na base do andar (não no primeiro, que nasce na água)
       let yb = y;
-      if (i > 0) { const rb = 1.2 + hh(sR, i, 30) * 2.2, [a, b] = face(zf, 0.5); rocha(M.r, u0, u1, y, y + rb, a, b, 0.35, sR * 3 + i, ROCHA_G[i % 3]); yb = y + rb * 0.85; }
+      if (i > 0) { const rb = 2.4 + hh(sL, i, 30) * 3 + (hh(sR, i, 31) - 0.5) * 0.8, [a, b] = face(zf, 0.4); rocha(M.r, u0, u1, y, y + rb, a, b, 0.6, sR * 3 + i, ROCHA_G[i % 3]); yb = y + rb * 0.85; }
       // corpo de gelo: 2-3 colunas verticais de cristal, cada uma um pouco mais pra frente ou pra trás
       const n = 2 + Math.floor(hh(sR, i, 32) * 2), cor = gradGelo(yb, y + h, sR * 7 + i);
+      // veio de terra atravessando o gelo no meio do andar
+      if (hh(sL, i, 36) < 0.55) { const ym = yb + h * (0.35 + hh(sL, i, 37) * 0.3), th = 0.8 + hh(sL, i, 38) * 1.6, [a, b] = face(zf, -0.25); rocha(M.r, u0, u1, ym, ym + th, a, b, 0.4, sR * 17 + i, ROCHA_G[(i + 1) % 3]); }
       for (let q = 0; q < n; q++) {
         const ua = u0 + (u1 - u0) * q / n, ub = u0 + (u1 - u0) * (q + 1) / n + 0.15, zz = (hh(sR, i * 7 + q, 33) - 0.5) * 2.2;
-        const [a, b] = face(zf, zz); rocha(M.r, ua, ub, yb, y + h + 0.3, a, b, 1.3, sR * 11 + i * 5 + q, cor);
+        const terra = hh(sR, i * 7 + q, 39) < 0.18;   // às vezes a coluna é de rocha/terra em vez de gelo
+        const [a, b] = face(zf, zz + (terra ? 0.5 : 0)); rocha(M.r, ua, ub, yb, y + h + 0.3, a, b, 1.3, sR * 11 + i * 5 + q, terra ? ROCHA_G[(i + q) % 3] : cor);
       }
       // tampa de neve grossa, passando um pouco da beira, com pingentes embaixo
       const yt = y + h + 0.5, gro = 1.1 + hh(sL, i, 35) * 0.7, [a, b] = face(zf, -1.1);
+      { const [a2, b2] = face(zf, -0.5); rocha(M.r, u0, u1, yt - 1.4, yt - 0.5, a2, b2, 0.3, sR * 19 + i, hex('#4a3e34')); }   // terra embaixo da neve
       rocha(M.l, u0 - 0.3, u1 + 0.3, yt - 0.7, yt + gro, a, b, 0.6, sR * 13 + i, (yy) => yy > yt + gro - 0.3 ? AREIA : NEVE_LADO);
       if (hh(sR, i, 19) < 0.7) pingentes(M.l, u0, u1, yt - 0.7, s * (zf - 0.85), sR * 5 + i);
       if (hh(sR, i, 14) < 0.35) mato(M.l, (u0 + u1) / 2 + (hh(sR, i, 15) - 0.5) * 4, yt + gro, s * (zf + 1.5 + hh(sR, i, 16) * 2), sR + i);
@@ -384,21 +388,31 @@ export function criar(T, cena, sem, G, minha, estilo = 'canion') {
       const du = 3.6 + 1.2 * t * t + (hh(k, i, 53) - 0.5) * 0.5;
       sec.push({ z, yb: Math.max(G - 0.5, yb), yt, du });
     }
-    const cT = hex('#c6ecfb'), cB = hex('#3f96d0'), cF = hex('#78c2ea'), cF2 = hex('#5aaee0');
+    const cT = hex('#c6ecfb'), cB = hex('#3f96d0'), cF = hex('#78c2ea'), cF2 = hex('#5aaee0'), cM = hex('#9ad8f4');
+    // seção lapidada de 6 lados (q = pra frente/trás, v = 0 barriga .. 1 topo), cada uma um pouco torta
+    const PERF = [[-1, 0.32], [-0.45, 0], [0.5, 0], [1, 0.36], [0.62, 1], [-0.55, 1]], CORF = [cF2, cB, cF2, cM, cT, cF];
+    const pontos = sec.map((S, i) => PERF.map(([q, v], m) => {
+      const jq = (hh(k * 3 + i, m, 57) - 0.5) * 0.45, jv = (hh(k * 3 + i, m, 58) - 0.5) * 0.3;
+      return [u + (q + jq) * S.du, S.yb + Math.max(0, Math.min(1, v + jv)) * (S.yt - S.yb), S.z + (hh(k * 3 + i, m, 59) - 0.5) * 1.4];
+    }));
     for (let i = 0; i < N; i++) {
-      const a = sec[i], b = sec[i + 1];
-      const A = (q, y) => [u + q * a.du, y, a.z], B = (q, y) => [u + q * b.du, y, b.z];
-      M.g.quad([A(-1, a.yt), A(1, a.yt), B(1, b.yt), B(-1, b.yt)], [cT, cT, cT, cT]);           // topo
-      M.g.quad([A(-1, a.yb), B(-1, b.yb), B(1, b.yb), A(1, a.yb)], [cB, cB, cB, cB]);           // barriga
-      M.g.quad([A(-1, a.yb), A(-1, a.yt), B(-1, b.yt), B(-1, b.yb)], [cF, cT, cT, cF]);         // frente
-      M.g.quad([A(1, a.yb), B(1, b.yb), B(1, b.yt), A(1, a.yt)], [cF2, cF2, cT, cT]);           // trás
+      const a = pontos[i], b = pontos[i + 1];
+      for (let m = 0; m < 6; m++) { const m2 = (m + 1) % 6, c = CORF[m]; M.g.quad([a[m], a[m2], b[m2], b[m]], [c, c, c, c]); }
       // neve em parte do topo
-      if (hh(k, i, 54) < 0.55) { const nv = AREIA; M.l.quad([A(-0.8, a.yt + 0.35), A(0.85, a.yt + 0.3), B(0.85, b.yt + 0.3), B(-0.8, b.yt + 0.35)], [nv, nv, nv, nv]); }
+      if (hh(k, i, 54) < 0.5) { const nv = AREIA, up = p => [p[0], p[1] + 0.35, p[2]]; M.l.quad([up(a[5]), up(a[4]), up(b[4]), up(b[5])], [nv, nv, nv, nv]); }
+    }
+    // lascas: pontas de gelo saindo da superfície do arco
+    for (let c = 0; c < 14; c++) {
+      const i = 1 + Math.floor(hh(k, c, 60) * (N - 2)), m = Math.floor(hh(k, c, 61) * 6), a = pontos[i], b = pontos[i + 1], m2 = (m + 1) % 6;
+      const ctr = [0, 1, 2].map(e => (a[m][e] + a[m2][e] + b[m][e] + b[m2][e]) / 4), mid = [0, 1, 2].map(e => (a[m][e] + a[m2][e] + b[m][e] + b[m2][e] + a[(m + 3) % 6][e] + b[(m + 3) % 6][e]) / 6);
+      const dir = [0, 1, 2].map(e => ctr[e] - mid[e]), l = Math.hypot(...dir) || 1, sz = 0.6 + hh(k, c, 62) * 1.1, ponta = ctr.map((v, e) => v + dir[e] / l * sz * 1.6);
+      const base = [0, 1, 2].map(q => { const ang = q * 2.1 + hh(k, c, 63) * 3; return [ctr[0] + Math.cos(ang) * sz, ctr[1] + Math.sin(ang) * sz * 0.6, ctr[2] + Math.sin(ang + 1) * sz]; });
+      for (let q = 0; q < 3; q++) M.g.quad([base[q], base[(q + 1) % 3], ponta, ponta], [cM, cM, cT, cT]);
     }
     // rachaduras brancas e bolhas presas dentro do gelo
     const branco = [1, 1, 1];
     for (let c = 0; c < 5; c++) {
-      const i = 2 + Math.floor(hh(k, c, 55) * (N - 4)), a = sec[i], b = sec[i + 1], ym = (a.yb + a.yt) / 2, l = 0.6 + hh(k, c, 56) * 1.2;
+      const i = 2 + Math.floor(hh(k, c, 55) * (N - 4)), a = sec[i], b = sec[i + 1], ym = (a.yb + a.yt) / 2, l = 0.6 + hh(k, c, 56) * 1.2;   // (só a forma; a cor branca dá a rachadura)
       M.g.quad([[u - 1.5, ym - l, a.z], [u + 1.2, ym - l * 0.4, b.z], [u + 0.8, ym + l, b.z], [u - 1.2, ym + l * 0.5, a.z]], [branco, branco, branco, branco]);
     }
   }
