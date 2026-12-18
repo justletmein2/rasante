@@ -77,7 +77,7 @@ function texHorizonte(T, sem) {
       const w = 14 + hh(px, camada, sem) * 40, h = (camada ? 60 : 100) + hh(px, camada + 5, sem) * (camada ? 80 : 120);
       x.fillStyle = camada ? '#0b1426' : '#101d36'; x.fillRect(px, Hd - h, w, h);
       if (hh(px, 9, sem) < 0.25) x.fillRect(px + w / 2 - 1, Hd - h - 14, 2, 14);
-      for (let yy = Hd - h + 5; yy < Hd - 3; yy += 6) for (let xx = px + 3; xx < px + w - 3; xx += 5) if (hh(xx, yy, sem + camada) < 0.18) { x.fillStyle = 'rgba(70,90,120,.35)'; x.fillRect(xx, yy, 2, 2); }   // janelas apagadas
+      for (let yy = Hd - h + 5; yy < Hd - 3; yy += 6) for (let xx = px + 3; xx < px + w - 3; xx += 5) if (hh(xx, yy, sem + camada) < 0.18) { x.fillStyle = hh(xx, yy, 3) < 0.8 ? 'rgba(255,200,120,.75)' : 'rgba(140,220,255,.7)'; x.fillRect(xx, yy, 2, 2); }
       px += w + 2;
     }
   }
@@ -137,7 +137,11 @@ function texVidro(T) {
   for (let j = 0; j < N / C; j++) for (let i = 0; i < N / C; i++) { x.fillStyle = `rgba(0,0,0,${hh(i, j, 71) * 0.25})`; x.fillRect(i * C, j * C, C, C); }
   x.fillStyle = 'rgba(150,180,210,0.10)'; x.beginPath(); x.moveTo(0, N * 0.7); x.lineTo(N * 0.7, 0); x.lineTo(N, 0); x.lineTo(0, N); x.fill();   // reflexo do céu em diagonal
   x.fillStyle = '#0c1016'; for (let k = 0; k <= N; k += C) { x.fillRect(k - 1, 0, 2, N); x.fillRect(0, k - 2, N, 3); }   // caixilhos
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = 1000; t.anisotropy = 4; return t;
+  // escritórios com alguns andares/salas acesos (luz fria de escritório)
+  const e = document.createElement('canvas'); e.width = e.height = N; const y = e.getContext('2d'); y.fillStyle = '#000'; y.fillRect(0, 0, N, N);
+  for (let j = 0; j < N / C; j++) { const andar = hh(j, 5, 72) < 0.35; for (let i = 0; i < N / C; i++) if (andar ? hh(i, j, 73) < 0.85 : hh(i, j, 74) < 0.12) { y.fillStyle = hh(i, j, 75) < 0.7 ? 'rgba(200,230,255,.55)' : 'rgba(255,220,160,.5)'; y.fillRect(i * C + 2, j * C + 2, C - 4, C - 5); } }
+  const mk = cv => { const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = 1000; t.anisotropy = 4; return t; };
+  return [mk(c), mk(e)];
 }
 function Montador() {
   const pos = [], nor = [], uv = [], cor = [], idx = [];
@@ -209,7 +213,7 @@ const PAREDES = ['#4a2e28', '#2e3036', '#262d3e', '#343a2e', '#3c2f27', '#3a4048
 const CORNIJA = ['#3c3a38', '#33363e', '#45403a', '#2a2c30'].map(hex);
 const TOLDOS = ['#7a2a2a', '#2a5a4a', '#2a4a6a', '#7a5a2a', '#5a2a5a'].map(hex);
 const NEON = ['#1d4a56', '#5a1e44', '#5a4a1a', '#24502a', '#5a2a1a'].map(hex);   // letreiros apagados
-const LOJA = ['#1a2026', '#20241e', '#241c1c', '#1c1e28', '#22201a'].map(hex);   // vitrines apagadas (vidro escuro)
+const LOJA = ['#ffb86a', '#ffd89a', '#7fe8d8', '#ff9ac8', '#ffe2b0'].map(hex);   // vitrines acesas (são janelas)
 const CARROS = ['#6a1e1e', '#1e3a5a', '#4a4a4e', '#7a6a3a', '#2a4a2a', '#8a8a88', '#3a2a4a'].map(hex);
 const QUEIMADO = hex('#1a1614'), VIDRO = hex('#0e1218'), PNEU = hex('#0a0a0c');
 
@@ -218,8 +222,9 @@ export function criar(T, cena, sem, G, minha) {
   const TR = gerarTrajeto(sem), CW = CID.CW, CH = CID.CH;
   const [tAlb, tEmi] = texJanelas(T, sem % 1000); minha(tAlb); minha(tEmi);
   const asf = minha(texAsfalto(T)); asf.repeat.set(500, 500);
-  const matPredio = minha(new T.MeshLambertMaterial({ map: tAlb, vertexColors: true }));   // janelas apagadas (nada aceso)
-  const matVidro = minha(new T.MeshLambertMaterial({ map: minha(texVidro(T)), vertexColors: true }));
+  const matPredio = minha(new T.MeshLambertMaterial({ map: tAlb, emissiveMap: tEmi, emissive: 0xffffff, emissiveIntensity: 1.15, vertexColors: true }));   // parede escura, só as janelas acesas
+  const [tV, tVE] = texVidro(T); minha(tV); minha(tVE);
+  const matVidro = minha(new T.MeshLambertMaterial({ map: tV, emissiveMap: tVE, emissive: 0xffffff, emissiveIntensity: 0.9, vertexColors: true }));
   const matLiso = minha(new T.MeshLambertMaterial({ vertexColors: true }));
   const matLuz = minha(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
   const matBrilho = minha(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, opacity: 0.22, blending: T.AdditiveBlending, depthWrite: false }));
@@ -308,9 +313,9 @@ export function criar(T, cena, sem, G, minha) {
     if (andares > 12 && ri(13) < 0.6) { const ym = yb + 3.8 + Math.floor(andares * (0.3 + ri(14) * 0.3)) * CH; M.l.caixa(u0 - 0.3, u1 + 0.3, ym - 0.4, ym, z0 - 0.3, z1 + 0.3, CORNIJA[Math.floor(ri(15) * 3)]); }
     const cx = (u0 + u1) / 2, cz = (z0 + z1) / 2;
     if (ri(16) < 0.45) { M.l.caixa(cx - 1.6, cx + 1.6, yt + 1.1, yt + 3.6, cz - 1.6, cz + 1.6, hex('#2a2622')); M.l.prisma(cx, cz, 2.1, yt + 3.6, yt + 7.2, hex('#5a4434')); M.l.prisma(cx, cz, 0.4, yt + 7.2, yt + 8.4, hex('#3a2a20'), 6); }
-    else if (ri(17) < 0.4) { M.l.caixa(cx - 0.15, cx + 0.15, yt + 1.1, yt + 12, cz - 0.15, cz + 0.15, hex('#55585e')); M.l.caixa(cx - 0.3, cx + 0.3, yt + 12, yt + 12.6, cz - 0.3, cz + 0.3, hex('#4a1a1a')); }
+    else if (ri(17) < 0.4) { M.l.caixa(cx - 0.15, cx + 0.15, yt + 1.1, yt + 12, cz - 0.15, cz + 0.15, hex('#55585e')); M.z.caixa(cx - 0.3, cx + 0.3, yt + 12, yt + 12.6, cz - 0.3, cz + 0.3, hex('#ff2a2a')); }
     const fora = -s, em = (a0, a1, y0, y1, d0, d1, c, mm = M.z) => mm.caixa(a0, a1, y0, y1, Math.min(zr + fora * d0, zr + fora * d1), Math.max(zr + fora * d0, zr + fora * d1), c);
-    for (let q = u0 + 1; q < u1 - 3; q += 5.2) { const c = LOJA[Math.floor(hh(q * 10, k, 3) * LOJA.length)]; if (hh(q, k, 4) < 0.8) em(q, q + 4, yb + 0.3, yb + 2.9, 0.21, 0.26, c, M.l); }
+    for (let q = u0 + 1; q < u1 - 3; q += 5.2) { const c = LOJA[Math.floor(hh(q * 10, k, 3) * LOJA.length)]; if (hh(q, k, 4) < 0.8) em(q, q + 4, yb + 0.3, yb + 2.9, 0.21, 0.26, c.map(x => x * (0.55 + hh(q, k, 5) * 0.4))); }
     if (ri(18) < 0.55) { const t0 = u0 + 0.5, t1 = Math.min(u1 - 0.5, t0 + 5 + ri(19) * 8); em(t0, t1, yb + 3.0, yb + 3.5, 0.2, 2.2, TOLDOS[Math.floor(ri(20) * TOLDOS.length)], M.l); }
     if (andares > 7 && ri(21) < 0.35 && u1 - u0 > 9) {
       const e0 = u0 + 1 + ri(22) * (u1 - u0 - 9), e1 = e0 + 7, topo = Math.min(andares - 1, 20);
