@@ -211,7 +211,7 @@ function montarCena(d) {
   liberar();
   cena = new T.Scene();
   const TM = TEMA3D[d.tema] || TEMA3D[0];
-  MAPA = null; REMAP = null; luzChefe = null; camYaw.v = null; camYaw.t = 0;
+  MAPA = null; REMAP = null; luzChefe = null; camYaw.v = null; camYaw.t = 0; camYaw.p = null;
   if (d.tema === 3) {   // cidade: ruas em grade, sem névoa; as esquinas tampam a visão
     cena.add(new T.HemisphereLight(0x7088c8, 0x1a1620, 2.2));
     const lua = new T.DirectionalLight(0xb8c8f0, 1.3); lua.position.set(-40, 120, 60); cena.add(lua); cena.add(lua.target);
@@ -505,21 +505,29 @@ export function atirar(lista, ox, oy, h, meu) {
 }
 
 let impactos = 0, ultVidro = 0;
+// efeito novo: na cidade ele fica preso no lugar do MUNDO onde aconteceu (senão "voaria" junto com a gente)
+function addFx(o) {
+  if (REMAP) {
+    const w = REMAP(o.x, o.y, o.z), sy = Math.sin(w[3]), cy = Math.cos(w[3]), vx = o.vx || 0, f = -(o.vz || 0);
+    o.x = w[0]; o.z = w[2]; o.vx = -sy * f + cy * vx; o.vz = -cy * f - sy * vx; o.w = true;
+  }
+  fx.push(o);
+}
 // tiro na janela: clarão, estilhaços de vidro caindo, papéis flutuando (e o barulhinho de vidro)
 function quebrarJanela(x, y, z, cb, grande = false) {
   const s = -Math.sign(x);   // pra fora da fachada (pro meio da rua)
-  fx.push({ t: 'exp', x, y, z, vida: grande ? 0.6 : 0.35, max: grande ? 0.6 : 0.35, tam: grande ? 1.6 : 0.7, cor: '#ffb347' });
-  if (grande) for (let i = 0; i < 6; i++) fx.push({ t: 'p', x, y, z, vx: s * (6 + Math.random() * 16), vy: 4 + Math.random() * 14, vz: (Math.random() - 0.5) * 14, g: 30, vida: 0.5 + Math.random() * 0.4, max: 0.9, cor: Math.random() < 0.5 ? '#ffb347' : '#ff6a1a', tam: 1.1 });
-  for (let i = 0; i < 14; i++) fx.push({ t: 'p', x, y: y + (Math.random() - 0.5) * 2, z: z + (Math.random() - 0.5) * 2, vx: s * (4 + Math.random() * 14), vy: 2 + Math.random() * 10, vz: (Math.random() - 0.5) * 10, g: 38, vida: 0.7 + Math.random() * 0.5, max: 1.2, cor: Math.random() < 0.7 ? '#cfefff' : '#8fd0ff', tam: 0.7 });
-  for (let i = 0; i < 6; i++) fx.push({ t: 'p', x, y, z: z + (Math.random() - 0.5) * 3, vx: s * (2 + Math.random() * 6), vy: 3 + Math.random() * 5, vz: (Math.random() - 0.5) * 6, g: 5, arrasto: 1.6, vida: 1.6 + Math.random() * 1.2, max: 2.8, cor: Math.random() < 0.8 ? '#f4f1e8' : '#e8e0c8', tam: 1.5, papel: true });
+  addFx({ t: 'exp', x, y, z, vida: grande ? 0.6 : 0.35, max: grande ? 0.6 : 0.35, tam: grande ? 1.6 : 0.7, cor: '#ffb347' });
+  if (grande) for (let i = 0; i < 6; i++) addFx({ t: 'p', x, y, z, vx: s * (6 + Math.random() * 16), vy: 4 + Math.random() * 14, vz: (Math.random() - 0.5) * 14, g: 30, vida: 0.5 + Math.random() * 0.4, max: 0.9, cor: Math.random() < 0.5 ? '#ffb347' : '#ff6a1a', tam: 1.1 });
+  for (let i = 0; i < 14; i++) addFx({ t: 'p', x, y: y + (Math.random() - 0.5) * 2, z: z + (Math.random() - 0.5) * 2, vx: s * (4 + Math.random() * 14), vy: 2 + Math.random() * 10, vz: (Math.random() - 0.5) * 10, g: 38, vida: 0.7 + Math.random() * 0.5, max: 1.2, cor: Math.random() < 0.7 ? '#cfefff' : '#8fd0ff', tam: 0.7 });
+  for (let i = 0; i < 6; i++) addFx({ t: 'p', x, y, z: z + (Math.random() - 0.5) * 3, vx: s * (2 + Math.random() * 6), vy: 3 + Math.random() * 5, vz: (Math.random() - 0.5) * 6, g: 5, arrasto: 1.6, vida: 1.6 + Math.random() * 1.2, max: 2.8, cor: Math.random() < 0.8 ? '#f4f1e8' : '#e8e0c8', tam: 1.5, papel: true });
   const ag = performance.now();
   if (cb && cb.som && ag - ultVidro > 110) { ultVidro = ag; cb.som('vidro'); if (Math.random() < 0.06) cb.som('alarme'); }
 }
 function faisca(x, y, z, cor, n = 4, vel = 14) {
-  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, b = Math.random() * Math.PI - Math.PI / 2; fx.push({ t: 'p', x, y, z, vx: Math.cos(a) * Math.cos(b) * vel, vy: Math.sin(b) * vel, vz: Math.sin(a) * Math.cos(b) * vel, vida: 0.25 + Math.random() * 0.2, max: 0.45, cor }); }
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, b = Math.random() * Math.PI - Math.PI / 2; addFx({ t: 'p', x, y, z, vx: Math.cos(a) * Math.cos(b) * vel, vy: Math.sin(b) * vel, vz: Math.sin(a) * Math.cos(b) * vel, vida: 0.25 + Math.random() * 0.2, max: 0.45, cor }); }
 }
 function estouro(x, y, z, tam = 1, cor = '#ffb347') {
-  fx.push({ t: 'exp', x, y, z, vida: 0.5, max: 0.5, tam, cor });
+  addFx({ t: 'exp', x, y, z, vida: 0.5, max: 0.5, tam, cor });
   faisca(x, y, z, cor, 8 * tam, 20 * tam);
 }
 
@@ -639,10 +647,19 @@ function posicionar(S, dist) {
     const agoraC = performance.now(), dtc = camYaw.t ? Math.min(0.1, (agoraC - camYaw.t) / 1000) : 1; camYaw.t = agoraC;
     const w0 = REMAP(pC.x, ALT, ZS), alvoYaw = w0[3];
     if (camYaw.v == null) camYaw.v = alvoYaw;
-    let dy = alvoYaw - camYaw.v; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); camYaw.v += dy * Math.min(1, dtc * 7);
+    let dy = alvoYaw - camYaw.v; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); camYaw.v += dy * Math.min(1, dtc * 5);
     const sy = Math.sin(camYaw.v), cy = Math.cos(camYaw.v), tras = CA.CAM_DIST, frente = 16, queda = Math.tan(ang) * (tras + frente);
-    pC.set(w0[0] + sy * tras, pC.y, w0[2] + cy * tras);
-    alvoC = new T.Vector3(w0[0] - sy * frente, pC.y - queda, w0[2] - cy * frente);
+    // balanço de "câmera na mão" + tranco quando algo explode
+    const tt = agoraC / 1000, sacode = Math.min(1.2, fx.length / 60);
+    const bx = Math.sin(tt * 1.3) * 0.9 + Math.sin(tt * 3.7) * 0.3 + (Math.random() - 0.5) * sacode, by = Math.sin(tt * 0.9 + 1) * 0.7 + (Math.random() - 0.5) * sacode * 0.6;
+    const querP = new T.Vector3(w0[0] + sy * tras + cy * bx, pC.y + by, w0[2] + cy * tras - sy * bx);
+    const querA = new T.Vector3(w0[0] - sy * frente, pC.y - queda, w0[2] - cy * frente);
+    // a câmera vai atrás com atraso (não gruda perfeitamente na nave)
+    // o atraso vale pra posição RELATIVA à nave (senão, na velocidade da cidade, a câmera ficaria pra trás)
+    const nave = new T.Vector3(w0[0], 0, w0[2]); querP.sub(nave); querA.sub(nave);
+    if (!camYaw.p) { camYaw.p = querP.clone(); camYaw.a = querA.clone(); }
+    camYaw.p.lerp(querP, 1 - Math.exp(-dtc * 4.5)); camYaw.a.lerp(querA, 1 - Math.exp(-dtc * 6));
+    pC.copy(camYaw.p).add(nave); alvoC = camYaw.a.clone().add(nave);
   } else alvoC = pC.clone().add(dC.clone().multiplyScalar(60));
   mundo(pN);
   cam.up.set(0, 1, 0);
@@ -806,7 +823,7 @@ export function desenhar(ctx, S, alpha) {
   const tela = (x, y, z) => { v.set(x, y, z).project(cam); if (v.z > 1) return null; return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H, F / Math.max(1, cam.position.distanceTo(P.v.set(x, y, z)))]; };
   ctx.globalCompositeOperation = 'lighter';
   for (const q of fx) {
-    const w = REMAP ? REMAP(q.x, q.y, q.z) : [q.x + curva(Math.max(0, (E ? E.ZS : 0) - q.z)), q.y, q.z], pt = tela(w[0], w[1], w[2]); if (!pt) continue;
+    const w = q.w ? [q.x, q.y, q.z] : REMAP ? REMAP(q.x, q.y, q.z) : [q.x + curva(Math.max(0, (E ? E.ZS : 0) - q.z)), q.y, q.z], pt = tela(w[0], w[1], w[2]); if (!pt) continue;
     const a = q.vida / q.max;
     if (q.t === 'p') { ctx.globalAlpha = alpha * Math.min(1, a * 1.5); ctx.fillStyle = q.cor; const s = Math.max(1, 0.8 * pt[2] * (q.tam || 1)); if (q.papel) { const w = Math.abs(Math.sin(q.vida * 9)) * s + 0.5; ctx.fillRect(pt[0] - w / 2, pt[1] - s * 0.35, w, s * 0.7); } else ctx.fillRect(pt[0] - s / 2, pt[1] - s / 2, s, s); }
     else { const r = (1 - a) * 6 * q.tam * pt[2] + 2; ctx.globalAlpha = alpha * a; const g = ctx.createRadialGradient(pt[0], pt[1], 0, pt[0], pt[1], r); g.addColorStop(0, '#fff8d0'); g.addColorStop(0.4, q.cor); g.addColorStop(1, 'rgba(255,90,20,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(pt[0], pt[1], r, 0, 7); ctx.fill(); }
