@@ -5,12 +5,16 @@ const modelos = {};           // nome -> { raiz, pintura: [materiais], luzes: [m
 const TAM = 224;              // pixels do quadradinho onde a nave é renderizada
 const VISTA = 5.2;            // meia-largura da vista (unidades do modelo)
 
+// diagnóstico (o recorte de teste mostra na tela): por que o 3D não ligou
+export const diag = { erro: null, perdido: false };
 async function iniciar() {
   if (carregando) return carregando;
   carregando = (async () => {
-    T = await import('./vendor/three-gltf.min.js');
+    try { T = await import('./vendor/three-gltf.min.js'); } catch (e) { diag.erro = 'three: ' + (e && e.message || e); throw e; }
     const c = document.createElement('canvas'); c.width = c.height = TAM;
-    ren = new T.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    c.addEventListener('webglcontextlost', e => { e.preventDefault(); diag.perdido = true; });
+    c.addEventListener('webglcontextrestored', () => { diag.perdido = false; });
+    try { ren = new T.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true }); } catch (e) { diag.erro = 'WebGL: ' + (e && e.message || e); throw e; }
     ren.setClearColor(0x000000, 0); ren.outputColorSpace = T.SRGBColorSpace; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 0.9;
     cena = new T.Scene();
     cena.add(new T.HemisphereLight(0xdfe9ff, 0x2a2f3a, 1.2));
@@ -159,4 +163,37 @@ export function desenhar(ctx, nome, x, y, larg, o = {}) {
   if (o.flash) { const go = ctx.globalCompositeOperation, ga = ctx.globalAlpha; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ga * 0.4; ctx.drawImage(ren.domElement, x - larg / 2, y - alt / 2, larg, alt); ctx.globalCompositeOperation = go; ctx.globalAlpha = ga; }
   ctx.imageSmoothingEnabled = sm;
   return true;
+}
+
+// ---------- para o estágio de perseguição (cena 3D inteira) ----------
+// o módulo three já carregado (ou null se o WebGL/arquivo falhar)
+export async function three() { await iniciar(); return T; }
+// cópia independente de um modelo, com materiais próprios (a pintura com desenho continua funcionando)
+export function clonar(nome) {
+  const M = modelos[nome]; if (!M) return null;
+  const raiz = M.raiz.clone(true), pintura = [], luzes = [], rotores = [], giros = [], nomeados = [];
+  raiz.traverse(o => {
+    if (o.name) nomeados.push(o);
+    if (/^Giro/.test(o.name)) giros.push(o);
+    if (/^Rotor/.test(o.name)) rotores.push(o);
+    if (/^Prop/.test(o.name)) { o.userData.prop = true; rotores.push(o); }
+    if (!o.isMesh) return;
+    const velho = o.material, m = velho.clone(); o.material = m;
+    if (/^Pintura/.test(m.name)) { m.userData = {}; prepararPintura(m); pintura.push(m); }
+    if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.1) { m.userData.brilho = m.emissiveIntensity || 1; luzes.push(m); }
+  });
+  return { raiz, pintura, luzes, rotores, giros, nomeados, larg: M.larg, meia: M.ancoras.meia };
+}
+// atualiza cor/pintura/hélices de um clone (chamar antes de renderizar)
+export function ajustarClone(K, o = {}) {
+  if (o.cor) for (const m of K.pintura) m.color.set(o.cor);
+  const t = o.tempo || 0;
+  for (const m of K.luzes) m.emissiveIntensity = m.userData.brilho * (0.85 + 0.35 * Math.sin(t * 6));
+  K.rotores.forEach((r, i) => { if (r.userData.prop) r.rotation.z = t * 40; else r.rotation.y = t * 38 * (i % 2 ? 1 : -1) + i; });
+  for (const g of K.giros) g.rotation.y = (o.giro || 0) * (/Contra/.test(g.name) ? -1 : 1);
+  if (o.ocultar) for (const n of K.nomeados) n.visible = !o.ocultar.some(pre => n.name.startsWith(pre));
+  if (K.pintura.length) {
+    K.raiz.updateMatrixWorld(true); const inv = K.raiz.matrixWorld.clone().invert();
+    for (const m of K.pintura) { const u = m.userData.u; if (!u) continue; u.uPad.value = PADROES[o.pintura] || 0; u.uCor2.value.set(o.cor2 || '#ffffff'); u.uInv.value.copy(inv); u.uMeia.value = K.meia; }
+  }
 }

@@ -36,3 +36,5 @@ export const achata = () => ca * 0.55 + 0.45;
 // névoa da distância (0 perto, até ~0,6 bem longe)
 export function nevoa(y) { return Math.max(0, Math.min(0.6, (H * 0.35 - y) / (H * 2.2))); }
 export const dims = () => ({ W, H });
+// números da câmera normal (para a cena 3D do estágio de perseguição começar exatamente igual)
+export const params = () => ({ W, H, a, F, hp, Y0, yRef, ca, sa });
