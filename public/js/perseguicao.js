@@ -222,8 +222,8 @@ function montarCena(d) {
   MAPA = null; REMAP = null; luzChefe = null; camYaw.v = null; camYaw.t = 0; camYaw.p = null;
   if (d.tema === 3 || d.tema === 1 || d.tema === 2) {   // cidade (ruas tortas) e cânion: sem névoa, as curvas tampam a visão
     if (d.tema === 3) {
-      cena.add(new T.HemisphereLight(0x7088c8, 0x1a1620, 2.2));
-      const lua = new T.DirectionalLight(0xb8c8f0, 1.3); lua.position.set(-40, 120, 60); cena.add(lua); cena.add(lua.target);
+      cena.add(new T.HemisphereLight(0x8aa0d8, 0x4a4660, 5.5));   // prédios escuros e apagados: o luar é que mostra a forma deles
+      const lua = new T.DirectionalLight(0xc4d2f4, 3.2); lua.position.set(-40, 120, 60); cena.add(lua); cena.add(lua.target);
     }
     MAPA = (d.tema === 3 ? CI : CA).criar(T, cena, (d.semente + d.etapa * 31) >>> 0, C.CAM.ALT - CIDADE.CHAO, minha, d.tema === 2 ? 'fiorde' : 'canion');
     CX = MAPA.cam ? { ...CIDADE, ...MAPA.cam } : CIDADE;

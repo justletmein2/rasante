@@ -77,7 +77,7 @@ function texHorizonte(T, sem) {
       const w = 14 + hh(px, camada, sem) * 40, h = (camada ? 60 : 100) + hh(px, camada + 5, sem) * (camada ? 80 : 120);
       x.fillStyle = camada ? '#0b1426' : '#101d36'; x.fillRect(px, Hd - h, w, h);
       if (hh(px, 9, sem) < 0.25) x.fillRect(px + w / 2 - 1, Hd - h - 14, 2, 14);
-      for (let yy = Hd - h + 5; yy < Hd - 3; yy += 6) for (let xx = px + 3; xx < px + w - 3; xx += 5) if (hh(xx, yy, sem + camada) < 0.18) { x.fillStyle = hh(xx, yy, 3) < 0.8 ? 'rgba(255,200,120,.75)' : 'rgba(140,220,255,.7)'; x.fillRect(xx, yy, 2, 2); }
+      for (let yy = Hd - h + 5; yy < Hd - 3; yy += 6) for (let xx = px + 3; xx < px + w - 3; xx += 5) if (hh(xx, yy, sem + camada) < 0.18) { x.fillStyle = 'rgba(70,90,120,.35)'; x.fillRect(xx, yy, 2, 2); }   // janelas apagadas
       px += w + 2;
     }
   }
@@ -130,6 +130,15 @@ function gerarTrajeto(sem) {
 }
 
 // ---------- montagem de geometria (caixas mescladas, com giro) ----------
+function texVidro(T) {
+  const N = 256, C = 32, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, N, N); g.addColorStop(0, '#2a3a4c'); g.addColorStop(0.5, '#1a2432'); g.addColorStop(1, '#223040');
+  x.fillStyle = g; x.fillRect(0, 0, N, N);
+  for (let j = 0; j < N / C; j++) for (let i = 0; i < N / C; i++) { x.fillStyle = `rgba(0,0,0,${hh(i, j, 71) * 0.25})`; x.fillRect(i * C, j * C, C, C); }
+  x.fillStyle = 'rgba(150,180,210,0.10)'; x.beginPath(); x.moveTo(0, N * 0.7); x.lineTo(N * 0.7, 0); x.lineTo(N, 0); x.lineTo(0, N); x.fill();   // reflexo do céu em diagonal
+  x.fillStyle = '#0c1016'; for (let k = 0; k <= N; k += C) { x.fillRect(k - 1, 0, 2, N); x.fillRect(0, k - 2, N, 3); }   // caixilhos
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = 1000; t.anisotropy = 4; return t;
+}
 function Montador() {
   const pos = [], nor = [], uv = [], cor = [], idx = [];
   let O = [0, 0], ex = [1, 0], ez = [0, 1];
@@ -195,11 +204,12 @@ function Montador() {
   };
 }
 const hex = h => { const n = parseInt(h.slice(1), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255].map(v => Math.pow(v, 2.2)); };
-const PAREDES = ['#8a6a5c', '#6e7484', '#8c8278', '#5e6678', '#9a7a66', '#74685e', '#7c8494'].map(hex);
-const CORNIJA = ['#77706a', '#6a7080', '#857a70'].map(hex);
+// o Lucas quer prédios ESCUROS e nenhum parecendo aceso: tijolo escuro, grafite, azul-marinho, oliva, vinho, concreto
+const PAREDES = ['#4a2e28', '#2e3036', '#262d3e', '#343a2e', '#3c2f27', '#3a4048', '#22363a', '#3e2228', '#48484a', '#2c2a34', '#523a2c', '#303a44'].map(hex);
+const CORNIJA = ['#3c3a38', '#33363e', '#45403a', '#2a2c30'].map(hex);
 const TOLDOS = ['#7a2a2a', '#2a5a4a', '#2a4a6a', '#7a5a2a', '#5a2a5a'].map(hex);
-const NEON = ['#29e3ff', '#ff3dbd', '#ffd23a', '#7dff8a', '#ff6a3a'].map(hex);
-const LOJA = ['#ffb86a', '#ffd89a', '#7fe8d8', '#ff9ac8', '#ffe2b0'].map(hex);
+const NEON = ['#1d4a56', '#5a1e44', '#5a4a1a', '#24502a', '#5a2a1a'].map(hex);   // letreiros apagados
+const LOJA = ['#1a2026', '#20241e', '#241c1c', '#1c1e28', '#22201a'].map(hex);   // vitrines apagadas (vidro escuro)
 const CARROS = ['#6a1e1e', '#1e3a5a', '#4a4a4e', '#7a6a3a', '#2a4a2a', '#8a8a88', '#3a2a4a'].map(hex);
 const QUEIMADO = hex('#1a1614'), VIDRO = hex('#0e1218'), PNEU = hex('#0a0a0c');
 
@@ -208,7 +218,8 @@ export function criar(T, cena, sem, G, minha) {
   const TR = gerarTrajeto(sem), CW = CID.CW, CH = CID.CH;
   const [tAlb, tEmi] = texJanelas(T, sem % 1000); minha(tAlb); minha(tEmi);
   const asf = minha(texAsfalto(T)); asf.repeat.set(500, 500);
-  const matPredio = minha(new T.MeshLambertMaterial({ map: tAlb, emissiveMap: tEmi, emissive: 0xffffff, emissiveIntensity: 1.15, vertexColors: true }));
+  const matPredio = minha(new T.MeshLambertMaterial({ map: tAlb, vertexColors: true }));   // janelas apagadas (nada aceso)
+  const matVidro = minha(new T.MeshLambertMaterial({ map: minha(texVidro(T)), vertexColors: true }));
   const matLiso = minha(new T.MeshLambertMaterial({ vertexColors: true }));
   const matLuz = minha(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
   const matBrilho = minha(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, opacity: 0.22, blending: T.AdditiveBlending, depthWrite: false }));
@@ -228,7 +239,7 @@ export function criar(T, cena, sem, G, minha) {
   }
   const pedacos = new Map();
   function montarTrecho(k) {
-    const M = { p: Montador(), l: Montador(), z: Montador(), b: Montador(), poca: Montador(), f: Montador() };
+    const M = { p: Montador(), l: Montador(), z: Montador(), b: Montador(), poca: Montador(), f: Montador(), v: Montador() };
     const A = TR.nos[k], B = TR.nos[k + 1], len = Math.hypot(B[0] - A[0], B[1] - A[1]), d = [(B[0] - A[0]) / len, (B[1] - A[1]) / len];
     const meia = TR.meias[k], sA = TR.segS[k] - 160, sB = (TR.segS[k + 1] || TR.n) + 160;
     for (const m of Object.values(M)) m.ref(A[0], A[1], d[0], d[1]);
@@ -271,7 +282,7 @@ export function criar(T, cena, sem, G, minha) {
     destrocos(M, k, len, meia);
     const g = new T.Group();
     const por = (m, mat) => { if (!m.vazio()) g.add(new T.Mesh(minha(m.geo(T)), mat)); };
-    por(M.p, matPredio); por(M.l, matLiso); por(M.z, matLuz); por(M.b, matBrilho); por(M.poca, matPoca); por(M.f, matFaixa);
+    por(M.p, matPredio); por(M.v, matVidro); por(M.l, matLiso); por(M.z, matLuz); por(M.b, matBrilho); por(M.poca, matPoca); por(M.f, matFaixa);
     cena.add(g); pedacos.set(k, g);
   }
   // prédio com fachada pra rua (s = lado), de u0 a u1 ao longo da rua
@@ -279,32 +290,58 @@ export function criar(T, cena, sem, G, minha) {
     const z0 = s > 0 ? off : -off - prof, z1 = s > 0 ? off + prof : -off, zr = s > 0 ? z0 : z1;
     const andares = Math.floor(7 + ri(6) * ri(7) * 26 + (ri(8) < 0.08 ? 16 : 0)), alt = andares * CH, yb = G + 0.35, yt = yb + 3.8 + alt;
     const cor = PAREDES[Math.floor(ri(9) * PAREDES.length)], jan = { su: 1 / (CW * 16), sv: 1 / (CH * 16), ou: Math.floor(ri(10) * 16) / 16, ov: Math.floor(ri(11) * 16) / 16 - G / (CH * 16) };
-    M.p.caixa(u0, u1, yb + 3.8, yt, z0, z1, cor, jan, true);
+    // tipo: 0 comum, 1 escritório todo de vidro, 2 com varandas, 3 escalonado (o topo vai recuando)
+    const tp = ri(30) < 0.22 ? 1 : ri(31) < 0.3 ? 2 : ri(32) < 0.3 ? 3 : 0, cV = hex(['#8a9aac', '#7a8c84', '#8c8478', '#7c8494'][Math.floor(ri(33) * 4)]);
+    const janV = { su: 1 / (CW * 8), sv: 1 / (CH * 8), ou: 0, ov: -G / (CH * 8) };
+    if (tp === 1) {   // pele de vidro com faixas finas de concreto escuro marcando os andares de 4 em 4
+      M.v.caixa(u0, u1, yb + 3.8, yt, z0, z1, cV, janV, true);
+      for (let f = 4; f < andares; f += 4) { const y = yb + 3.8 + f * CH; M.l.caixa(u0 - 0.15, u1 + 0.15, y - 0.25, y + 0.15, z0 - 0.15, z1 + 0.15, hex('#22252a')); }
+    } else if (tp === 3 && andares > 12) {   // escalonado: base larga, depois 1-2 recuos
+      const n1 = Math.floor(andares * (0.45 + ri(34) * 0.2)), y1 = yb + 3.8 + n1 * CH, rr = Math.min((u1 - u0) * 0.18, 2.5);
+      M.p.caixa(u0, u1, yb + 3.8, y1, z0, z1, cor, jan, false);
+      const zz0 = s > 0 ? z0 + rr : z0 + rr, zz1 = s > 0 ? z1 - rr : z1 - rr;
+      M.p.caixa(u0 + rr, u1 - rr, y1, yt, zz0, zz1, cor, jan, true);
+      M.l.caixa(u0 - 0.3, u1 + 0.3, y1 - 0.2, y1 + 0.5, z0 - 0.3, z1 + 0.3, CORNIJA[Math.floor(ri(35) * 4)]);
+    } else M.p.caixa(u0, u1, yb + 3.8, yt, z0, z1, cor, jan, true);
     M.l.caixa(u0 - 0.2, u1 + 0.2, yb, yb + 3.8, z0 - 0.2, z1 + 0.2, hex('#1c1d22'));
-    M.l.caixa(u0 - 0.5, u1 + 0.5, yt, yt + 1.1, z0 - 0.5, z1 + 0.5, CORNIJA[Math.floor(ri(12) * 3)]);
+    { const rr = tp === 3 && andares > 12 ? Math.min((u1 - u0) * 0.18, 2.5) : 0; M.l.caixa(u0 + rr - 0.5, u1 - rr + 0.5, yt, yt + 1.1, z0 + rr - 0.5, z1 - rr + 0.5, tp === 1 ? hex('#1c1f24') : CORNIJA[Math.floor(ri(12) * 4)]); }
     if (andares > 12 && ri(13) < 0.6) { const ym = yb + 3.8 + Math.floor(andares * (0.3 + ri(14) * 0.3)) * CH; M.l.caixa(u0 - 0.3, u1 + 0.3, ym - 0.4, ym, z0 - 0.3, z1 + 0.3, CORNIJA[Math.floor(ri(15) * 3)]); }
     const cx = (u0 + u1) / 2, cz = (z0 + z1) / 2;
     if (ri(16) < 0.45) { M.l.caixa(cx - 1.6, cx + 1.6, yt + 1.1, yt + 3.6, cz - 1.6, cz + 1.6, hex('#2a2622')); M.l.prisma(cx, cz, 2.1, yt + 3.6, yt + 7.2, hex('#5a4434')); M.l.prisma(cx, cz, 0.4, yt + 7.2, yt + 8.4, hex('#3a2a20'), 6); }
-    else if (ri(17) < 0.4) { M.l.caixa(cx - 0.15, cx + 0.15, yt + 1.1, yt + 12, cz - 0.15, cz + 0.15, hex('#55585e')); M.z.caixa(cx - 0.3, cx + 0.3, yt + 12, yt + 12.6, cz - 0.3, cz + 0.3, hex('#ff2a2a')); }
+    else if (ri(17) < 0.4) { M.l.caixa(cx - 0.15, cx + 0.15, yt + 1.1, yt + 12, cz - 0.15, cz + 0.15, hex('#55585e')); M.l.caixa(cx - 0.3, cx + 0.3, yt + 12, yt + 12.6, cz - 0.3, cz + 0.3, hex('#4a1a1a')); }
     const fora = -s, em = (a0, a1, y0, y1, d0, d1, c, mm = M.z) => mm.caixa(a0, a1, y0, y1, Math.min(zr + fora * d0, zr + fora * d1), Math.max(zr + fora * d0, zr + fora * d1), c);
-    for (let q = u0 + 1; q < u1 - 3; q += 5.2) { const c = LOJA[Math.floor(hh(q * 10, k, 3) * LOJA.length)]; if (hh(q, k, 4) < 0.8) em(q, q + 4, yb + 0.3, yb + 2.9, 0.21, 0.26, c.map(x => x * (0.55 + hh(q, k, 5) * 0.4))); }
+    for (let q = u0 + 1; q < u1 - 3; q += 5.2) { const c = LOJA[Math.floor(hh(q * 10, k, 3) * LOJA.length)]; if (hh(q, k, 4) < 0.8) em(q, q + 4, yb + 0.3, yb + 2.9, 0.21, 0.26, c, M.l); }
     if (ri(18) < 0.55) { const t0 = u0 + 0.5, t1 = Math.min(u1 - 0.5, t0 + 5 + ri(19) * 8); em(t0, t1, yb + 3.0, yb + 3.5, 0.2, 2.2, TOLDOS[Math.floor(ri(20) * TOLDOS.length)], M.l); }
     if (andares > 7 && ri(21) < 0.35 && u1 - u0 > 9) {
       const e0 = u0 + 1 + ri(22) * (u1 - u0 - 9), e1 = e0 + 7, topo = Math.min(andares - 1, 20);
       for (let f = 2; f < topo; f += 2) { const y = yb + 3.8 + f * CH; em(e0, e1, y, y + 0.22, 0.2, 1.8, hex('#14151a'), M.l); em(e0, e1, y + 1.1, y + 1.2, 1.7, 1.8, hex('#14151a'), M.l); }
       em(e0, e0 + 0.15, yb + 3.8 + 2 * CH, yb + 3.8 + topo * CH, 1.6, 1.8, hex('#14151a'), M.l); em(e1 - 0.15, e1, yb + 3.8 + 2 * CH, yb + 3.8 + topo * CH, 1.6, 1.8, hex('#14151a'), M.l);
     }
-    if (ri(23) < 0.42) {
+    if (tp === 2) {   // varandas: lajinha saindo da fachada + guarda-corpo, em colunas, andar sim andar não
+      const nc = Math.max(1, Math.floor((u1 - u0 - 1) / 4.5)), w = (u1 - u0 - 1) / nc, topo = Math.min(andares, 24), cg = hex(['#26282c', '#3a3430', '#2c3036'][Math.floor(ri(36) * 3)]);
+      for (let f = 1; f < topo; f += (ri(37) < 0.5 ? 1 : 2)) {
+        const y = yb + 3.8 + f * CH;
+        for (let c = 0; c < nc; c++) {
+          if (hh(f * 7 + c, k, 38 + Math.floor(u0)) < 0.15) continue;
+          const a0 = u0 + 0.5 + c * w + 0.4, a1 = a0 + w - 0.8;
+          em(a0, a1, y - 0.25, y, 0, 1.5, cg, M.l);                       // laje
+          em(a0, a1, y + 0.9, y + 1.05, 1.35, 1.5, cg, M.l);               // corrimão
+          em(a0, a1, y, y + 0.9, 1.42, 1.48, hex('#15171b'), M.l);         // guarda-corpo (vidro escuro)
+          em(a0, a0 + 0.12, y, y + 0.9, 0, 1.5, cg, M.l); em(a1 - 0.12, a1, y, y + 0.9, 0, 1.5, cg, M.l);
+        }
+      }
+    }
+    if (ri(23) < 0.25) {
       const q = u0 + 1.5 + ri(24) * (u1 - u0 - 3), c = NEON[Math.floor(ri(25) * NEON.length)], y0 = yb + 5 + ri(26) * 6, y1 = y0 + 5 + ri(27) * 5;
       em(q - 0.25, q + 0.25, y0 - 0.3, y1 + 0.3, 0.2, 2.9, hex('#101014'), M.l);
-      em(q - 0.32, q + 0.32, y0, y1, 0.5, 2.6, c);
-      em(q - 1.4, q + 1.4, y0 - 1.2, y1 + 1.2, -0.2, 3.8, c, M.b);
+      em(q - 0.32, q + 0.32, y0, y1, 0.5, 2.6, c, M.l);
     }
   }
   function predioSolto(M, x0, x1, z0, z1, ri, alto = false) {
     const andares = Math.floor((alto ? 18 : 10) + ri(5) * 22), yb = G + 0.35, yt = yb + andares * CH;
     const jan = { su: 1 / (CW * 16), sv: 1 / (CH * 16), ou: Math.floor(ri(6) * 16) / 16, ov: Math.floor(ri(7) * 16) / 16 - G / (CH * 16) };
-    M.p.caixa(x0, x1, yb, yt, z0, z1, PAREDES[Math.floor(ri(8) * PAREDES.length)], jan, true);
+    if (ri(10) < 0.35) M.v.caixa(x0, x1, yb, yt, z0, z1, hex('#8a9aac'), { su: 1 / (CW * 8), sv: 1 / (CH * 8), ou: 0, ov: -G / (CH * 8) }, true);
+    else M.p.caixa(x0, x1, yb, yt, z0, z1, PAREDES[Math.floor(ri(8) * PAREDES.length)], jan, true);
     M.l.caixa(x0 - 0.5, x1 + 0.5, yt, yt + 1.1, z0 - 0.5, z1 + 0.5, CORNIJA[Math.floor(ri(9) * 3)]);
   }
   function rua(M, k, len, meia, lateral) {

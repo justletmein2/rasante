@@ -70,7 +70,7 @@
   Teste local: `?gatilho=3` encurta a espera; `?fps=1` mostra o contador de quadros; `__rs.cam` mostra o estado.
   Só liga nas paisagens de `TEMAS_PERSEGUICAO` (jogo.js; Cidade e Cânion, os dois aprovados pelo Lucas). CIDADE (`public/js/cidade3d.js`, aprovada pelo Lucas
   com a referência dele): ruas tortas com esquinas de 50-100°, larguras variadas, ruas laterais com prédio no fundo, prédios
-  girados por trecho, vitrines/toldos/escadas de incêndio/neon/caixas d'água, carros/ônibus/caminhão destruídos, horizonte de
+  girados por trecho, prédios ESCUROS e APAGADOS (pedido do Lucas: nada aceso; paleta PAREDES escura, janelas sem emissive, vitrines e letreiros apagados, horizonte sem janelas acesas; luar forte mostra a forma), tipos: comum, escritório todo de vidro (`texVidro`/`matVidro`), com varandas, escalonado; toldos/escadas de incêndio/caixas d'água, carros/ônibus/caminhão destruídos, horizonte de
   prédios (SEM névoa: as esquinas tampam a vista e só monta ~380 à frente). O corredor do jogo vira mundo via `MAPA.ponto`.
   Tiros dos aviões vão RETOS no mundo (só o míssil faz curva) e explodem nos prédios (vidro e papel; som 'vidro' e 'alarme').
   Efeitos ficam presos no mundo (`addFx`). Serpente de aço ondula como dragão chinês e voa de ré. Câmera com atraso e balanço,
