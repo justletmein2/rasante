@@ -905,56 +905,97 @@ function passoCamera(t) {
   return K.on;
 }
 // ---------- a "fenda": close do piloto no cockpit enquanto a câmera troca (entrada e saída da perseguição) ----------
+// Em grupo aparecem TODOS os pilotos lado a lado e cada um fala uma linha (na ordem dos jogadores, igual em todo celular).
+// Com mais de um, depois da troca de câmera a fenda sobe pro alto da tela (sem escurecer) e o papo termina lá, com o jogo rolando.
 const FALA = {
-  entra: { fortaleza: 'Ih! A Fortaleza tá descendo pro meio da cidade!', tufao: 'O Tufão mergulhou! Atrás dele!', serpente: 'Oh não! A Serpente está descendo a altitude!', mae: 'A Nave-Mãe tá baixando! Vamos atrás!' },
-  sai: { fortaleza: 'Ela subiu de novo! Volta pra formação!', tufao: 'Ele subiu! Formação, pessoal!', serpente: 'Ufa! Ela voltou pro alto!', mae: 'Subiu de novo! Em formação!' },
+  entra: {
+    fortaleza: ['A Fortaleza tá descendo! Atrás dela!', 'Vou pela esquerda, {p}!', 'Mira nas torres dela!', 'Esquadrão, comigo!'],
+    tufao: ['O Tufão mergulhou! Atrás dele!', 'Tô na sua cola, {p}!', 'Cuidado com o laser!', 'Ninguém fica pra trás!'],
+    serpente: ['Oh não! A Serpente está descendo a altitude!', 'Mira na cabeça, {p}!', 'O corpo dela quase não sente!', 'Vamos cortar essa cobra!'],
+    mae: ['A Nave-Mãe tá baixando! Vamos atrás!', 'Espera o núcleo abrir, {p}!', 'Eu cubro vocês!', 'Hoje ela cai!'],
+  },
+  sai: {
+    fortaleza: ['Ela subiu de novo! Volta pra formação!', 'Boa, {p}! Mandou bem!', 'Ainda não acabou!', 'Todo mundo inteiro? Bora!'],
+    tufao: ['Ele subiu! Formação, pessoal!', 'Essa foi por pouco, {p}!', 'Ele tá mais fraco!', 'Mais um pouco e ele cai!'],
+    serpente: ['Ufa! Ela voltou pro alto!', 'Que voo, {p}!', 'Ela tá vazando óleo!', 'Termina o serviço!'],
+    mae: ['Subiu de novo! Em formação!', 'Valeu a cobertura, {p}!', 'O escudo dela tá falhando!', 'Último esforço!'],
+  },
 };
+const POR_FALA = 1.35;   // segundos a mais por piloto que fala
+function pilotosDaFenda() {
+  const ids = J && J.online && J.ids && J.ids.length ? J.ids.slice(0, 4) : [J ? J.eu : 'eu'];
+  return ids.map(u => {
+    const eu = !J || u === J.eu, pl = eu ? null : (M.players[u] || {});
+    return { look: eu ? PERFIL.look : pl.look, nome: ((eu ? meuNome() : pl.name) || 'parceiro').slice(0, 10) };
+  });
+}
 function desenharFenda(t, tempo) {
   const K = J && J.cam; if (!K || !K.pronto || J.treino) return;
   const ch = chefeDoRoteiro(); if (!ch) return;
-  const T = PS.CFG.TRANSICAO, tIni = ch.t0 + GATILHO;
+  const T = PS.CFG.TRANSICAO, tIni = ch.t0 + GATILHO, pil = pilotosDaFenda(), n = pil.length, extra = (n - 1) * POR_FALA;
   let a = null, fala;
-  if (K.tFim != null && t >= K.tFim) { a = t - K.tFim; fala = FALA.sai; if (a > PS.ESPERA_SAIDA + T + 0.45) return; a -= 0.25; }   // saída: abre logo que o chefão perde a vida
-  else if (!K.acabou) { a = t - tIni + 0.5; fala = FALA.entra; if (a < 0 || a > T + 1) return; a -= 0.25; }
+  if (K.tFim != null && t >= K.tFim) { a = t - K.tFim; fala = FALA.sai; if (a > PS.ESPERA_SAIDA + T + 0.45 + extra) return; a -= 0.25; }   // saída: abre logo que o chefão perde a vida
+  else if (!K.acabou) { a = t - tIni + 0.5; fala = FALA.entra; if (a < 0 || a > T + 1 + extra) return; a -= 0.25; }
   if (a == null) return;
-  const dur = fala === FALA.sai ? PS.ESPERA_SAIDA + T + 0.2 : T + 0.75;
+  const dur0 = fala === FALA.sai ? PS.ESPERA_SAIDA + T + 0.2 : T + 0.75, dur = dur0 + extra;
   const abre = clamp((a + 0.25) / 0.25, 0, 1) * clamp((dur - a) / 0.25, 0, 1);
   if (abre <= 0) return;
-  const ab = abre * abre * (3 - 2 * abre), cy = H * 0.44, hB = H * 0.32 * ab, sk = 12;
+  // m: 0 = fenda grande no meio (cobrindo a troca de câmera); 1 = faixa no alto (o jogo aparece embaixo)
+  const m = n > 1 ? clamp((a - (dur0 - 0.45)) / 0.4, 0, 1) : 0, mm = m * m * (3 - 2 * m);
+  const ab = abre * abre * (3 - 2 * abre), cy = H * (0.44 + (0.19 - 0.44) * mm), hB = H * (0.32 + (0.17 - 0.32) * mm) * ab, sk = 12 * (1 - mm * 0.5);
   ctx.save();
   // escurece o resto da tela (a câmera está trocando ali atrás)
-  ctx.globalAlpha = 0.72 * ab; ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
-  // a fenda (paralelogramo) com bordas laranja
+  ctx.globalAlpha = 0.72 * ab * (1 - mm); ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
   ctx.beginPath(); ctx.moveTo(0, cy - hB / 2 + sk); ctx.lineTo(W, cy - hB / 2 - sk); ctx.lineTo(W, cy + hB / 2 - sk); ctx.lineTo(0, cy + hB / 2 + sk); ctx.closePath();
   ctx.save(); ctx.clip();
   const g = ctx.createLinearGradient(0, cy - hB / 2, 0, cy + hB / 2); g.addColorStop(0, '#0d1530'); g.addColorStop(1, '#1b2a4a'); ctx.fillStyle = g; ctx.fillRect(0, cy - hB / 2 - sk, W, hB + sk * 2);
-  // linhas de velocidade passando atrás do vidro
   ctx.fillStyle = 'rgba(160,200,255,.25)';
   for (let i = 0; i < 14; i++) { const yy = cy - hB / 2 + ((i * 37) % 100) / 100 * hB, xx = ((i * 53 + tempo * 420) % (W + 60)) - 30; ctx.fillRect(W - xx, yy, 18 + (i % 3) * 10, 1); }
-  // cockpit: arco do canopi, painel com luzinhas
-  const px = W * 0.25, base = cy + hB / 2;
-  ctx.strokeStyle = '#2c3a5c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(px, base + 6, W * 0.24, hB * 0.95, 0, Math.PI, 0); ctx.stroke();
-  ctx.strokeStyle = 'rgba(200,230,255,.18)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px - W * 0.16, base - hB * 0.7); ctx.lineTo(px - W * 0.05, base - hB * 0.92); ctx.stroke();
-  // o piloto (o mesmo bonequinho do hangar), em close
-  const pil = PL.piloto(PERFIL.look), q = pil.quadros[PL.quadro(tempo + 0.3)];
-  if (q) { const hq = hB * 0.95, wq = hq * q.width / q.height, sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(q, Math.round(px - wq / 2), Math.round(base - hq + 2 + Math.sin(tempo * 9) * 0.6), Math.round(wq), Math.round(hq)); ctx.imageSmoothingEnabled = sm; }
-  ctx.fillStyle = '#121a2e'; ctx.fillRect(0, base - hB * 0.16, W * 0.52, hB * 0.2);
-  for (let i = 0; i < 7; i++) { ctx.fillStyle = ['#ff4a5a', '#3fff8a', '#ffd23a', '#36e7ff'][(i + Math.floor(tempo * 3)) % 4]; ctx.globalAlpha = 0.5 + 0.5 * ((i + Math.floor(tempo * 6)) % 2); ctx.fillRect(6 + i * 11, base - hB * 0.1, 4, 2); }
-  ctx.globalAlpha = 1;
-  // balão de fala (o texto vai aparecendo)
-  const txt = (fala[ch.chefe || 'fortaleza'] || '').slice(0, Math.max(0, Math.floor((a + 0.1) * 40))), bx = W * 0.48, bw = W * 0.49, by = cy - hB * 0.38, bh = hB * 0.62;
-  if (ab > 0.6) {
-    ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, 4) : ctx.rect(bx, by, bw, bh); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(bx, by + bh * 0.55); ctx.lineTo(bx - 7, by + bh * 0.7); ctx.lineTo(bx, by + bh * 0.75); ctx.fill();
+  // quem está falando agora
+  const per = dur / n, j = Math.min(n - 1, Math.max(0, Math.floor(a / per))), aj = a - j * per;
+  const base = cy + hB / 2, wPan = n === 1 ? W * 0.5 : W / n;
+  for (let i = 0; i < n; i++) {
+    const px = n === 1 ? W * 0.25 : wPan * (i + 0.5);
+    // cockpit de cada um
+    ctx.strokeStyle = '#2c3a5c'; ctx.lineWidth = n > 2 ? 2 : 3; ctx.beginPath(); ctx.ellipse(px, base + 6, wPan * 0.46, hB * 0.95, 0, Math.PI, 0); ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,230,255,.18)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px - wPan * 0.3, base - hB * 0.7); ctx.lineTo(px - wPan * 0.1, base - hB * 0.92); ctx.stroke();
+    const P = PL.piloto(pil[i].look), q = P.quadros[PL.quadro(tempo + 0.3 + i * 0.7)], fala_ = i === j;
+    if (q) {
+      const hq = hB * (n > 2 ? 0.86 : 0.95), wq = hq * q.width / q.height, sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = fala_ || n === 1 ? 1 : 0.72;
+      ctx.drawImage(q, Math.round(px - wq / 2), Math.round(base - hq + 2 + Math.sin(tempo * (fala_ ? 16 : 9) + i) * (fala_ ? 1 : 0.6)), Math.round(wq), Math.round(hq));
+      ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = sm;
+    }
+    ctx.fillStyle = '#121a2e'; ctx.fillRect(px - wPan * 0.5, base - hB * 0.16, wPan, hB * 0.2);
+    for (let l = 0; l < (n > 2 ? 3 : 5); l++) { ctx.fillStyle = ['#ff4a5a', '#3fff8a', '#ffd23a', '#36e7ff'][(l + i + Math.floor(tempo * 3)) % 4]; ctx.globalAlpha = 0.5 + 0.5 * ((l + Math.floor(tempo * 6)) % 2); ctx.fillRect(px - wPan * 0.4 + l * 9, base - hB * 0.1, 4, 2); }
+    ctx.globalAlpha = 1;
+    if (n > 1) { ctx.fillStyle = fala_ ? '#ffd27a' : 'rgba(255,255,255,.55)'; ctx.font = '6px Silkscreen, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(pil[i].nome, px, base - 1); }
+  }
+  // texto da fala (vai aparecendo); {p} = nome de quem falou antes
+  const lista = fala[ch.chefe || 'fortaleza'] || [''], frase = (lista[j % lista.length] || '').replace('{p}', pil[(j + n - 1) % n].nome);
+  const txt = frase.slice(0, Math.max(0, Math.floor((aj + 0.1) * 40)));
+  const escreve = (bx, by, bw) => {
     ctx.fillStyle = '#14161c'; ctx.font = '7px Silkscreen, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     const palavras = txt.split(' '); let linha = '', yy = by + 4;
     for (const w of palavras) { const tt = linha ? linha + ' ' + w : w; if (ctx.measureText(tt).width > bw - 8) { ctx.fillText(linha, bx + 4, yy); yy += 9; linha = w; } else linha = tt; }
     if (linha) ctx.fillText(linha, bx + 4, yy);
+  };
+  if (n === 1 && ab > 0.6) {   // sozinho: balão do lado do piloto, como antes
+    const bx = W * 0.48, bw = W * 0.49, by = cy - hB * 0.38, bh = hB * 0.62;
+    ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, 4) : ctx.rect(bx, by, bw, bh); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(bx, by + bh * 0.55); ctx.lineTo(bx - 7, by + bh * 0.7); ctx.lineTo(bx, by + bh * 0.75); ctx.fill();
+    escreve(bx, by, bw);
   }
   ctx.restore();
   ctx.strokeStyle = '#ff8a2a'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(0, cy - hB / 2 + sk); ctx.lineTo(W, cy - hB / 2 - sk); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(0, cy + hB / 2 + sk); ctx.lineTo(W, cy + hB / 2 - sk); ctx.stroke();
+  if (n > 1 && ab > 0.6) {   // em grupo: balão embaixo da fenda, com a ponta apontando pra quem fala
+    const bw = W * 0.86, bx = (W - bw) / 2, by = cy + hB / 2 + sk + 8, bh = 24, sx = wPan * (j + 0.5);
+    ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, 4) : ctx.rect(bx, by, bw, bh); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(clamp(sx - 5, bx + 4, bx + bw - 14), by); ctx.lineTo(sx, by - 8 - sk * 0.5); ctx.lineTo(clamp(sx + 5, bx + 10, bx + bw - 4), by); ctx.fill();
+    escreve(bx, by, bw);
+  }
   ctx.restore();
 }
 // o que a cena 3D precisa saber neste instante
