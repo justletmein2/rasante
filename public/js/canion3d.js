@@ -55,6 +55,19 @@ function texRio(T) {
   }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = 1000; return t;
 }
+// padrão clássico de caustics (luz que a água projeta), calculado no próprio shader
+const CAUSTICA_GLSL = `
+float caustica(vec2 p, float t) {
+  vec2 i = p; float c = 1.0, inten = 0.005;
+  for (int n = 0; n < 4; n++) {
+    float tt = t * (1.0 - (3.5 / float(n + 1)));
+    i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
+    c += 1.0 / length(vec2(p.x / (sin(i.x + tt) / inten), p.y / (cos(i.y + tt) / inten)));
+  }
+  c /= 4.0; c = 1.17 - pow(c, 1.4);
+  return clamp(pow(abs(c), 8.0), 0.0, 1.0);
+}
+`;
 // fiorde: água verde-petróleo funda, clara e rasa nas beiradas, espuma no pé do gelo
 function texRioGelo(T) {
   const Wd = 256, Hd = 512, c = document.createElement('canvas'); c.width = Wd; c.height = Hd; const x = c.getContext('2d');
@@ -183,12 +196,25 @@ function gerarTrajeto(sem) {
 
 export function criar(T, cena, sem, G, minha, estilo = 'canion') {
   usarPaleta(estilo);
+  const gelT = { value: 0 };
   const TR = gerarTrajeto(sem);
   // luz de fim de tarde: sol baixo e quente, sombras arroxeadas
   cena.add(new T.HemisphereLight(FIO ? 0xdcefff : 0xffe2bc, FIO ? 0x24485a : 0x5a3048, FIO ? 1.2 : 1.5));
   const sol = new T.DirectionalLight(FIO ? 0xfff2de : 0xffc489, FIO ? 1.9 : 3.2); sol.position.set(-90, FIO ? 55 : 70, 30); cena.add(sol); cena.add(sol.target);
   cena.background = new T.Color(FIO ? 0xd6e9f2 : 0xf4d4a4);
-  const matRocha = minha(new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: 2 }));
+  const matRocha = minha(new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: 2, ...(FIO ? { emissive: 0x06223a, emissiveIntensity: 0.35 } : {}) }));
+  if (FIO) {
+    matRocha.onBeforeCompile = sh => {
+      sh.uniforms.uT = gelT; sh.uniforms.uG = { value: G };
+      sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = 'uniform float uT; uniform float uG; varying vec3 vWP;\n' + CAUSTICA_GLSL + sh.fragmentShader.replace('#include <dithering_fragment>', `
+        float alt = max(vWP.y - uG, 0.0), perto = exp(-alt * 0.09);
+        float cz = caustica(vec2(vWP.x + vWP.z, vWP.y * 1.6 + vWP.z * 0.4) * 0.42, uT * 0.9);
+        gl_FragColor.rgb += vec3(0.55, 0.92, 1.0) * cz * (0.06 + perto * 0.55);
+        #include <dithering_fragment>`);
+    };
+    matRocha.customProgramCacheKey = () => 'gelo-parede';
+  }
   const matLiso = minha(new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: 2 }));
   const rio = minha(FIO ? texRioGelo(T) : texRio(T)), brilho = minha(FIO ? texCaustica(T) : texBrilho(T)); brilho.repeat.set(FIO ? 2 : 1, FIO ? 2.4 : 1.7);
   const matRio = minha(new T.MeshLambertMaterial({ map: rio, emissive: FIO ? 0xbff6ff : 0xfff0c8, emissiveMap: brilho, emissiveIntensity: FIO ? 0.3 : 0.7 }));
@@ -214,7 +240,6 @@ export function criar(T, cena, sem, G, minha, estilo = 'canion') {
   const ceu = new T.Mesh(minha(new T.CylinderGeometry(900, 900, 700, 48, 1, true)), minha(new T.MeshBasicMaterial({ map: minha(FIO ? texCeuGelo(T, sem % 777) : texCeu(T, sem % 777)), side: 1, depthWrite: false, toneMapped: false })));
   ceu.material.map.repeat.set(2, 1); ceu.renderOrder = -10; ceu.position.y = G + 300; cena.add(ceu);
 
-  const gelT = { value: 0 };
   function folga(x, z, sA, sB) {
     let m = 1e9;
     for (let s = Math.max(0, Math.floor(sA)); s < Math.min(TR.n, sB); s += 3) { const d = Math.hypot(x - TR.X[s], z - TR.Z[s]) - TR.HW[s]; if (d < m) m = d; }
@@ -227,7 +252,7 @@ export function criar(T, cena, sem, G, minha, estilo = 'canion') {
     const P = [];
     for (let i = 0; i < 8; i++) { const xi = i & 1 ? x1 : x0, yi = i & 2 ? y1 : y0, zi = i & 4 ? z1 : z0; P.push([xi + j(i, 1, 1), yi + (yi === y0 ? 0 : j(i, 2, 2) * 0.6), zi + j(i, 3, 3)]); }
     const F = [[0, 1, 3, 2], [5, 4, 6, 7], [1, 5, 7, 3], [4, 0, 2, 6], [2, 3, 7, 6], [4, 5, 1, 0]];
-    for (const f of F) M.quad(f.map(i => P[i]), f.map(i => cor || corAlt(P[i][1], sR)));
+    for (const f of F) M.quad(f.map(i => P[i]), f.map(i => typeof cor === 'function' ? cor(P[i][1], P[i]) : cor || corAlt(P[i][1], sR)));
   }
   // pinheiro escuro com a ponta nevada (fiorde)
   function pinheiro(M, x, y, z, sR) {
@@ -275,7 +300,46 @@ export function criar(T, cena, sem, G, minha, estilo = 'canion') {
     }
   }
   // uma "coluna" de parede: blocos empilhados que vão recuando (prateleiras) e às vezes avançam (saliência)
-  function coluna(M, u0, u1, s, zIni, prof, alturaTot, sR, folgaOk) {
+  const ROCHA_G = ['#4e4640', '#5c524a', '#433c37'].map(hex), NEVE_LADO = hex('#dbe9f1');
+  const gradGelo = (y0, y1, sR) => {
+    const b = [0.035, 0.22, 0.46], tA = [0.25, 0.62, 0.84], v = (hh(sR, 1, 61) - 0.5) * 0.18;   // luz linear (#3586b5 embaixo -> #8acfec em cima)
+    return yy => { const t = Math.max(0, Math.min(1, (yy - y0) / (y1 - y0))); return [0, 1, 2].map(c => Math.max(0, (b[c] + (tA[c] - b[c]) * t ** 0.8) * (1 + v))); };
+  };
+  function colunaGelo(M, u0, u1, s, zIni, prof, alturaTot, sR, folgaOk, sL) {
+    let y = G, ins = 0, i = 0;
+    const face = (zf, zz) => s > 0 ? [zf + zz, zf + zz + prof] : [-(zf + zz) - prof, -(zf + zz)];
+    while (y < G + alturaTot && i < 5) {
+      const h = 16 + hh(sL, i, 11) * 12 + (hh(sR, i, 12) - 0.5) * 1.5, zf = zIni + ins;
+      if (!folgaOk(u0, s * zf, u1)) break;
+      // faixa de rocha escura na base do andar (não no primeiro, que nasce na água)
+      let yb = y;
+      if (i > 0) { const rb = 1.2 + hh(sR, i, 30) * 2.2, [a, b] = face(zf, 0.5); rocha(M.r, u0, u1, y, y + rb, a, b, 0.35, sR * 3 + i, ROCHA_G[i % 3]); yb = y + rb * 0.85; }
+      // corpo de gelo: 2-3 colunas verticais de cristal, cada uma um pouco mais pra frente ou pra trás
+      const n = 2 + Math.floor(hh(sR, i, 32) * 2), cor = gradGelo(yb, y + h, sR * 7 + i);
+      for (let q = 0; q < n; q++) {
+        const ua = u0 + (u1 - u0) * q / n, ub = u0 + (u1 - u0) * (q + 1) / n + 0.15, zz = (hh(sR, i * 7 + q, 33) - 0.5) * 2.2;
+        const [a, b] = face(zf, zz); rocha(M.r, ua, ub, yb, y + h + 0.3, a, b, 1.3, sR * 11 + i * 5 + q, cor);
+      }
+      // tampa de neve grossa, passando um pouco da beira, com pingentes embaixo
+      const yt = y + h + 0.5, gro = 1.1 + hh(sL, i, 35) * 0.7, [a, b] = face(zf, -1.1);
+      rocha(M.l, u0 - 0.3, u1 + 0.3, yt - 0.7, yt + gro, a, b, 0.6, sR * 13 + i, (yy) => yy > yt + gro - 0.3 ? AREIA : NEVE_LADO);
+      if (hh(sR, i, 19) < 0.7) pingentes(M.l, u0, u1, yt - 0.7, s * (zf - 0.85), sR * 5 + i);
+      if (hh(sR, i, 14) < 0.35) mato(M.l, (u0 + u1) / 2 + (hh(sR, i, 15) - 0.5) * 4, yt + gro, s * (zf + 1.5 + hh(sR, i, 16) * 2), sR + i);
+      y = yt + gro; ins += 2 + hh(sL, i, 13) * 4 + (hh(sR, i, 17) - 0.5) * 0.8; i++;
+    }
+    // cachoeira congelada escorrendo do alto
+    if (hh(sR, 6, 19) < 0.1) {
+      const um = (u0 + u1) / 2, wd = 1.6 + hh(sR, 7, 19) * 1.8, zf = s * (zIni - 0.6), n = 6;
+      for (let q = 0; q < n; q++) {
+        const ua = um - wd + q * 2 * wd / n, ub = ua + 2 * wd / n, ya = y - 1, yb2 = G + hh(sR, q, 20) * 2;
+        const c1 = q % 2 ? hex('#eaf7fd') : hex('#c8e8f6'), c2 = q % 2 ? hex('#b4dff2') : hex('#8ccbe8');
+        M.l.quad([[ua, yb2, zf], [ub, yb2, zf], [ub, ya, zf - s * 0.6], [ua, ya, zf - s * 0.6]], [c2, c2, c1, c1]);
+      }
+    }
+    return y;
+  }
+  function coluna(M, u0, u1, s, zIni, prof, alturaTot, sR, folgaOk, sL) {
+    if (FIO) return colunaGelo(M, u0, u1, s, zIni, prof, alturaTot, sR, folgaOk, sL);
     let y = G, ins = 0, i = 0;
     while (y < G + alturaTot && i < 6) {
       const h = 10 + hh(sR, i, 11) * 14, z0 = s > 0 ? zIni + ins : -(zIni + ins) - prof, z1 = z0 + prof;
@@ -308,6 +372,36 @@ export function criar(T, cena, sem, G, minha, estilo = 'canion') {
     if (hh(sR, 4, 17) < 0.12) { const zz = s * (zIni + ins + prof * 0.6); rocha(M.r, u0 + 1, u0 + 5, y, y + 16 + hh(sR, 5, 18) * 22, zz - 2.5, zz + 2.5, 1, sR + 77); }
     return y;
   }
+  // arco de gelo: uma fita grossa e curva de parede a parede (como na referência), facetada, transparente,
+  // com neve só em parte do topo e rachaduras brancas por dentro
+  function arcoGelo(M, u, meia, alto, k) {
+    const zm = meia + 9, N = 18, sec = [];
+    for (let i = 0; i <= N; i++) {
+      const z = -zm + 2 * zm * i / N, t = z / zm, fora = Math.max(0, (Math.abs(z) - meia) / (zm - meia)), j = (hh(k, i, 51) - 0.5) * 0.7;
+      let yb, yt;
+      if (alto) { yb = G + ARCO.BAIXO_ALTO + 4.5 * (1 - t * t) - fora * fora * 16 + j; yt = yb + 3.4 + 2.2 * t * t + (hh(k, i, 52) - 0.5) * 0.6; }
+      else { yt = G + ARCO.TOPO_BAIXO - 1.2 + 1.4 * t * t + j * 0.4; yb = G + 3 + 3.5 * (1 - t * t) - fora * 6 + j; }
+      const du = 3.6 + 1.2 * t * t + (hh(k, i, 53) - 0.5) * 0.5;
+      sec.push({ z, yb: Math.max(G - 0.5, yb), yt, du });
+    }
+    const cT = hex('#c6ecfb'), cB = hex('#3f96d0'), cF = hex('#78c2ea'), cF2 = hex('#5aaee0');
+    for (let i = 0; i < N; i++) {
+      const a = sec[i], b = sec[i + 1];
+      const A = (q, y) => [u + q * a.du, y, a.z], B = (q, y) => [u + q * b.du, y, b.z];
+      M.g.quad([A(-1, a.yt), A(1, a.yt), B(1, b.yt), B(-1, b.yt)], [cT, cT, cT, cT]);           // topo
+      M.g.quad([A(-1, a.yb), B(-1, b.yb), B(1, b.yb), A(1, a.yb)], [cB, cB, cB, cB]);           // barriga
+      M.g.quad([A(-1, a.yb), A(-1, a.yt), B(-1, b.yt), B(-1, b.yb)], [cF, cT, cT, cF]);         // frente
+      M.g.quad([A(1, a.yb), B(1, b.yb), B(1, b.yt), A(1, a.yt)], [cF2, cF2, cT, cT]);           // trás
+      // neve em parte do topo
+      if (hh(k, i, 54) < 0.55) { const nv = AREIA; M.l.quad([A(-0.8, a.yt + 0.35), A(0.85, a.yt + 0.3), B(0.85, b.yt + 0.3), B(-0.8, b.yt + 0.35)], [nv, nv, nv, nv]); }
+    }
+    // rachaduras brancas e bolhas presas dentro do gelo
+    const branco = [1, 1, 1];
+    for (let c = 0; c < 5; c++) {
+      const i = 2 + Math.floor(hh(k, c, 55) * (N - 4)), a = sec[i], b = sec[i + 1], ym = (a.yb + a.yt) / 2, l = 0.6 + hh(k, c, 56) * 1.2;
+      M.g.quad([[u - 1.5, ym - l, a.z], [u + 1.2, ym - l * 0.4, b.z], [u + 0.8, ym + l, b.z], [u - 1.2, ym + l * 0.5, a.z]], [branco, branco, branco, branco]);
+    }
+  }
   const pedacos = new Map();
   function montarTrecho(k) {
     const M = { r: Montador(), l: Montador(), a: Montador(), g: Montador() };
@@ -321,9 +415,9 @@ export function criar(T, cena, sem, G, minha, estilo = 'canion') {
       let u = 0;
       while (u < len) {
         const sR = k * 131 + Math.floor(u * 3) + (s > 0 ? 7 : 0) + sem % 997;
-        const w = Math.min(len - u + 4, 6 + hh(sR, 1, 1) * 8), margem = 1 + hh(sR, 2, 1) * 4;
+        const w = Math.min(len - u + 4, FIO ? 11 + hh(sR, 1, 1) * 10 : 6 + hh(sR, 1, 1) * 8), margem = FIO ? 0.5 + hh(sR, 2, 1) * 2.5 : 1 + hh(sR, 2, 1) * 4;
         const okF = (a, z, b) => Math.min(fl(a, z), fl(b, z), fl((a + b) / 2, z)) > -0.5 && Math.min(fl(a, z + s * 14), fl(b, z + s * 14)) > 1;
-        coluna(M, u - 0.6, u + w + 0.6, s, meia + margem, 16 + hh(sR, 3, 1) * 8, 42 + hh(sR, 4, 1) * 50, sR, okF);
+        coluna(M, u - 0.6, u + w + 0.6, s, FIO ? meia + 1 + (hh(sR, 2, 1) - 0.5) * 1.2 : meia + margem, 16 + hh(sR, 3, 1) * 8, FIO ? 60 + hh(k * 2 + s, 4, 1) * 30 + (hh(sR, 4, 1) - 0.5) * 8 : 42 + hh(sR, 4, 1) * 50, sR, okF, k * 2 + (s > 0 ? 1 : 0) + sem % 501);
         u += w;
       }
     }
@@ -341,10 +435,11 @@ export function criar(T, cena, sem, G, minha, estilo = 'canion') {
       } else rocha(M.r, u - r, u + r, G - 0.5, G + r * (0.6 + hh(sR, 5, 2) * 0.8), z - r * 0.8, z + r * 0.8, r * 0.35, sR, PEDRA[Math.floor(hh(sR, 6, 2) * 3)]);
     }
     // margens de areia (faixas entre o rio e a parede)
-    for (const s of [-1, 1]) { const z0 = s * meia * 0.76, z1 = s * (meia + 3); M.l.quad([[0, G + 0.08, Math.max(z0, z1)], [len, G + 0.08, Math.max(z0, z1)], [len, G + 0.08, Math.min(z0, z1)], [0, G + 0.08, Math.min(z0, z1)]], [AREIA, AREIA2, AREIA, AREIA2]); }
+    for (const s of [-1, 1]) { const z0 = s * meia * (FIO ? 0.9 : 0.76), z1 = s * (meia + 3); M.l.quad([[0, G + 0.08, Math.max(z0, z1)], [len, G + 0.08, Math.max(z0, z1)], [len, G + 0.08, Math.min(z0, z1)], [0, G + 0.08, Math.min(z0, z1)]], [AREIA, AREIA2, AREIA, AREIA2]); }
     // arco de pedra que é obstáculo (alto: passa por baixo; baixo: ponte rente à água, passa por cima)
     for (const o of TR.obst) {
       if (o.k !== k) continue;
+      if (FIO) { arcoGelo(M, o.u, meia, o.tipo === 'alto', k); continue; }
       const u = o.u, zm = meia + 10, alto = o.tipo === 'alto';
       for (let i = 0; i < 13; i++) {
         const z0 = -zm + i * (2 * zm / 13), z1 = z0 + 2 * zm / 13 + 0.8, zc = (z0 + z1) / 2, borda = Math.max(0, (Math.abs(zc) - meia) / 10);
@@ -361,7 +456,7 @@ export function criar(T, cena, sem, G, minha, estilo = 'canion') {
     // rio: faixa contínua seguindo o trajeto (pega a curva também)
     const s0 = TR.segS[k], s1 = Math.min(TR.n - 2, (TR.segS[k + 1] || TR.n) + 2);
     for (let s = s0; s < s1; s += 3) {
-      const a = Math.floor(s), b = Math.min(TR.n - 1, a + 3), wa = TR.HW[a] * 0.8, wb = TR.HW[b] * 0.8;
+      const a = Math.floor(s), b = Math.min(TR.n - 1, a + 3), wa = TR.HW[a] * (FIO ? 0.93 : 0.8), wb = TR.HW[b] * (FIO ? 0.93 : 0.8);
       const pa = [TR.X[a], TR.Z[a]], pb = [TR.X[b], TR.Z[b]], na = [-TR.TZ[a], TR.TX[a]], nb = [-TR.TZ[b], TR.TX[b]];
       M.a.quadMundo([[pa[0] - na[0] * wa, G + 0.15, pa[1] - na[1] * wa], [pa[0] + na[0] * wa, G + 0.15, pa[1] + na[1] * wa], [pb[0] + nb[0] * wb, G + 0.15, pb[1] + nb[1] * wb], [pb[0] - nb[0] * wb, G + 0.15, pb[1] - nb[1] * wb]], [[0, a / 46], [1, a / 46], [1, b / 46], [0, b / 46]]);
     }

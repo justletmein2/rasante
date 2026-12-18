@@ -709,7 +709,7 @@ function posicionar(S, dist) {
         if (camOb.k > 0.001 && camOb.y != null) {
           const dd = (camOb.y - pC.y) * camOb.k; pC.y += dd;
           // embaixo: olha mais reto, mirando na altura do avião (senão ele some no alto da tela); em cima: só acompanha
-          if (o ? o.tipo === 'alto' : camOb.alto) alvoC.y += (my - 1.5 - alvoC.y) * camOb.k; else alvoC.y += dd * 0.7;
+          if (o ? o.tipo === 'alto' : camOb.alto) alvoC.y += (my + 2.5 - alvoC.y) * camOb.k; else alvoC.y += dd * 0.7;   // embaixo olha um pouco pra cima, pra ver o arco chegando
         }
         if (o) camOb.alto = o.tipo === 'alto';
       }
