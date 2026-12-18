@@ -58,7 +58,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 
 // 0 = câmera normal, 1 = câmera da perseguição
 // a Serpente na cidade atira bolas 15% menores (pedido do Lucas)
-const tiroK = () => (MAPA && MAPA.tipo !== 'canion' && D && D.tipo === 'serpente') ? 0.85 : 1;
+const tiroK = () => (MAPA && !MAPA.obst && D && D.tipo === 'serpente') ? 0.85 : 1;
 export const ESPERA_SAIDA = 0.45;   // a fenda com o piloto abre antes da câmera começar a voltar
 const velAtual = () => MAPA ? CX.VEL : CFG.VEL;
 export function janela(t, tIni, tFim) {
@@ -220,12 +220,12 @@ function montarCena(d) {
   cena = new T.Scene();
   const TM = TEMA3D[d.tema] || TEMA3D[0];
   MAPA = null; REMAP = null; luzChefe = null; camYaw.v = null; camYaw.t = 0; camYaw.p = null;
-  if (d.tema === 3 || d.tema === 1) {   // cidade (ruas tortas) e cânion: sem névoa, as curvas tampam a visão
+  if (d.tema === 3 || d.tema === 1 || d.tema === 2) {   // cidade (ruas tortas) e cânion: sem névoa, as curvas tampam a visão
     if (d.tema === 3) {
       cena.add(new T.HemisphereLight(0x7088c8, 0x1a1620, 2.2));
       const lua = new T.DirectionalLight(0xb8c8f0, 1.3); lua.position.set(-40, 120, 60); cena.add(lua); cena.add(lua.target);
     }
-    MAPA = (d.tema === 3 ? CI : CA).criar(T, cena, (d.semente + d.etapa * 31) >>> 0, C.CAM.ALT - CIDADE.CHAO, minha);
+    MAPA = (d.tema === 3 ? CI : CA).criar(T, cena, (d.semente + d.etapa * 31) >>> 0, C.CAM.ALT - CIDADE.CHAO, minha, d.tema === 2 ? 'fiorde' : 'canion');
     CX = MAPA.cam ? { ...CIDADE, ...MAPA.cam } : CIDADE;
     luzChefe = new T.PointLight(COR_CHEFE[d.tipo] || 0x40e0ff, MAPA.luzChefe || 420, 90, 2); cena.add(luzChefe);
     cen = null;
@@ -531,7 +531,7 @@ function addFx(o) {
 }
 // tiro na janela: clarão, estilhaços de vidro caindo, papéis flutuando (e o barulhinho de vidro)
 function quebrarJanela(x, y, z, cb, grande = false) {
-  if (MAPA && MAPA.tipo === 'canion') return quebrarRocha(x, y, z, cb, grande);
+  if (MAPA && (MAPA.tipo === 'canion' || MAPA.tipo === 'fiorde')) return quebrarRocha(x, y, z, cb, grande);
   const s = -Math.sign(x);   // pra fora da fachada (pro meio da rua)
   addFx({ t: 'exp', x, y, z, vida: grande ? 0.6 : 0.35, max: grande ? 0.6 : 0.35, tam: grande ? 1.6 : 0.7, cor: '#ffb347' });
   if (grande) for (let i = 0; i < 6; i++) addFx({ t: 'p', x, y, z, vx: s * (6 + Math.random() * 16), vy: 4 + Math.random() * 14, vz: (Math.random() - 0.5) * 14, g: 30, vida: 0.5 + Math.random() * 0.4, max: 0.9, cor: Math.random() < 0.5 ? '#ffb347' : '#ff6a1a', tam: 1.1 });
@@ -544,8 +544,8 @@ function quebrarJanela(x, y, z, cb, grande = false) {
 function quebrarRocha(x, y, z, cb, grande) {
   const s = -Math.sign(x);
   addFx({ t: 'exp', x, y, z, vida: grande ? 0.55 : 0.35, max: grande ? 0.55 : 0.35, tam: grande ? 1.5 : 0.7, cor: '#ffb347' });
-  for (let i = 0; i < 12; i++) addFx({ t: 'p', x, y, z: z + (Math.random() - 0.5) * 2, vx: s * (4 + Math.random() * 12), vy: 3 + Math.random() * 10, vz: (Math.random() - 0.5) * 10, g: 40, vida: 0.7 + Math.random() * 0.5, max: 1.2, cor: ['#a8502e', '#c46a3c', '#7a3a22'][i % 3], tam: 1 });
-  for (let i = 0; i < 5; i++) addFx({ t: 'p', x, y, z: z + (Math.random() - 0.5) * 3, vx: s * (1 + Math.random() * 3), vy: 1 + Math.random() * 3, vz: (Math.random() - 0.5) * 3, g: -0.5, arrasto: 1.2, vida: 1.2 + Math.random() * 0.8, max: 2, cor: '#e2c49a', tam: 3.2, poeira: true });
+  for (let i = 0; i < 12; i++) addFx({ t: 'p', x, y, z: z + (Math.random() - 0.5) * 2, vx: s * (4 + Math.random() * 12), vy: 3 + Math.random() * 10, vz: (Math.random() - 0.5) * 10, g: 40, vida: 0.7 + Math.random() * 0.5, max: 1.2, cor: (MAPA.tipo === 'fiorde' ? ['#e8f8ff', '#9fd8f2', '#5eaed8'] : ['#a8502e', '#c46a3c', '#7a3a22'])[i % 3], tam: 1 });
+  for (let i = 0; i < 5; i++) addFx({ t: 'p', x, y, z: z + (Math.random() - 0.5) * 3, vx: s * (1 + Math.random() * 3), vy: 1 + Math.random() * 3, vz: (Math.random() - 0.5) * 3, g: -0.5, arrasto: 1.2, vida: 1.2 + Math.random() * 0.8, max: 2, cor: MAPA.tipo === 'fiorde' ? '#f4fbff' : '#e2c49a', tam: 3.2, poeira: true });
   const ag = performance.now();
   if (cb && cb.som && ag - ultVidro > 140) { ultVidro = ag; cb.som('boom', 0.35); }
 }
@@ -697,7 +697,7 @@ function posicionar(S, dist) {
     pC.copy(camYaw.p).add(nave); alvoC = camYaw.a.clone().add(nave);
     // nunca deixa a câmera entrar num prédio: se ela saiu da rua (na esquina), puxa de volta pra dentro
     { let mq = s0, md = 1e9; for (let q = s0 - 70; q <= s0 + 10; q += 1) { const f = MAPA.fr(q), d = (pC.x - f[0]) ** 2 + (pC.z - f[1]) ** 2; if (d < md) { md = d; mq = q; } }
-      const f = MAPA.fr(mq), dx = pC.x - f[0], dz = pC.z - f[1], d = Math.hypot(dx, dz), lim = MAPA.meia(mq) + (MAPA.tipo === 'canion' ? 0 : 1.5);
+      const f = MAPA.fr(mq), dx = pC.x - f[0], dz = pC.z - f[1], d = Math.hypot(dx, dz), lim = MAPA.meia(mq) + (MAPA.obst ? 0 : 1.5);
       if (d > lim) { pC.x = f[0] + dx / d * lim; pC.z = f[1] + dz / d * lim; }
       // arco de pedra chegando: assim que o aviso aparece, a câmera já vai pra baixo (arco alto) ou pro alto
       // (ponte baixa) e fica lá até o arco passar por ela; depois volta devagar

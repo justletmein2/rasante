@@ -32,7 +32,7 @@ const CH = 128;                 // altura de cada pedaço de chão
 const VEL = 24;                 // rolagem do chão (px/s)
 // recorte de teste (?recorte=cidade): começa direto na etapa da Serpente, na cidade, com o chefão chegando rápido
 // ?recorte=cidade (Serpente na cidade) ou ?recorte=canion (Nave-Mãe no cânion)
-const RECORTES = { cidade: { tema: 3, etapa: 3 }, canion: { tema: 1, etapa: 4 } }, RECORTE = RECORTES[PARAMS.get('recorte')] || null;
+const RECORTES = { cidade: { tema: 3, etapa: 3 }, canion: { tema: 1, etapa: 4 }, fiorde: { tema: 2, etapa: 2 } }, RECORTE = RECORTES[PARAMS.get('recorte')] || null;
 const DUR = (rede.LOCAL && +PARAMS.get('dur')) || (RECORTE ? 7 : 96); // segundos até o chefão
 const ETAPAS = 4; // a campanha: uma etapa por chefão, depois vitória
 const ARMAS = ['laranja', 'azul', 'verde'];
@@ -855,7 +855,7 @@ function renascer() {
 // todo mundo acaba no mesmo instante.
 const GATILHO = (rede.LOCAL && +PARAMS.get('gatilho')) || (RECORTE ? 3 : PS.CFG.GATILHO);
 // paisagens onde a perseguição já está pronta (as outras entram conforme forem refeitas no capricho)
-const TEMAS_PERSEGUICAO = new Set([3, 1]);   // 3 = Cidade à noite, 1 = Cânion
+const TEMAS_PERSEGUICAO = new Set([3, 1, ...(RECORTE && RECORTE.tema === 2 ? [2] : [])]);   // 3 = Cidade à noite, 1 = Cânion (2 = Fiorde: só no recorte até aprovar)
 const camLigada = () => !!(J && J.cam && J.cam.on);
 const chefeDoRoteiro = () => J.roteiro.find(e => e.tipo === 'chefe');
 function passoCamera(t) {
@@ -2142,7 +2142,7 @@ iniciar();
 // pra testes automáticos
 window.__rs = { esquivar, get HG() { return HG; }, abrirPorta, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
 if (RECORTE) {
-  setTimeout(() => toast('RECORTE DE TESTE: toque em Decolar · perseguição ' + (RECORTE.tema === 1 ? 'no cânion' : 'na cidade'), 7000), 1500);
+  setTimeout(() => toast('RECORTE DE TESTE: toque em Decolar · perseguição ' + (RECORTE.tema === 1 ? 'no cânion' : RECORTE.tema === 2 ? 'no fiorde' : 'na cidade'), 7000), 1500);
   // diagnóstico no canto: versão e se o 3D ligou (se falhar, mostra o motivo)
   const dg = Object.assign(document.createElement('div'), { id: 'diag' });
   Object.assign(dg.style, { position: 'fixed', left: '4px', bottom: '2px', zIndex: 99, font: '10px monospace', color: '#9fe', background: 'rgba(0,0,0,.55)', padding: '1px 4px', pointerEvents: 'none', maxWidth: '96vw' });
