@@ -1,0 +1,195 @@
+// Naves em 3D de verdade (modelos .glb feitos no Blender), desenhadas por cima do jogo 2D.
+// Um único renderizador WebGL pequeno: a cada nave, ajusta cor/inclinação, renderiza e "carimba" no canvas do jogo.
+let T = null, ren = null, cena = null, cam = null, carregando = null;
+const modelos = {};           // nome -> { raiz, pintura: [materiais], luzes: [materiais] }
+const TAM = 224;              // pixels do quadradinho onde a nave é renderizada
+const VISTA = 5.2;            // meia-largura da vista (unidades do modelo)
+
+async function iniciar() {
+  if (carregando) return carregando;
+  carregando = (async () => {
+    T = await import('./vendor/three-gltf.min.js');
+    const c = document.createElement('canvas'); c.width = c.height = TAM;
+    ren = new T.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    ren.setClearColor(0x000000, 0); ren.outputColorSpace = T.SRGBColorSpace; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 0.9;
+    cena = new T.Scene();
+    cena.add(new T.HemisphereLight(0xdfe9ff, 0x2a2f3a, 1.2));
+    const sol = new T.DirectionalLight(0xffffff, 2.6); sol.position.set(-4, 8, -3); cena.add(sol);   // sol no alto, à esquerda
+    cam = new T.OrthographicCamera(-VISTA, VISTA, VISTA, -VISTA, 0.1, 100);
+    // mesma inclinação da câmera do jogo: olha pra frente (-Z do modelo) e pra baixo, 35° fora da vertical
+    olharDe(35);
+  })();
+  return carregando;
+}
+let angCam = null;
+function olharDe(graus) { // câmera inclinada 'graus' fora da vertical, olhando pra frente (-Z do modelo)
+  if (angCam === graus) return; angCam = graus;
+  const a = graus * Math.PI / 180; cam.position.set(0, Math.cos(a) * 20, Math.sin(a) * 20); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
+}
+export function carregar(nome, url) {
+  if (modelos[nome]) return;
+  modelos[nome] = null;
+  iniciar().then(() => new T.GLTFLoader().load(url, g => {
+    const raiz = g.scene, pintura = [], luzes = [], rotores = [];
+    const caixa = new T.Box3().setFromObject(raiz), centro = caixa.getCenter(new T.Vector3());
+    if (!/^torre/.test(nome)) raiz.position.sub(centro);   // 'torre*' gira em volta da origem do modelo (o pivô do canhão)
+    const pivo = new T.Group(); pivo.add(raiz);
+    const giros = [], nomeados = [];
+    raiz.traverse(o => { if (/^Giro/.test(o.name)) giros.push(o); if (o.name) nomeados.push(o); });
+    raiz.traverse(o => { if (/^Rotor/.test(o.name)) rotores.push(o); if (/^Prop/.test(o.name)) { o.userData.prop = true; rotores.push(o); } });
+    raiz.traverse(o => { if (!o.isMesh) return; const m = o.material;
+      if (/^Pintura/.test(m.name)) { m.userData.base = m.color.clone(); pintura.push(m); }
+      if (/^Escudo/.test(m.name)) { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; }
+      if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.1) { m.userData.brilho = m.emissiveIntensity || 1; luzes.push(m); } });
+    for (const m of pintura) prepararPintura(m);
+    const tam = new T.Box3().setFromObject(raiz).getSize(new T.Vector3());
+    modelos[nome] = { larg: tam.x, raiz: pivo, pintura, luzes, rotores, giros, nomeados, ancoras: ancorasDe(raiz), extras: {} };
+  }, undefined, () => { modelos[nome] = false; }));
+}
+// ---------- extras do hangar: peça, emblema e pintura nas naves 3D ----------
+// pontos de encaixe achados na própria malha: ponta da asa, nariz, cauda
+function ancorasDe(raiz) {
+  raiz.updateMatrixWorld(true);
+  const pts = [], v = new T.Vector3();
+  raiz.traverse(o => { if (!o.isMesh || /^(Rotor|Prop)/.test(o.name)) return; const a = o.geometry.attributes.position;
+    for (let i = 0; i < a.count; i += 1) pts.push(v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld).clone()); });
+  let asa = pts[0], nariz = pts[0], cauda = pts[0], cima = -1e9;
+  for (const p of pts) { if (p.x > asa.x) asa = p; if (p.z < nariz.z) nariz = p; if (p.z > cauda.z) cauda = p; if (p.y > cima) cima = p.y; }
+  const meia = Math.max(asa.x, 0.8);
+  // topo da superfície num ponto (x, z): a maior altura entre os vértices por perto
+  const topo = (x, z, r = 0.45) => { let y = -1e9; for (const p of pts) if (Math.abs(p.x - x) < r && Math.abs(p.z - z) < r * 1.6) y = Math.max(y, p.y); return y > -1e9 ? y : 0; };
+  const ex = meia * 0.9, ez = asa.z - 0.15, emX = meia * 0.55;
+  let emZ = asa.z * 0.6; { let melhor = -1e9; for (const p of pts) if (Math.abs(p.x - emX) < 0.4 && p.y > melhor) { melhor = p.y; emZ = p.z; } }
+  const tx = Math.min(meia * 0.35, 1.0), tz = cauda.z - 0.5;
+  return { meia, asa: [ex, topo(ex, ez, 0.6) - 0.1, ez], canhao: [meia * 0.6, topo(meia * 0.6, ez) - 0.05, ez - 0.3], nariz: [nariz.x, nariz.y, nariz.z],
+    emblema: [emX, topo(emX, emZ, 0.35) + 0.03, emZ], cauda: [tx, topo(tx, tz, 0.5), tz], cima };
+}
+let MAT = null;
+function materiais() {
+  if (MAT) return MAT;
+  return (MAT = { escuro: new T.MeshStandardMaterial({ color: 0x1b1d24, metalness: 0.5, roughness: 0.45 }), metal: new T.MeshStandardMaterial({ color: 0x9aa3b2, metalness: 0.7, roughness: 0.3 }),
+    tinta: new T.MeshStandardMaterial({ color: 0xff8a2a, metalness: 0.25, roughness: 0.45 }), branco: new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.6 }) });
+}
+function peca(M, tipo) {
+  if (M.extras[tipo] !== undefined) return M.extras[tipo];
+  const g = new T.Group(), A = M.ancoras, m = materiais(), s = Math.min(1.4, Math.max(0.7, A.meia / 3.2));
+  const malha = (geo, mat, x, y, z, rx = 0, rz = 0) => { const o = new T.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); g.add(o); return o; };
+  for (const lado of (tipo === 'antena' ? [1] : [1, -1])) {
+    if (tipo === 'tanques') { const [x, y, z] = A.asa, X = x * lado;
+      malha(new T.CylinderGeometry(0.28 * s, 0.28 * s, 1.5 * s, 10), m.tinta, X, y - 0.2 * s, z, Math.PI / 2);
+      malha(new T.SphereGeometry(0.28 * s, 10, 8), m.tinta, X, y - 0.2 * s, z - 0.75 * s); malha(new T.ConeGeometry(0.28 * s, 0.6 * s, 10), m.escuro, X, y - 0.2 * s, z + 1.05 * s, Math.PI / 2);
+      malha(new T.BoxGeometry(0.08, 0.25 * s, 0.6 * s), m.escuro, X, y - 0.02, z); }
+    else if (tipo === 'canhoes') { const [x, y, z] = A.canhao, X = x * lado;
+      malha(new T.CylinderGeometry(0.1 * s, 0.1 * s, 2.2 * s, 8), m.escuro, X, y - 0.1, z - 1.0 * s, Math.PI / 2);
+      malha(new T.CylinderGeometry(0.16 * s, 0.16 * s, 0.35 * s, 8), m.metal, X, y - 0.1, z - 2.05 * s, Math.PI / 2);
+      malha(new T.CylinderGeometry(0.2 * s, 0.2 * s, 0.7 * s, 8), m.tinta, X, y - 0.1, z + 0.1, Math.PI / 2); }
+    else if (tipo === 'antena') { const [x, y, z] = A.nariz;
+      malha(new T.CylinderGeometry(0.05 * s, 0.07 * s, 1.4 * s, 6), m.metal, x, y, z - 0.65 * s, Math.PI / 2);
+      malha(new T.SphereGeometry(0.1 * s, 8, 6), m.branco, x, y, z - 1.4 * s); }
+    else if (tipo === 'aletas') { const [x, y, z] = A.cauda;
+      malha(new T.BoxGeometry(0.1, 1.3 * s, 1.1 * s), m.tinta, x * lado + 0.45 * lado * s, y + 0.4 * s, z, 0, -0.75 * lado);
+      malha(new T.BoxGeometry(0.12, 0.35 * s, 0.7 * s), m.escuro, x * lado + 0.85 * lado * s, y + 0.8 * s, z + 0.2, 0, -0.75 * lado); }
+  }
+  return (M.extras[tipo] = g.children.length ? g : null);
+}
+const EMB = { estrela: [['.w.', 'www', '.w.'], { w: '#fff08a' }], raio: [['.yy', '.y.', 'yy.'], { y: '#fff08a' }], coracao: [['r.r', 'rrr', '.r.'], { r: '#ff3d7f' }], patinha: [['w.w', '.w.', 'www'], { w: '#ffffff' }] };
+function emblema(M, tipo) {
+  const ch = 'emb_' + tipo; if (M.extras[ch] !== undefined) return M.extras[ch];
+  const e = EMB[tipo]; if (!e) return (M.extras[ch] = null);
+  const c = document.createElement('canvas'); c.width = c.height = 5; const x = c.getContext('2d');
+  e[0].forEach((l, j) => [...l].forEach((k, i) => { if (k === '.') return; x.fillStyle = '#14161c'; x.fillRect(i, j, 3, 3); }));
+  e[0].forEach((l, j) => [...l].forEach((k, i) => { if (k === '.') return; x.fillStyle = e[1][k]; x.fillRect(i + 1, j + 1, 1, 1); }));
+  const tx = new T.CanvasTexture(c); tx.magFilter = tx.minFilter = T.NearestFilter; tx.colorSpace = T.SRGBColorSpace;
+  const mat = new T.MeshBasicMaterial({ map: tx, transparent: true, side: T.DoubleSide, depthWrite: false });
+  const g = new T.Group(), A = M.ancoras, s = Math.min(1.2, Math.max(0.6, A.meia / 3.4)) * 1.05;
+  for (const lado of [1, -1]) { const o = new T.Mesh(new T.PlaneGeometry(s, s), mat); o.rotation.x = -Math.PI / 2; o.position.set(A.emblema[0] * lado, A.emblema[1], A.emblema[2]); g.add(o); }
+  return (M.extras[ch] = g);
+}
+// pintura: desenho calculado na própria posição de cada ponto da nave (não precisa de mapa de textura)
+const PADROES = { lisa: 0, listras: 1, xadrez: 2, camuflagem: 3, chamas: 4, estrelas: 5 };
+function prepararPintura(m) {
+  const u = m.userData.u = { uPad: { value: 0 }, uCor2: { value: new T.Color(0xffffff) }, uInv: { value: new T.Matrix4() }, uMeia: { value: 3 } };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = 'uniform mat4 uInv;\nvarying vec3 vPL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPL = (uInv * modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = 'uniform int uPad; uniform vec3 uCor2; uniform float uMeia;\nvarying vec3 vPL;\nfloat hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 q = vPL / uMeia * 3.0; vec3 c = diffuseColor.rgb;
+        if (uPad == 1) { float a = abs(q.x); if (a < 0.38 || (a > 0.62 && a < 0.82)) c = uCor2; }
+        else if (uPad == 2) { if (mod(floor(q.x * 1.6) + floor(q.z * 1.6), 2.0) < 1.0) c = vec3(0.92); else c = vec3(0.08); }
+        else if (uPad == 3) { float n = sin(q.x * 2.3 + sin(q.z * 1.7)) + sin(q.z * 2.9 + q.x * 1.1) + 0.6 * sin((q.x + q.z) * 4.1);
+          c = n > 0.9 ? vec3(0.17,0.24,0.12) : n > -0.2 ? vec3(0.33,0.42,0.2) : n > -1.0 ? vec3(0.45,0.38,0.22) : vec3(0.22,0.2,0.14); }
+        else if (uPad == 4) { float f = q.z + 0.45 * sin(q.x * 5.0) + 0.2 * sin(q.x * 11.0); if (f > 0.4) c = mix(vec3(1.0,0.85,0.2), vec3(0.95,0.18,0.05), clamp((f - 0.4) * 0.9, 0.0, 1.0)); }
+        else if (uPad == 5) { c = vec3(0.07,0.1,0.28); vec2 cel = floor(q.xz * 3.0); if (hh(cel) > 0.82 && length(fract(q.xz * 3.0) - 0.5) < 0.16) c = vec3(1.0,0.97,0.8); }
+        diffuseColor.rgb = c; }`);
+  };
+  m.customProgramCacheKey = () => 'pintura3d';
+}
+export const pronto = nome => !!modelos[nome];
+export const largura = nome => modelos[nome] ? modelos[nome].larg : 0;   // largura do modelo (unidades)
+// desenha a nave centrada em (x, y), com 'larg' unidades do jogo de largura total do quadradinho
+export function desenhar(ctx, nome, x, y, larg, o = {}) {
+  const M = modelos[nome]; if (!M) return false;
+  if (o.cor) for (const m of M.pintura) m.color.set(o.cor);
+  const t = o.tempo || 0;
+  for (const m of M.luzes) m.emissiveIntensity = m.userData.brilho * (0.85 + 0.35 * Math.sin(t * 6));
+  M.rotores.forEach((r, i) => { if (r.userData.prop) r.rotation.z = t * 40; else r.rotation.y = t * 38 * (i % 2 ? 1 : -1) + i; });  // hélices girando
+  // peças que giram devagar (anel de torres...): 'giro' em radianos
+  for (const g of M.giros) g.rotation.y = (o.giro || 0) * (/Contra/.test(g.name) ? -1 : 1);
+  // peças que a gente esconde por nome (ex.: escudo aberto/fechado, rotor que é desenhado à parte)
+  if (o.ocultar) for (const n of M.nomeados) n.visible = !o.ocultar.some(pre => n.name.startsWith(pre));
+  else for (const n of M.nomeados) n.visible = true;
+  // peças que giram sozinhas em volta do próprio eixo (ex.: torres de canhão mirando)
+  if (o.rot) for (const n of M.nomeados) if (n.name in o.rot) n.rotation.y = o.rot[n.name];
+  olharDe(o.cam || 35);
+  M.raiz.rotation.set(o.pitch || 0, o.yaw || 0, -(o.roll || 0));   // roll: inclina nas curvas / gira na esquiva
+  M.raiz.scale.setScalar(o.escala || 1);
+  // extras do hangar (peça, emblema, pintura)
+  const ex = [];
+  if (o.peca && o.peca !== 'nenhum') { const p = peca(M, o.peca); if (p) ex.push(p); }
+  if (o.emblema && o.emblema !== 'nenhum') { const e = emblema(M, o.emblema); if (e) ex.push(e); }
+  const raizM = M.raiz;   // as âncoras estão no espaço do pivô
+  if (ex.length) { if (MAT) MAT.tinta.color.set(o.cor || '#ff8a2a'); ex.forEach(e => raizM.add(e)); }
+  if (M.pintura.length) { M.raiz.updateMatrixWorld(true); const inv = M.raiz.matrixWorld.clone().invert();
+    for (const m of M.pintura) { const u = m.userData.u; if (!u) continue; u.uPad.value = PADROES[o.pintura] || 0; u.uCor2.value.set(o.cor2 || '#ffffff'); u.uInv.value.copy(inv); u.uMeia.value = M.ancoras.meia; } }
+  cena.add(M.raiz); ren.render(cena, cam); cena.remove(M.raiz);
+  ex.forEach(e => raizM.remove(e));
+  const alt = larg * (o.fy ? 1 / o.fy : 1);
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(ren.domElement, x - larg / 2, y - alt / 2, larg, alt);
+  if (o.flash) { const go = ctx.globalCompositeOperation, ga = ctx.globalAlpha; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ga * 0.4; ctx.drawImage(ren.domElement, x - larg / 2, y - alt / 2, larg, alt); ctx.globalCompositeOperation = go; ctx.globalAlpha = ga; }
+  ctx.imageSmoothingEnabled = sm;
+  return true;
+}
+
+// ---------- para o estágio de perseguição (cena 3D inteira) ----------
+// o módulo three já carregado (ou null se o WebGL/arquivo falhar)
+export async function three() { await iniciar(); return T; }
+// cópia independente de um modelo, com materiais próprios (a pintura com desenho continua funcionando)
+export function clonar(nome) {
+  const M = modelos[nome]; if (!M) return null;
+  const raiz = M.raiz.clone(true), pintura = [], luzes = [], rotores = [], giros = [], nomeados = [];
+  raiz.traverse(o => {
+    if (o.name) nomeados.push(o);
+    if (/^Giro/.test(o.name)) giros.push(o);
+    if (/^Rotor/.test(o.name)) rotores.push(o);
+    if (/^Prop/.test(o.name)) { o.userData.prop = true; rotores.push(o); }
+    if (!o.isMesh) return;
+    const velho = o.material, m = velho.clone(); o.material = m;
+    if (/^Pintura/.test(m.name)) { m.userData = {}; prepararPintura(m); pintura.push(m); }
+    if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.1) { m.userData.brilho = m.emissiveIntensity || 1; luzes.push(m); }
+  });
+  return { raiz, pintura, luzes, rotores, giros, nomeados, larg: M.larg, meia: M.ancoras.meia };
+}
+// atualiza cor/pintura/hélices de um clone (chamar antes de renderizar)
+export function ajustarClone(K, o = {}) {
+  if (o.cor) for (const m of K.pintura) m.color.set(o.cor);
+  const t = o.tempo || 0;
+  for (const m of K.luzes) m.emissiveIntensity = m.userData.brilho * (0.85 + 0.35 * Math.sin(t * 6));
+  K.rotores.forEach((r, i) => { if (r.userData.prop) r.rotation.z = t * 40; else r.rotation.y = t * 38 * (i % 2 ? 1 : -1) + i; });
+  for (const g of K.giros) g.rotation.y = (o.giro || 0) * (/Contra/.test(g.name) ? -1 : 1);
+  if (o.ocultar) for (const n of K.nomeados) n.visible = !o.ocultar.some(pre => n.name.startsWith(pre));
+  if (K.pintura.length) {
+    K.raiz.updateMatrixWorld(true); const inv = K.raiz.matrixWorld.clone().invert();
+    for (const m of K.pintura) { const u = m.userData.u; if (!u) continue; u.uPad.value = PADROES[o.pintura] || 0; u.uCor2.value.set(o.cor2 || '#ffffff'); u.uInv.value.copy(inv); u.uMeia.value = K.meia; }
+  }
+}
