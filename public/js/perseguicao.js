@@ -44,7 +44,7 @@ export const CFG = {
 };
 // câmera e distâncias da cidade (perseguição pelas ruas)
 const CIDADE = { VEL: 125, CAM_FOV: 68, CAM_ANG: 13, CAM_ALT: 13, CAM_DIST: 30, DIST_CHEFE: 78, RES: 2.0, CHAO: 15, GOMO_ESP: 8 };
-let MAPA = null, REMAP = null, s0 = 0, CX = CIDADE;   // CX: números da paisagem atual (cidade + ajustes do cânion)   // MAPA: a cidade (null nas outras paisagens); REMAP: corredor -> mundo
+let sObsPrev = null, MAPA = null, REMAP = null, s0 = 0, CX = CIDADE;   // CX: números da paisagem atual (cidade + ajustes do cânion)   // MAPA: a cidade (null nas outras paisagens); REMAP: corredor -> mundo
 const COR_CHEFE = { fortaleza: 0xffa22e, tufao: 0x36e7ff, serpente: 0x36e7ff, mae: 0xc45bff };
 const MODELO = { fortaleza: ['c_fortaleza', 54], tufao: ['c_tufao', 40], serpente: ['c_serp_cabeca', 19], mae: ['c_mae', 64] };
 // caixa (meia largura, meia altura) do chefão pra levar tiro, na perseguição
@@ -481,6 +481,7 @@ function navePara(uid, kit) {
 // ---------- o estágio ----------
 // começar: zera tiros e efeitos. yFix = linha (no plano do jogo) onde os aviões ficam durante o estágio.
 export function comecar(o) {
+  sObsPrev = null;
   dimensionar();
   E = { tIni: o.tIni, yFix: o.yFix, ZS: o.yFix, tipo: D ? D.tipo : o.tipo };
   tiros = []; fx = []; limpezas = []; limpos = new Set(); tPrev = null;
@@ -627,6 +628,15 @@ export function atualizar(dt, S, cb) {
       else if (Math.abs(mx - u * lat) < R_BARRA_ + R_NAVE_) { acertou = true; break; }
     }
   }
+  // arcos de pedra do cânion: passou pela linha do arco na altura errada = bateu
+  if (MAPA && MAPA.obst) {
+    const sA = sObsPrev == null ? sNow : sObsPrev; sObsPrev = sNow;
+    for (const o of MAPA.obst) {
+      if (!(sA < o.s && sNow >= o.s)) continue;
+      const bate = o.tipo === 'alto' ? eu.h > -CA.ARCO.H_LIMITE : eu.h < CA.ARCO.H_LIMITE;
+      if (bate && eu.vivo && !eu.inv && !acertou) { acertou = true; quebrarRocha(mx * 0.5, my, ZS, cb, true); }
+    }
+  }
   if (acertou) { estouro(mx, my, ZS, 1.2, '#ff6a1a'); cb.acertouMe(); }
   // efeitos
   for (let i = fx.length - 1; i >= 0; i--) { const q = fx[i]; q.vida -= dt; if (q.vida <= 0) { fx.splice(i, 1); continue; } if (q.t === 'p') { if (q.g) q.vy -= q.g * dt; if (q.arrasto) { const k = Math.max(0, 1 - q.arrasto * dt); q.vx *= k; q.vz *= k; q.vy = Math.max(q.vy, -4); } q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; } }
@@ -682,7 +692,9 @@ function posicionar(S, dist) {
     // nunca deixa a câmera entrar num prédio: se ela saiu da rua (na esquina), puxa de volta pra dentro
     { let mq = s0, md = 1e9; for (let q = s0 - 70; q <= s0 + 10; q += 1) { const f = MAPA.fr(q), d = (pC.x - f[0]) ** 2 + (pC.z - f[1]) ** 2; if (d < md) { md = d; mq = q; } }
       const f = MAPA.fr(mq), dx = pC.x - f[0], dz = pC.z - f[1], d = Math.hypot(dx, dz), lim = MAPA.meia(mq) + (MAPA.tipo === 'canion' ? 0 : 1.5);
-      if (d > lim) { pC.x = f[0] + dx / d * lim; pC.z = f[1] + dz / d * lim; } }
+      if (d > lim) { pC.x = f[0] + dx / d * lim; pC.z = f[1] + dz / d * lim; }
+      // arco de pedra por cima: a câmera mergulha junto pra passar por baixo dele
+      if (MAPA.tetoCam) { const teto = MAPA.tetoCam(mq); if (pC.y > teto) { const dd = pC.y - teto; pC.y = teto; alvoC.y -= dd * 0.7; } } }
   } else alvoC = pC.clone().add(dC.clone().multiplyScalar(60));
   mundo(pN);
   cam.up.set(0, 1, 0);
@@ -852,10 +864,31 @@ export function desenhar(ctx, S, alpha) {
     else { const r = (1 - a) * 6 * q.tam * pt[2] + 2; ctx.globalAlpha = alpha * a; const g = ctx.createRadialGradient(pt[0], pt[1], 0, pt[0], pt[1], r); g.addColorStop(0, '#fff8d0'); g.addColorStop(0.4, q.cor); g.addColorStop(1, 'rgba(255,90,20,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(pt[0], pt[1], r, 0, 7); ctx.fill(); }
   }
   ctx.restore(); ctx.imageSmoothingEnabled = sm;
+  avisoArco(ctx, S, alpha);
   // onde o seu avião aparece na tela (o clima usa pra abrir o "buraco" da neblina)
   if (tmpA.pos) { const pt = tela(tmpA.pos[0], tmpA.pos[1], tmpA.pos[2]); if (pt) ultTela = [pt[0], pt[1]]; }
   return true;
 }
 export const telaEu = () => ultTela;
+// placa piscando quando um arco de pedra está chegando: SOBE (ponte baixa) ou DESCE (arco alto)
+function avisoArco(ctx, S, alpha) {
+  if (!MAPA || !MAPA.obst || !E || S.k < 0.9) return;
+  const o = MAPA.obst.find(q => q.s > s0 - 2); if (!o) return;
+  const falta = (o.s - s0) / velAtual(); if (falta > 1.7 || falta < -0.05) return;
+  const sobe = o.tipo === 'baixo', ok = sobe ? S.eu.h >= CA.ARCO.H_LIMITE : S.eu.h <= -CA.ARCO.H_LIMITE;
+  const pisca = Math.floor(performance.now() / 120) % 2 === 0, y = H * 0.2, cx = W / 2;
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.fillStyle = ok ? 'rgba(20,120,60,0.85)' : (pisca ? 'rgba(200,30,40,0.9)' : 'rgba(120,10,20,0.9)');
+  const bw = Math.min(W * 0.7, 150), bh = 30;
+  ctx.fillRect(cx - bw / 2, y - bh / 2, bw, bh);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(cx - bw / 2 + 1, y - bh / 2 + 1, bw - 2, bh - 2);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 16px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(ok ? 'ISSO! SEGURA' : (sobe ? '▲ SOBE! ▲' : '▼ DESCE! ▼'), cx, y);
+  // seta grande do lado do avião
+  if (!ok && ultTela) { const [px, py] = ultTela, d = sobe ? -1 : 1, a = 0.5 + 0.5 * Math.sin(performance.now() / 70);
+    ctx.globalAlpha = alpha * (0.6 + a * 0.4); ctx.fillStyle = '#ffe14a'; ctx.beginPath();
+    const yy = py + d * (34 + a * 6); ctx.moveTo(px, yy + d * 14); ctx.lineTo(px - 12, yy); ctx.lineTo(px - 5, yy); ctx.lineTo(px - 5, yy - d * 12); ctx.lineTo(px + 5, yy - d * 12); ctx.lineTo(px + 5, yy); ctx.lineTo(px + 12, yy); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+}
 // um estouro no lugar de um avião ou ajudante que caiu (posição no plano do jogo)
 export function estouroNoPlano(px, py, h, tam = 1.4) { if (E) estouro(mapX(px), altura(h), mapZ(py), tam); }
