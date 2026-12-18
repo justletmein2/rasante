@@ -68,6 +68,14 @@
   cima do relógio + semente). Acaba quando ele perde `PERDA` (15%) da vida máxima; no grupo o comandante grava
   `meta.camChefe = {r, e, fim}`. Sem WebGL a luta segue normal. Números ajustáveis no `CFG` do arquivo.
   Teste local: `?gatilho=3` encurta a espera; `?fps=1` mostra o contador de quadros; `__rs.cam` mostra o estado.
+  Só liga nas paisagens de `TEMAS_PERSEGUICAO` (jogo.js; hoje só a Cidade). CIDADE (`public/js/cidade3d.js`, aprovada pelo Lucas
+  com a referência dele): ruas tortas com esquinas de 50-100°, larguras variadas, ruas laterais com prédio no fundo, prédios
+  girados por trecho, vitrines/toldos/escadas de incêndio/neon/caixas d'água, carros/ônibus/caminhão destruídos, horizonte de
+  prédios (SEM névoa: as esquinas tampam a vista e só monta ~380 à frente). O corredor do jogo vira mundo via `MAPA.ponto`.
+  Tiros dos aviões vão RETOS no mundo (só o míssil faz curva) e explodem nos prédios (vidro e papel; som 'vidro' e 'alarme').
+  Efeitos ficam presos no mundo (`addFx`). Serpente de aço ondula como dragão chinês e voa de ré. Câmera com atraso e balanço,
+  nunca entra nos prédios. Troca de câmera escondida pela "fenda" com o piloto do hangar no cockpit e um balão (`desenharFenda`).
+  Aviso do tiro só nos últimos `AVISO_PERTO` s. Lucas não quer névoa/esmaecido na distância. Recorte de teste: `?recorte=cidade`.
 - Testes: `__rs.pular(n)` vai pra etapa n, `__rs.dar('escudo')` dá item, `__rs.matarChefe()` derruba o chefão (só teste local).
 - Campanha: 4 etapas (1 por chefão) e depois "MISSÃO CUMPRIDA". Entre as etapas o jogador vai pro porta-aviões
   (`porta.js` desenha a cena 320x200; a loja fica no jogo.js, seção "porta-aviões"). Em grupo: o anfitrião grava

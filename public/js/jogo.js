@@ -853,10 +853,12 @@ function renascer() {
 // comandante da sala: ele grava meta.camChefe = { r: rodada, e: etapa, fim: hora (relógio da etapa) } e
 // todo mundo acaba no mesmo instante.
 const GATILHO = (rede.LOCAL && +PARAMS.get('gatilho')) || (RECORTE ? 3 : PS.CFG.GATILHO);
+// paisagens onde a perseguição já está pronta (as outras entram conforme forem refeitas no capricho)
+const TEMAS_PERSEGUICAO = new Set([3]);   // 3 = Cidade à noite
 const camLigada = () => !!(J && J.cam && J.cam.on);
 const chefeDoRoteiro = () => J.roteiro.find(e => e.tipo === 'chefe');
 function passoCamera(t) {
-  const K = J.cam; if (!K || J.treino || K.acabou) return false;
+  const K = J.cam; if (!K || J.treino || K.acabou || !TEMAS_PERSEGUICAO.has(J.tema)) return false;
   const ch = chefeDoRoteiro(); if (!ch) return false;
   const tIni = ch.t0 + GATILHO, p = J.p;
   // prepara a cena 3D no alerta do chefão, pra não engasgar na hora
