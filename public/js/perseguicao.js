@@ -57,6 +57,8 @@ const suave = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const lerp = (a, b, k) => a + (b - a) * k;
 
 // 0 = câmera normal, 1 = câmera da perseguição
+// a Serpente na cidade atira bolas 15% menores (pedido do Lucas)
+const tiroK = () => (MAPA && MAPA.tipo !== 'canion' && D && D.tipo === 'serpente') ? 0.85 : 1;
 export const ESPERA_SAIDA = 0.45;   // a fenda com o piloto abre antes da câmera começar a voltar
 const velAtual = () => MAPA ? CX.VEL : CFG.VEL;
 export function janela(t, tIni, tFim) {
@@ -151,7 +153,7 @@ function dimensionar() {
   }
   W = p.W; H = p.H; ALT = C.CAM.ALT;
   lat = Math.min(CFG.LAT, 0.72 * CFG.CAM_DIST * Math.tan(CFG.CAM_FOV / 2 * Math.PI / 180) * W / H);
-  esc = lat / CFG.LAT; ALTV_ = CFG.ALTV * esc; R_ORBE_ = CFG.R_ORBE * esc; R_NAVE_ = CFG.R_NAVE * esc; R_BARRA_ = CFG.R_BARRA * esc; NAVE_ = CFG.NAVE * esc;
+  esc = lat / CFG.LAT; ALTV_ = CFG.ALTV * esc; R_ORBE_ = CFG.R_ORBE * esc * tiroK(); R_NAVE_ = CFG.R_NAVE * esc; R_BARRA_ = CFG.R_BARRA * esc * tiroK(); NAVE_ = CFG.NAVE * esc;
 }
 const minha = o => { meus.push(o); return o; };
 function liberar() {
@@ -505,7 +507,10 @@ export function atirar(lista, ox, oy, h, meu) {
   for (const b of lista) {
     if (b.tras || b.vy > 0) continue;   // tiro pra trás não tem o que acertar aqui
     const vz = b.tipo === 'm' ? -CFG.TIRO * 0.45 : b.tipo === 'z' ? -CFG.TIRO * 1.15 : -CFG.TIRO;
-    const T3 = { x: X0 + (b.x - ox) * s, y: Y0 + (b.tipo === 'm' ? 0.6 : 0), z: E.ZS - 3 + (b.y - oy) * 0.3, vx: b.vx * s * (b.tipo === 'm' ? 0.5 : 1), vy: 0, vz, tipo: b.tipo, dmg: b.dmg, larg: b.larg || 0, fura: b.fura ? new Set() : null, guia: !!b.guia || b.tipo === 'm', vida: b.vida != null ? b.vida : 1.6, meu };
+    // mantém o MESMO desenho da arma de antes da perseguição: o espaço entre as balas (em proporção à nave)
+    // e o ângulo do leque (a mesma abertura do tiro no plano, não "achatada" pela escala)
+    const ang = b.vx / Math.max(1, Math.abs(b.vy)), afast = NAVE_ / 15;
+    const T3 = { x: X0 + (b.x - ox) * afast, y: Y0 + (b.tipo === 'm' ? 0.6 : 0), z: E.ZS - 3 + (b.y - oy) * 0.3, vx: ang * -vz * (b.tipo === 'm' ? 0.6 : 1), vy: 0, vz, tipo: b.tipo, dmg: b.dmg, larg: b.larg || 0, fura: b.fura ? new Set() : null, guia: !!b.guia || b.tipo === 'm', vida: b.vida != null ? b.vida : 1.6, meu };
     if (MAPA && REMAP) {   // na cidade o tiro vai RETO no mundo (só o teleguiado faz curva): na esquina ele passa e explode nos prédios
       const w = REMAP(T3.x, T3.y, T3.z), sy = Math.sin(w[3]), cy = Math.cos(w[3]), f = -T3.vz;
       Object.assign(T3, { mundo: true, wx: w[0], wy: T3.y, wz: w[2], wvx: -sy * f + cy * T3.vx, wvz: -cy * f - sy * T3.vx, sG: s0 + (E.ZS - T3.z) });
@@ -842,11 +847,11 @@ function posicionar(S, dist) {
     if (nt >= 420) break;
     if (b.mundo) {
       const q = yawQ(Math.atan2(b.wvx, b.wvz)), cr = b.meu ? (b.tipo === 'z' ? 0x8fd3ff : b.tipo === 'm' ? 0x9dffb0 : 0xffc46a) : (b.tipo === 'z' ? 0x3f7fbf : b.tipo === 'm' ? 0x4f9f6a : 0xb07a3a);
-      const [sx, sy, sz] = b.tipo === 'z' ? [0.25 + b.larg * 0.12, 0.3, 7] : b.tipo === 'm' ? [0.45, 0.45, 1.8] : [0.35, 0.35, 3];
+      const [sx, sy, sz] = b.tipo === 'z' ? [0.25 + b.larg * 0.14, 0.3 + b.larg * 0.05, 26] : b.tipo === 'm' ? [0.45, 0.45, 1.8] : [0.35, 0.35, 3];
       por(P.tiro, nt++, b.wx, b.wy, b.wz, sx, sy, sz, cr, q, true); continue;
     }
     const x = bend(b.x, b.z);
-    if (b.tipo === 'z') por(P.tiro, nt++, x, b.y, b.z, 0.25 + b.larg * 0.12, 0.3, 7, b.meu ? 0x8fd3ff : 0x3f7fbf);
+    if (b.tipo === 'z') por(P.tiro, nt++, x, b.y, b.z, 0.25 + b.larg * 0.14, 0.3 + b.larg * 0.05, 26, b.meu ? 0x8fd3ff : 0x3f7fbf);
     else if (b.tipo === 'm') por(P.tiro, nt++, x, b.y, b.z, 0.45, 0.45, 1.8, b.meu ? 0x9dffb0 : 0x4f9f6a);
     else por(P.tiro, nt++, x, b.y, b.z, 0.35, 0.35, 3, b.meu ? 0xffc46a : 0xb07a3a);
   }

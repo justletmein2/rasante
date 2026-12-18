@@ -855,7 +855,7 @@ function renascer() {
 // todo mundo acaba no mesmo instante.
 const GATILHO = (rede.LOCAL && +PARAMS.get('gatilho')) || (RECORTE ? 3 : PS.CFG.GATILHO);
 // paisagens onde a perseguição já está pronta (as outras entram conforme forem refeitas no capricho)
-const TEMAS_PERSEGUICAO = new Set([3, ...(RECORTE && RECORTE.tema === 1 ? [1] : [])]);   // 3 = Cidade à noite (1 = Cânion: só no recorte, até aprovar)
+const TEMAS_PERSEGUICAO = new Set([3, 1]);   // 3 = Cidade à noite, 1 = Cânion
 const camLigada = () => !!(J && J.cam && J.cam.on);
 const chefeDoRoteiro = () => J.roteiro.find(e => e.tipo === 'chefe');
 function passoCamera(t) {
