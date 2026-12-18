@@ -483,7 +483,7 @@ function novaPartida({ semente, inicio, online, ids, etapa = 1, clima = false })
   J = {
     clima, online, ids, eu, euIdx: Math.max(0, ids.indexOf(eu)), semente, etapa, inicio,
     p: { x: W / 2, y: H - 40, vivo: true, vidas: 3, bombas: 3, arma: 'laranja', nivel: 1, inv: 0, morteEm: 0, pts: 0, kills: 0, bombaN: 0, cd: 0, cdM: 0, fora: false, escudo: false, alaAte: 0, furiaAte: 0, cdAla: 0, ala: [{ x: W / 2, y: H }, { x: W / 2, y: H }], giroAte: 0, giroCd: 0, giroDir: 1, ultDir: 1, ultDx: 0, ultDy: -1, giroTipo: 'giro', ptsBanco: 0, ptsEtapa: 0, apoioT: 1, trasT: 0, rastroT: 0 },
-    rem: {}, balas: [], balasRem: [], balasInim: [], part: [], ondas: [], crateras: [],
+    rem: {}, balas: [], balasRem: [], balasInim: [], claroes: [], part: [], ondas: [], crateras: [],
     itens: new Map(), pegos: new Set(), mortos: new Set(), meuDano: {}, danoPend: {}, ultHit: {}, flash: {},
     chao: new Map(), tUlt: null, fim: false, chefeMorto: 0, alertou: false, envT: 0, danoT: 0, hudT: 0, fade: 1, tremer: 0,
     pausa: 0, toques: null, teclas: {},
@@ -563,7 +563,47 @@ function alvoPara(id, k) {
   if (!L.length) return [W / 2, H + 50];
   return L[Math.floor(hs(id, k) * L.length) % L.length];
 }
-function balaInim(x, y, ang, v) { J.balasInim.push({ x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, zc: J.deChao ? performance.now() : 0 }); }
+// tipo visual do tiro inimigo: quem atira escolhe antes de chamar balaInim (J.tipoBala)
+function balaInim(x, y, ang, v) {
+  const k = J.deChao ? 'flak' : (J.tipoBala || 'orbe');
+  J.balasInim.push({ x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, zc: J.deChao ? performance.now() : 0, k, nasc: performance.now() });
+  // clarão na boca do canhão (um por lugar)
+  if (J.claroes.length < 30 && !J.claroes.some(c => Math.abs(c.x - x) < 3 && Math.abs(c.y - y) < 3 && performance.now() - c.t < 60)) J.claroes.push({ x, y, t: performance.now(), k, z: J.deChao ? 0 : C.CAM.ALT });
+}
+// visual de cada tipo: cor do brilho, forma e tamanho (unidades do jogo)
+const BALAS = {
+  orbe: { cor: '#ff3b6b', forma: 'orbe', tam: 5, luz: 6 },
+  agulha: { cor: '#ff4fd8', forma: 'agulha', tam: 4, luz: 6 },
+  ciano: { cor: '#36e7ff', forma: 'agulha', tam: 4.5, luz: 7 },
+  tracante: { cor: '#ff9a2e', forma: 'agulha', tam: 4, luz: 6 },
+  plasma: { cor: '#ffa22e', forma: 'plasma', tam: 6.5, luz: 8 },
+  acido: { cor: '#7dff4a', forma: 'acido', tam: 6, luz: 7 },
+  roxo: { cor: '#c45bff', forma: 'losango', tam: 6, luz: 8 },
+  flak: { cor: '#ffe04a', forma: 'agulha', tam: 3.5, luz: 5 },
+};
+const SPRB = {};
+function spriteBala(k) {
+  if (SPRB[k]) return SPRB[k];
+  const B = BALAS[k], c = document.createElement('canvas'), N = 48; c.width = c.height = N; const x = c.getContext('2d'), m = N / 2;
+  const grad = (r0, r1, stops) => { const g = x.createRadialGradient(m, m, r0, m, m, r1); stops.forEach(([o, col]) => g.addColorStop(o, col)); return g; };
+  if (B.forma === 'agulha') {   // fuso comprido apontando pra cima (gira com a direção)
+    x.save(); x.translate(m, m); x.scale(0.38, 1);
+    x.fillStyle = grad(0, m, [[0, '#ffffff'], [0.35, '#ffffff'], [0.6, B.cor], [1, B.cor + '00']]); x.beginPath(); x.arc(0, 0, m, 0, 7); x.translate(-m, -m); x.fill(); x.restore();
+  } else if (B.forma === 'losango') {
+    x.translate(m, m); x.rotate(Math.PI / 4);
+    x.fillStyle = B.cor; x.fillRect(-14, -14, 28, 28); x.fillStyle = '#f3dcff'; x.fillRect(-8, -8, 16, 16); x.fillStyle = '#ffffff'; x.fillRect(-4, -4, 8, 8);
+    x.strokeStyle = '#4a1580'; x.lineWidth = 2; x.strokeRect(-14, -14, 28, 28);
+  } else if (B.forma === 'plasma') {
+    x.fillStyle = grad(0, m, [[0, '#ffffff'], [0.3, '#fff2b0'], [0.55, B.cor], [0.8, '#ff4a1a'], [1, '#ff4a1a00']]); x.fillRect(0, 0, N, N);
+    x.strokeStyle = '#fff6d0'; x.lineWidth = 3; x.beginPath(); x.arc(m, m, m * 0.62, 0.2, 1.6); x.stroke(); x.beginPath(); x.arc(m, m, m * 0.62, 3.3, 4.7); x.stroke();
+  } else if (B.forma === 'acido') {
+    x.fillStyle = grad(0, m * 0.9, [[0, '#f2ffd6'], [0.4, B.cor], [0.85, '#1f8a2a'], [1, '#1f8a2a00']]); x.beginPath(); x.arc(m, m, m * 0.9, 0, 7); x.fill();
+    x.fillStyle = 'rgba(255,255,255,.85)'; x.beginPath(); x.arc(m - 7, m - 7, 5, 0, 7); x.fill();
+  } else {   // orbe
+    x.fillStyle = grad(0, m, [[0, '#ffffff'], [0.32, '#ffe1ea'], [0.55, B.cor], [0.78, '#9a0f3a'], [1, '#9a0f3a00']]); x.fillRect(0, 0, N, N);
+  }
+  return (SPRB[k] = c);
+}
 
 function dispararInimigo(e, x, y, k, t) {
   let v = 60 * (1 + 0.08 * (J.etapa - 1)) * (J.facil ? 0.8 : 1);
@@ -573,15 +613,17 @@ function dispararInimigo(e, x, y, k, t) {
   const [tx, ty] = alvoPara(e.id, k);
   const a = Math.atan2(ty - y, tx - x);
   const f = e.fogo;
+  J.tipoBala = e.tipo === 'chefe' ? ({ tufao: 'ciano', serpente: 'acido', mae: 'roxo' }[e.chefe] || 'tracante') : f.p === 'mira3' ? 'agulha' : f.p === 'anel' ? 'plasma' : 'orbe';
   if (f.p === 'mira') balaInim(x, y, a, v);
   else if (f.p === 'mira3') [-0.26, 0, 0.26].forEach(d => balaInim(x, y, a + d, v));
   else if (f.p === 'anel') for (let i = 0; i < f.k; i++) balaInim(x, y, i / f.k * Math.PI * 2 + k * 0.3, v * 0.85);
   else if (f.p === 'chefe' && e.chefe && e.chefe !== 'fortaleza') CF.disparo(e.chefe, k, t - e.t0, x, y - 4, [tx, ty], balaInim, v, W, H, raiva);
   else if (f.p === 'chefe') {
     // a Fortaleza atira a cada 0,5 s (com raiva, a cada 0,25 s); as 4 torres também atiram sozinhas
-    if (k % 3 === 1) [[-15, -1], [15, -1], [-5, -9], [5, -9]].forEach(([dx, dy], i) => { if ((k + i) % (raiva ? 1 : 2) === 0) balaInim(x + dx, y + dy, Math.atan2(ty - y - dy, tx - x - dx), v * 1.05); });
+    if (k % 3 === 1) J.tipoBala = 'tracante', [[-15, -1], [15, -1], [-5, -9], [5, -9]].forEach(([dx, dy], i) => { if ((k + i) % (raiva ? 1 : 2) === 0) balaInim(x + dx, y + dy, Math.atan2(ty - y - dy, tx - x - dx), v * 1.05); });
     if (k % 2 && !raiva) return; k >>= raiva ? 0 : 1;
     const c = k % 12;
+    J.tipoBala = c >= 4 && c <= 10 ? 'plasma' : 'tracante';
     if (c < 4) { [-20, 20].forEach(dx => [-0.24, -0.08, 0.08, 0.24].forEach(d => balaInim(x + dx, y + 6, Math.atan2(ty - y, tx - x - dx) + d, v))); }
     else if (c < 8) { for (let i = 0; i < 10; i++) balaInim(x, y + 4, i / 10 * Math.PI * 2 + k * 0.33, v * 0.85); if (raiva) for (let i = 0; i < 10; i++) balaInim(x, y + 4, -i / 10 * Math.PI * 2 - k * 0.33, v * 0.7); }
     else if (c === 8 || c === 10) { const n = raiva ? 26 : 20; for (let i = 0; i < n; i++) balaInim(x, y, i / n * Math.PI * 2 + c * 0.1, v * 0.8); }
@@ -1168,6 +1210,7 @@ function desenharJogo(dt) {
   const alvosChao = [...J.chao.values()].filter(g => !J.mortos.has(g.id) && g.y != null && g.y > -20 && g.y < H);
   const zTiro = b => { let z = ALT; for (const g of alvosChao) { const d = b.y - g.y; if (d > -4 && d < 80 && Math.abs(g.x - b.x) < (g.r || 6) + 8) z = Math.min(z, ALT * clamp(d / 80, 0, 1)); } return z; };
   const desenhaBalas = (lista, alpha) => {
+    if (lista.length < 120) for (const b of lista) brilhoTiro(b.x + 4, b.y + 5, 0, b.tipo === 'z' ? '#3fa8ff' : b.tipo === 'm' ? '#5dff8a' : '#ff9a2e', 13, 0.1 * alpha);
     for (const b of lista) { const zt = zTiro(b); ctx.globalAlpha = alpha; brilhoTiro(b.x, b.y, zt, b.tipo === 'z' ? '#3fa8ff' : b.tipo === 'm' ? '#5dff8a' : '#ff9a2e', b.tipo === 'z' ? 7 + (b.larg || 4) * 0.8 : b.tipo === 'm' ? 6.5 : 5.5, 0.8); noPlano(b.x, b.y, zt, () => {
       ctx.globalAlpha = alpha;
       if (b.tipo === 'l') { const a = Math.atan2(b.vx, -b.vy); desenhar(SPR.tiros.leque, b.x, b.y, Math.abs(a) > 0.05 ? a : 0); }
@@ -1197,12 +1240,33 @@ function desenharJogo(dt) {
   // tiros inimigos por cima de tudo (os que saem do chão vão subindo até a altura dos aviões)
   const nebl = (J.climaTipo === 'neblina' || J.climaTipo === 'areia' || J.climaTipo === 'cinzas') && J.fc > 0;
   const agoraP = performance.now();
+  // clarões na boca dos canhões
+  for (let i = J.claroes.length - 1; i >= 0; i--) {
+    const c = J.claroes[i], f = (agoraP - c.t) / 140;
+    if (f >= 1) { J.claroes.splice(i, 1); continue; }
+    brilhoTiro(c.x, c.y, c.z, BALAS[c.k].cor, 9 * (1 - f * 0.4), (1 - f) * 0.9);
+  }
+  // luz que os tiros jogam no chão (bem fraquinha, larga)
+  if (J.balasInim.length < 160) for (const b of J.balasInim) if (!b.zc) brilhoTiro(b.x + 4, b.y + 5, 0, BALAS[b.k || 'orbe'].cor, 15, 0.13);
   for (const b of J.balasInim) {
-    const z = b.zc ? ALT * clamp((agoraP - b.zc) / 380, 0, 1) : ALT;
+    const z = b.zc ? ALT * clamp((agoraP - b.zc) / 380, 0, 1) : ALT, B = BALAS[b.k || 'orbe'], idade = (agoraP - (b.nasc || 0)) / 1000;
     if (nebl) ctx.globalAlpha = CL.visibilidade(J.climaTipo, J.fc, Math.hypot(b.x - p.x, b.y - p.y));
-    brilhoTiro(b.x, b.y, z, '#ff3b6b', 6, 0.8);
+    const pulso = 1 + 0.18 * Math.sin(idade * 18 + b.x);
+    brilhoTiro(b.x, b.y, z, B.cor, B.luz * pulso, 0.85);
     noPlano(b.x, b.y, z, () => {
-      desenhar(SPR.tiros.inim, b.x, b.y);
+      const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
+      const go = ctx.globalCompositeOperation;
+      // rastro de luz atrás do tiro
+      if (B.forma === 'agulha' || B.forma === 'plasma') {
+        ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = B.cor; ctx.lineCap = 'round';
+        const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.45; ctx.lineWidth = B.forma === 'plasma' ? 2.5 : 1.6;
+        ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 0.09, b.y - b.vy * 0.09); ctx.stroke(); ctx.globalAlpha = ga; ctx.globalCompositeOperation = go;
+      }
+      const im = spriteBala(b.k || 'orbe'), t = B.tam * (B.forma === 'acido' ? pulso : 1);
+      ctx.save(); ctx.translate(b.x, b.y);
+      if (B.forma === 'agulha') { ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2); ctx.drawImage(im, -t / 2, -t * 0.9, t, t * 1.8); }
+      else { if (B.forma === 'plasma' || B.forma === 'losango') ctx.rotate(idade * (B.forma === 'plasma' ? 9 : 5)); ctx.drawImage(im, -t / 2, -t / 2, t, t); }
+      ctx.restore(); ctx.imageSmoothingEnabled = sm;
     });
   }
   ctx.globalAlpha = 1;
