@@ -23,6 +23,20 @@ export function boca(T, minha, tinta) {
     fragmentShader: 'varying vec2 vU; uniform float uT,uA; uniform sampler2D uTinta; void main(){ float r=length(vU), a=atan(vU.y,vU.x); if(r>1.) discard; float e=a/6.2832+log(r+.03)*.55; vec4 t1=texture2D(uTinta,vec2(e*2.+uT*.10,r*.5-uT*.35)), t2=texture2D(uTinta,vec2(e*3.-uT*.06,r*.9-uT*.6)); float br=smoothstep(.42,.72,t1.r*.5+t2.r*.5); vec3 c=mix(vec3(.02,.10,.16),vec3(.20,.78,.86),br); c+=vec3(1.,.82,.50)*smoothstep(.80,.92,r)*(1.-smoothstep(.94,1.,r))*1.3; c+=vec3(1.,.96,.85)*exp(-r*7.)*1.4; float al=(1.-smoothstep(.93,1.,r))*mix(.96,1.,br); gl_FragColor=vec4(c,al*uA); }' }));
   mat.uniforms.uTinta.value = tinta; const m = new T.Mesh(minha(new T.CircleGeometry(1, 48)), mat); m.renderOrder = -20; m.visible = false; return m;
 }
+// buraco negro do último chefão: o mapa de luz curvada vem pronto (img/buraco.png, assado por fonte/efeitos/buraco.py); aqui o disco gira e brilha
+export function buraco(T, minha, tinta) {
+  const tx = minha(new T.CanvasTexture(document.createElement('canvas'))); tx.generateMipmaps = false; tx.minFilter = tx.magFilter = T.LinearFilter; tx.flipY = false; const im = new Image(); im.onload = () => { tx.image = im; tx.needsUpdate = true; m.userData.ok = true; }; im.src = 'img/buraco.png';
+  const mat = minha(new T.ShaderMaterial({ transparent: true, premultipliedAlpha: true, depthWrite: false, uniforms: { uT: { value: 0 }, uA: { value: 1 }, uMapa: { value: tx }, uTinta: { value: null } }, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `varying vec2 vU; uniform float uT,uA; uniform sampler2D uMapa,uTinta;
+vec3 pan(float j){ return texture2D(uMapa,vec2(vU.x,(j+clamp(1.-vU.y,.004,.996))/3.)).rgb; }
+vec4 disco(vec3 q,float dop){ float r=q.r*16.; vec2 u=q.gb*2.-1.; float a=atan(u.y,u.x)/6.28318; float w=uT*.55; float n1=texture2DLodEXT(uTinta,vec2(a*2.-w*.55,r*.11),0.).r, n2=texture2DLodEXT(uTinta,vec2(a*3.-w*.36,r*.33+.4),0.).g, n3=texture2DLodEXT(uTinta,vec2(a-w*.25,r*.70),0.).r; float n=n1*.4+n2*.35+n3*.25;
+ float d=smoothstep(2.3,3.0,r)*(1.-smoothstep(5.5,11.2,r)); d*=mix(1.,smoothstep(.30,.62,n),smoothstep(3.2,7.5,r)*.85); float b=pow(3.1/max(r,2.6),1.65)*(.72+n*.72)*(1.12-.34*dop);
+ vec3 c=mix(vec3(.62,.10,.025),vec3(1.,.40,.11),smoothstep(.16,.46,b)); c=mix(c,vec3(1.,.74,.42),smoothstep(.42,.74,b)); c=mix(c,vec3(1.,.97,.92),smoothstep(.68,1.02,b)); return vec4(c*(.45+b*1.15),d); }
+void main(){ vec3 q1=pan(0.),q2=pan(1.),q3=pan(2.); vec4 a=disco(q1,q3.b), b=disco(q2,.4); vec2 p=(vU-.5)*vec2(25.6,16.); float R=length(p); float fr=smoothstep(.45,.25,q1.b)*smoothstep(6.4,3.2,q1.r*16.)*step(.12,q1.r)*smoothstep(5.5,2.,R); a.rgb=mix(a.rgb,vec3(1.,.95,.89),fr*.85); a.a=max(a.a,fr*.9);
+ float al=max(a.a,max(smoothstep(.35,.75,q3.r),smoothstep(3.25,2.85,R))); vec3 c=a.rgb*a.a+b.rgb*b.a*(1.-a.a)*(1.-q3.r*.0); al=max(al,b.a*.92); c+=vec3(1.,.80,.56)*pow(q3.g,2.2)*.85*(1.-a.a*.6);
+ float n=texture2D(uTinta,p*.035+uT*.012).g; vec2 e=vec2(p.x*.98+p.y*.19,p.y*.98-p.x*.19); float g=exp(-length(e*vec2(.24,.46)))*(.55+n*.9)*(1.-smoothstep(.2,.7,q3.r)); float beira=smoothstep(0.,.12,vU.x)*smoothstep(1.,.88,vU.x)*smoothstep(0.,.16,vU.y)*smoothstep(1.,.84,vU.y); c+=vec3(1.,.30,.10)*g*.95; al=max(al,g*.55); c=min(c,vec3(1.)); gl_FragColor=vec4(c,al)*uA*beira; }` }));
+  mat.uniforms.uTinta.value = tinta; const m = new T.Mesh(minha(new T.PlaneGeometry(25.6, 16)), mat); m.renderOrder = -5; m.visible = false; m.frustumCulled = false; return m;
+}
 // pedra do espaço, no formato de vértice do cima3d
 export function pedraEspacial(T, sem) {
   const g0 = new T.IcosahedronGeometry(1, 2), p = g0.attributes.position, n = p.count, P = [], N = [], C = new Uint8Array(n * 4), A = new Uint8Array(n * 4), furos = [0, 1, 2, 3].map(i => { const a = hh(sem, i, 1) * 6.283, b = Math.acos(hh(sem, i, 2) * 2 - 1); return [Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a), 0.30 + hh(sem, i, 3) * 0.28]; });
@@ -51,6 +65,7 @@ export function criar(T, cena, minha, tinta, matVoo) {
   const pg = minha(new T.BufferGeometry()); pg.setAttribute('position', new T.BufferAttribute(pos, 3)); pg.setAttribute('dd', new T.BufferAttribute(dd, 2));
   const pm = minha(new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uZ: { value: 0 }, uR: { value: 1.5 }, uC: { value: new T.Vector3() }, uCor: { value: new T.Vector3(0.8, 0.9, 1) } }, vertexShader: 'attribute vec2 dd; uniform float uZ,uR; uniform vec3 uC; varying float vA; void main(){ float f=position.y; vec3 p=vec3(position.x*(170.+f*330.),uC.y-40.-f*420.,0.); float L=520.+f*600.; p.z=uC.z+130.-mod(position.z*L-uZ*(1.-f*.35),L)-dd.x*uR*(1.+dd.y); p.x+=uC.x; vA=(1.-dd.x)*(.25+.75*dd.y)*(1.-f*.5); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }', fragmentShader: 'varying float vA; uniform vec3 uCor; void main(){ gl_FragColor=vec4(uCor*vA,1.); }' }));
   const po = new T.LineSegments(pg, pm); po.frustumCulled = false; po.renderOrder = -15; cena.add(po);
+  const bn = buraco(T, minha, tinta); cena.add(bn);
   const b1 = boca(T, minha, tinta); cena.add(b1); const b2 = boca(T, minha, tinta); cena.add(b2);
   // pedras (asteroides) e gelo dos anéis
   const rochas = [3, 8, 14, 21].map(s => { const m = new T.InstancedMesh(minha(pedraEspacial(T, s)), matVoo, 60); m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.setColorAt(0, new T.Color(1, 1, 1)); m.count = 0; m.frustumCulled = false; cena.add(m); minha({ dispose: () => m.dispose() }); return m; });
@@ -67,6 +82,8 @@ export function criar(T, cena, minha, tinta, matVoo) {
       const e = ss(M.MINHOCA - 0.075, M.MINHOCA + 0.004, fr); b1.visible = e > 0 && !gal && tu < 1; b1.material.uniforms.uT.value = t; b1.position.set(0, ALT - 60, zc + mix(-330, -30, e * e)); b1.rotation.x = -Math.PI / 2 + 0.35; b1.scale.setScalar(2 + 300 * e * e * e + 40 * e);
       tun.visible = tu > 0; tm.uniforms.uA.value = tu; tm.uniforms.uT.value = t; tm.uniforms.uAsp.value = E.W / E.H; tm.uniforms.uB.value = ss(M.GALAXIA - 0.03, M.GALAXIA - 0.004, fr);
       const f = E.bocaFinal; b2.visible = !!f && f.r > 0.5; if (b2.visible) { b2.material.uniforms.uT.value = t * 1.6; b2.position.set(f.x, ALT - 6, f.z); b2.rotation.x = -Math.PI / 2 + 0.25; b2.scale.setScalar(f.r); }
+      // buraco negro: placa virada pra câmera, empurrada pra trás das naves sem mudar de lugar na tela
+      const N = E.negro; bn.visible = !!N && N.k > 0.01 && !!bn.userData.ok; if (bn.visible) { const c = E.cam.position, p = bn.position.set(N.x, ALT, N.z).sub(c), f = 1 + 75 / p.length(); p.multiplyScalar(f).add(c); bn.quaternion.copy(E.cam.quaternion); bn.scale.setScalar(N.esc * f * N.k); bn.material.uniforms.uT.value = t; bn.material.uniforms.uA.value = Math.min(1, N.k * 1.6); }
       return { tu, clarao: 1 - cl(Math.abs(fr - M.GALAXIA) / 0.012, 0, 1) };
     } };
 }

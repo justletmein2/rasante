@@ -594,7 +594,7 @@ function novaPartida({ semente, inicio, online, ids, etapa = 1, clima = false, t
   montarEquipe();
 }
 function comecarEtapa(etapa, inicio, clima = J.clima) {
-  J.etapa = etapa; J.inicio = inicio; J.clima = clima; DUR = durDe(etapa); J.vit = null; J.premio = null; J.fin = null; J.armas = [];
+  J.etapa = etapa; J.inicio = inicio; J.clima = clima; DUR = durDe(etapa); J.vit = null; J.negro = null; J.negroId = null; J.premio = null; J.fin = null; J.armas = [];
   J.tema = RECORTE ? RECORTE.tema : PAISAGEM != null && !J.online ? PAISAGEM : J.temaLivre != null && etapa !== ETAPAS ? J.temaLivre : A.temaDaEtapa(J.semente, etapa); faixaDe(J.tema); faixaDe('chefe_' + CF.chefeDaEtapa(etapa));
   J.facil = etapa === 1 && !J.clima;
   if (J.online && etapa === 1 && !jaFez('rs_treino')) setTimeout(() => { if (J && J.online) iniciarTreino(true); }, 50);
@@ -690,6 +690,7 @@ const BALAS = {
 const girar = (b, a) => { const c = Math.cos(a), s = Math.sin(a), x = b.vx; b.vx = x * c - b.vy * s; b.vy = x * s + b.vy * c; };
 // anda um tiro inimigo (o vento entra depois). ox/oy = desvio lateral do quadro, só de quem ondula
 function andarBala(b, dt) {
+  if (b.preso) { b.t = (b.t || 0) + dt; b.ox = b.oy = 0; b.x += b.vx * dt; b.y += b.vy * dt; return; }   // o buraco negro pegou
   const B = BALAS[b.k || 'orbe'], f = J.facil ? 0.6 : 1; b.t = (b.t || 0) + dt; const t = b.t; b.ox = b.oy = 0;
   if (B.mov === 'dardo') { if (b.vx0 == null) { b.vx0 = b.vx; b.vy0 = b.vy; } const e = q => clamp(q, 0, 1) ** 2 * (3 - 2 * clamp(q, 0, 1)), k = 1 - 0.72 * e(t / 0.5) + (0.72 + 0.75 * f) * e((t - 0.85) / 0.35); b.vx = b.vx0 * k; b.vy = b.vy0 * k; }
   else if (B.mov === 'curva') girar(b, (b.k === 'acido' ? 0.5 : 0.85) * f * (b.g || 1) * Math.exp(-t / 1.6) * dt);
@@ -1023,22 +1024,47 @@ function passoCorrida(t) {
   return K.on;
 }
 const sn = (nome, vol = 1, vel = 1) => { if (somLigado && !SN.tocar(audio(), nome, vol, vel)) som(nome === 'explosao' ? 'bomba' : 'giro'); };
+// buraco negro do último chefão (contas em final.js): J.negro existe enquanto ele está aberto
+function passoBuraco(t, dt) {
+  const F = J.fin, p = J.p, N = F && F.modo === 'luta' && F.fase < 4 && t > F.ini && !J.chefeMorto && !J.vit ? FN.buraco(t - F.ini, F.fase, J.semente, J.clima, W, H) : null; J.negro = N;
+  if (!N) { if (J.negroId != null) for (const L of [J.balas, J.balasRem, J.balasInim]) for (let i = L.length - 1; i >= 0; i--) if (L[i].preso) L.splice(i, 1); return; }   // fechou: leva junto o que estava girando
+  if (J.negroId !== N.id) { J.negroId = N.id; sn('carrega', 0.9, 0.55); setTimeout(() => { if (J && J.negro) sn('mergulho', 1, 0.55); }, 900); if (!J.viuNegro) { J.viuNegro = true; banner('BURACO NEGRO!', 'não deixa ele te puxar', 1800, true); $('banner').style.top = '17%'; } }
+  J.tremer = Math.max(J.tremer, 0.10 * N.k);
+  for (const L of [J.balas, J.balasRem, J.balasInim]) for (let i = L.length - 1; i >= 0; i--) { const b = L[i]; if (!FN.engole(N, b, dt, L === J.balasInim)) continue; L.splice(i, 1); if (J.part.length < 260) { const a = Math.random() * 6.283; J.part.push({ tipo: 'p', x: N.x + Math.cos(a) * 18, y: N.y + Math.sin(a) * 18, vx: -Math.sin(a) * 60, vy: Math.cos(a) * 40, vida: 0.22, max: 0.22, cor: '#ffd9a0' }); } }
+  if (p.vivo) { const [x, y, d] = FN.puxao(N, p.x, p.y); p.x += x * dt; p.y += y * dt; if (J.toques) { J.toques.px += x * dt; J.toques.py += y * dt; if (J.toques.alvoX != null) { J.toques.alvoX += x * dt; J.toques.alvoY += y * dt; } } if (d < FN.BURACO.HORIZ * 0.9 && N.k > 0.6 && agoraMs() > p.inv) morrer(); }
+}
+function poeiraDoBuraco(tempo, plano) {   // luz e poeira espiralando pra dentro; plano = sem 3D, desenha o buraco aqui mesmo
+  const N = J.negro; if (!N) return; const ALT = C.CAM.ALT;
+  if (plano) { const [x, y, k] = C.proj(N.x, N.y, ALT), R = FN.BURACO.HORIZ * 1.1 * k * N.k + 0.1; ctx.save(); ctx.translate(x, y); ctx.rotate(-0.19); const g = ctx.createRadialGradient(0, 0, R * 0.9, 0, 0, R * 2.1); g.addColorStop(0, '#fff3e0'); g.addColorStop(0.3, '#ff9a48'); g.addColorStop(1, 'rgba(200,50,15,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 2.1, 0, 7); ctx.fill(); ctx.save(); ctx.scale(1, 0.13); ctx.beginPath(); ctx.arc(0, 0, R * 4, 0, 7); const g2 = ctx.createRadialGradient(0, 0, R, 0, 0, R * 4); g2.addColorStop(0, '#fff3e0'); g2.addColorStop(0.35, '#ff9a48'); g2.addColorStop(1, 'rgba(200,50,15,0)'); ctx.fillStyle = g2; ctx.fill(); ctx.restore(); ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill(); ctx.fillStyle = '#fff3e0'; ctx.beginPath(); ctx.ellipse(0, R * 0.12, R * 1.05, R * 0.16, 0, 0, 7); ctx.fill(); ctx.restore(); }
+  ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+  for (let i = 0; i < 30; i++) {
+    const v = (tempo * (0.30 + A.hash2(i, 1, 5) * 0.25) + A.hash2(i, 2, 5)) % 1, em = q => { const R = 21 + 84 * Math.pow(1 - q, 1.4) * (0.6 + A.hash2(i, 3, 5) * 0.6), a = i * 2.4 + 7 * q * q + q * 2; return C.proj(N.x + Math.cos(a) * R, N.y + Math.sin(a) * R * 0.8, ALT); };
+    ctx.strokeStyle = i % 4 ? '#ff8a45' : '#ffd9b0'; let [xa, ya, k] = em(v);
+    for (let n = 1; n <= 5; n++) { const [x, y] = em(Math.max(0, v - n * 0.013)); ctx.globalAlpha = Math.min(1, v * 4) * Math.min(1, (1 - v) * 6) * N.k * 0.6 * (1 - (n - 1) / 5); ctx.lineWidth = (0.55 - n * 0.08) * k; ctx.beginPath(); ctx.moveTo(xa, ya); ctx.lineTo(x, y); ctx.stroke(); xa = x; ya = y; }
+  }
+  ctx.lineCap = 'butt';
+  for (const L of [J.balas, J.balasRem, J.balasInim]) for (const b of L) if (b.preso && b.tr && b.tr.length > 2) {   // rastro dos tiros no rodamoinho
+    const T = b.tr, n = T.length / 2; ctx.strokeStyle = L === J.balasInim ? BALAS[b.k || 'orbe'].cor : b.tipo === 'z' ? '#5ab4ff' : b.tipo === 'm' ? '#7dff8a' : '#ffb04a';
+    for (let i = 1; i <= n; i++) { const [xa, ya] = C.proj(T[i * 2 - 2], T[i * 2 - 1], ALT), [x, y, k] = i < n ? C.proj(T[i * 2], T[i * 2 + 1], ALT) : C.proj(b.x, b.y, ALT); ctx.globalAlpha = i / n * 0.42; ctx.lineWidth = (0.3 + i / n * 1.2) * k; ctx.beginPath(); ctx.moveTo(xa, ya); ctx.lineTo(x, y); ctx.stroke(); }
+  }
+  ctx.globalAlpha = 1; ctx.lineCap = 'butt'; ctx.globalCompositeOperation = 'source-over';
+}
 // raios dos canhões: som e acerto no meu avião
 function raiosDoFinal(t) {
   const F = J.fin; if (!F || F.modo !== 'luta' || J.chefeMorto || t < DUR) return; const p = J.p;
   CF.setCasco(J.armas.some(e => !J.mortos.has(e.id)) ? 0.35 : 1);   // com os canhões de pé, o casco quase não sente
-  for (const e of J.armas) { if (J.mortos.has(e.id) || e.x == null) continue; const c = FN.canhao(e.i, t - F.ini, F.fase, J.semente, J.clima); if (c.modo !== e.modoAnt) { if (c.modo === 1) sn('carrega', 0.8); if (c.modo === 2) { sn('raio', 1); J.tremer = Math.max(J.tremer, 0.5); } e.modoAnt = c.modo; } e.raio = c;
-    if (c.modo === 2 && p.vivo && agoraMs() > p.inv && FN.raioPega(e.x, e.y, c.ang, p.x, p.y, FN.larguraRaio(c.k, J.clima) + 1.5)) morrer(); }
+  for (const e of J.armas) { if (J.mortos.has(e.id) || e.x == null) continue; const c = FN.canhao(e.i, t - F.ini, F.fase, J.semente, J.clima); if (c.modo !== e.modoAnt) { if (c.modo === 1) sn('carrega', 0.8); if (c.modo === 2) { sn('raio', 1); J.tremer = Math.max(J.tremer, 0.5); } e.modoAnt = c.modo; } e.raio = c; const co = FN.cortaRaio(J.negro, e.x, e.y, c.ang); c.corta = co;
+    if (c.modo === 2 && p.vivo && agoraMs() > p.inv && (co == null || (p.x - e.x) * Math.sin(c.ang) + (p.y - e.y) * Math.cos(c.ang) < co) && FN.raioPega(e.x, e.y, c.ang, p.x, p.y, FN.larguraRaio(c.k, J.clima) + 1.5)) morrer(); }
 }
 function desenharRaios(tempo) {   // por cima da vista 3D: bola de energia juntando luz e o raio enorme
   const F = J.fin; if (!F || F.modo !== 'luta' || J.chefeMorto) return; const ALT = C.CAM.ALT;
-  for (const e of J.armas) { const c = e.raio; if (!c || !c.modo || J.mortos.has(e.id)) continue; const [x0, y0, k0] = C.proj(e.x, e.y + 5, ALT), D = H + 90, xe = e.x + Math.sin(c.ang) * D, ye = e.y + Math.cos(c.ang) * D, [x1, y1, k1] = C.proj(xe, Math.min(ye, H + 90), ALT), cs = Math.cos(c.ang);
-    const faixa_ = (r, cor) => { const l = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / l, ny = (x1 - x0) / l; ctx.fillStyle = cor; ctx.beginPath(); ctx.moveTo(x0 + nx * r * k0, y0 + ny * r * k0); ctx.lineTo(x1 + nx * r * k1, y1 + ny * r * k1); ctx.lineTo(x1 - nx * r * k1, y1 - ny * r * k1); ctx.lineTo(x0 - nx * r * k0, y0 - ny * r * k0); ctx.fill(); };
+  for (const e of J.armas) { const c = e.raio; if (!c || !c.modo || J.mortos.has(e.id)) continue; const [x0, y0, k0] = C.proj(e.x, e.y + 5, ALT), D = H + 90, N = c.corta != null && J.negro, xe = N ? N.x : e.x + Math.sin(c.ang) * D, ye = N ? N.y : e.y + Math.cos(c.ang) * D, [x1, y1, k1] = C.proj(xe, Math.min(ye, H + 90), ALT), cs = Math.cos(c.ang);
+    const faixa_ = (r, cor) => { const l = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / l, ny = (x1 - x0) / l; ctx.fillStyle = cor; ctx.beginPath(); ctx.moveTo(x0 + nx * r * k0, y0 + ny * r * k0); const q = N ? 0.02 : 1; ctx.lineTo(x1 + nx * r * k1 * q, y1 + ny * r * k1 * q); ctx.lineTo(x1 - nx * r * k1 * q, y1 - ny * r * k1 * q); ctx.lineTo(x0 - nx * r * k0, y0 - ny * r * k0); ctx.fill(); };
     if (c.modo === 1) { const k = c.k; if (k > 0.35 && (k < 0.8 || Math.floor(tempo * 16) % 2)) { ctx.globalAlpha = 0.28 + k * 0.4; faixa_(0.7 + k * 0.5, '#8ff0ff'); ctx.globalAlpha = 1; }
       ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 16; i++) { const v = (tempo * 1.5 + i * 0.618) % 1, a = i * 2.4 + tempo, R = (1 - v) * (26 + 16 * k) * k0; LZ.ponto(ctx, x0 + Math.cos(a) * R, y0 + Math.sin(a) * R * 0.8, (1 + v * 2.4) * k0, '#6fe8ff', v * (0.3 + k)); } ctx.globalCompositeOperation = 'source-over';
       const R = (3 + 9 * k + Math.sin(tempo * 40) * 0.8) * k0; LZ.ponto(ctx, x0, y0, R * 2.6, '#3ad0ff', 0.9); ctx.fillStyle = '#eafdff'; ctx.beginPath(); ctx.arc(x0, y0, R * 0.62, 0, 7); ctx.fill(); }
     else { const w = FN.larguraRaio(c.k, J.clima), q = 1 + 0.07 * Math.sin(tempo * 55), n = w / 9; ctx.globalCompositeOperation = 'lighter'; faixa_(w * 1.9 * q, 'rgba(40,150,255,.20)'); faixa_(w * 1.4 * q, 'rgba(60,190,255,.34)'); ctx.globalCompositeOperation = 'source-over'; faixa_(w, '#4fd2ff'); faixa_(w * 0.74 * q, '#aef1ff'); faixa_(w * 0.44, '#ffffff');
-      ctx.strokeStyle = 'rgba(230,252,255,.9)'; ctx.lineWidth = 1.1; for (let i = 0; i < 3; i++) { ctx.beginPath(); for (let j = 0; j <= 22; j++) { const u = j / 22, a = u * 15 - tempo * 26 + i * 2.1, l = Math.hypot(x1 - x0, y1 - y0) || 1, d = Math.sin(a) * w * 1.15 * (k0 + (k1 - k0) * u); ctx.lineTo(x0 + (x1 - x0) * u - (y1 - y0) / l * d, y0 + (y1 - y0) * u + (x1 - x0) / l * d); } ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(230,252,255,.9)'; ctx.lineWidth = 1.1; for (let i = 0; i < 3; i++) { ctx.beginPath(); for (let j = 0; j <= 22; j++) { const u = j / 22, a = u * 15 - tempo * 26 + i * 2.1, l = Math.hypot(x1 - x0, y1 - y0) || 1, d = (N ? 1 - u * 0.9 : 1) * Math.sin(a) * w * 1.15 * (k0 + (k1 - k0) * u); ctx.lineTo(x0 + (x1 - x0) * u - (y1 - y0) / l * d, y0 + (y1 - y0) * u + (x1 - x0) / l * d); } ctx.stroke(); }
       LZ.ponto(ctx, x0, y0, 34 * n * q * k0, '#5fd8ff', 1); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x0, y0, w * 1.25 * q * k0, 0, 7); ctx.fill(); }
   }
   // vidinha de cada canhão
@@ -1445,11 +1471,12 @@ function atualizar(dt) {
     }
   }
 
+  if (J.fin) passoBuraco(t, dt);
   // meus tiros
   const moveBalas = (lista, colide) => {
     for (let i = lista.length - 1; i >= 0; i--) {
       const b = lista[i];
-      if (b.tipo === 'm') {
+      if (b.tipo === 'm' && !b.preso) {
         b.vida -= dt;
         if (b.guia) {
           let melhor = null, md = 1e9;
@@ -1463,7 +1490,7 @@ function atualizar(dt) {
         if (Math.random() < 0.5) J.part.push({ tipo: 'p', x: b.x, y: b.y + 3, vx: 0, vy: 10, vida: 0.3, max: 0.3, cor: '#9aa3b4' });
       }
       b.x += b.vx * dt; b.y += b.vy * dt;
-      if (b.y < -16 || b.y > H + 10 || b.x < -10 || b.x > W + 10 || (b.vida != null && b.vida <= 0)) { lista.splice(i, 1); continue; }
+      if (!b.preso && (b.y < -16 || b.y > H + 10 || b.x < -10 || b.x > W + 10 || (b.vida != null && b.vida <= 0))) { lista.splice(i, 1); continue; }
       if (!colide) continue;
       for (const e of alvosTiro) {
         if (J.mortos.has(e.id)) continue;
@@ -1501,7 +1528,7 @@ function atualizar(dt) {
       J.part.push({ tipo: 'p', x: b.x, y: b.y, vx: 0, vy: -20, vida: 0.2, max: 0.2, cor: '#7fe3ff' });
       continue;
     }
-    if (b.x < -8 || b.x > W + 8 || b.y < -8 || b.y > H + 8) { J.balasInim.splice(i, 1); continue; }
+    if (!b.preso && (b.x < -8 || b.x > W + 8 || b.y < -8 || b.y > H + 8)) { J.balasInim.splice(i, 1); continue; }
     if (p.vivo && agora > p.inv && Math.abs(b.x - p.x) < 3.2 && Math.abs(b.y - (p.y + 1)) < 3.2) { J.balasInim.splice(i, 1); morrer(); }
   }
 
@@ -1562,7 +1589,7 @@ function desenharEspaco2D(vivos, tempo) {
   ctx.fillStyle = '#060a18'; ctx.fillRect(0, 0, W, H); for (let i = 0; i < 90; i++) { ctx.fillStyle = i % 3 ? '#7f8fb8' : '#ffffff'; ctx.fillRect(A.hash2(i, 1, 7) * W, (A.hash2(i, 2, 7) * H + tempo * (10 + i % 4 * 14)) % H, 1, 1 + i % 4 * 0.6); }
   const ALT = C.CAM.ALT, bola = (x, y, r, c) => noPlano(x, y, ALT, () => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); });
   for (const e of vivos) { if (e.x == null) continue; if (e.tipo === 'chefe') { noPlano(e.x, e.y, ALT, () => chefe3D('final', e.x, e.y, { tempo })); continue; } bola(e.x, e.y, e.r, { aste: '#8a7c78', gelo: '#bfe4f2', arma: '#4fd2ff' }[e.tipo] || '#c2463c'); }
-  desenharRaios(tempo); for (const b of J.balas) bola(b.x, b.y, 1.6, '#ffc46a'); for (const it of J.itens.values()) noPlano(it.x, it.y, ALT, () => desenhar(SPR.itens[corItem(it)], it.x, it.y));
+  poeiraDoBuraco(tempo, true); desenharRaios(tempo); for (const b of J.balas) bola(b.x, b.y, 1.6, '#ffc46a'); for (const it of J.itens.values()) noPlano(it.x, it.y, ALT, () => desenhar(SPR.itens[corItem(it)], it.x, it.y));
   for (const uid of J.ids) { const eu = uid === J.eu, r = eu ? J.p : J.rem[uid]; if (r && (eu ? r.vivo : r.v)) noPlano(r.x, r.y, ALT, () => desenharPiloto(uid, r.x, r.y, tempo, eu, { bank: r.bank })); }
   for (const q of J.part) if (q.tipo === 'exp') bola(q.x, q.y, 6 * q.tam * (1 - q.vida / q.max * 0.5), '#ffb347');
 }
@@ -1574,7 +1601,7 @@ function desenharJogo0(dt) {
   // perseguição: cA = quanto da imagem 3D cobre a tela (0 = visão normal, 1 = só a cena 3D)
   const CK = camLigada() ? J.cam : null, cA = CK ? clamp(CK.k / 0.35, 0, 1) : 0;
   const vivos = ativos(t), p = J.p;
-  if (cA < 1 && cimaHD() && desenharCima(t, S, tempo, dt, vivos)) { if (J.tema === 5) desenharRaios(tempo); } else
+  if (cA < 1 && cimaHD() && desenharCima(t, S, tempo, dt, vivos)) { if (J.tema === 5) { poeiraDoBuraco(tempo); desenharRaios(tempo); } } else
   if (cA < 1 && J.tema === 5) desenharEspaco2D(vivos, tempo); else
   if (cA < 1) {   // mundo 2D (fica de fora quando a cena 3D cobre a tela toda)
   desenharChao(J.cena, S, tempo);
@@ -1840,7 +1867,7 @@ function desenharCima(t, S, tempo, dt, vivos) {
   }
   const alvos = chao, zTiro = b => { let z = ALT; for (const g of alvos) { const d = b.y - g.y; if (d > -4 && d < 80 && Math.abs(g.x - b.x) < 15) z = Math.min(z, mistura(g.alt || 2, ALT, clamp(d / 80, 0, 1))); } return z; };
   const misseis = []; for (const L of [J.balasRem, J.balas]) for (const b of L) if (b.tipo === 'm') misseis.push({ x: b.x, y: b.y, z: ALT, vx: b.vx, vy: b.vy });
-  const ok = V3.desenhar(ctx, { tema: J.cena.tema, semente: J.cena.semente, S, tempo, pedaco: k => chaoDe(J.cena, k), voando, chao, naves, partesChefe: partes, exps: J.part.filter(q => q.tipo === 'exp'), crateras: J.crateras, quedas: J.quedas, VEL, nuvens: nuvensDaCena(J.cena, S), fr: clamp(t / DUR, 0, 1), boca, eu: p.vivo ? p : { x: -999, y: -999 }, misseis });
+  const ok = V3.desenhar(ctx, { tema: J.cena.tema, semente: J.cena.semente, S, tempo, pedaco: k => chaoDe(J.cena, k), voando, chao, naves, partesChefe: partes, exps: J.part.filter(q => q.tipo === 'exp'), crateras: J.crateras, quedas: J.quedas, VEL, nuvens: nuvensDaCena(J.cena, S), fr: clamp(t / DUR, 0, 1), boca, negro: J.negro, eu: p.vivo ? p : { x: -999, y: -999 }, misseis });
   if (!ok) return false;
   const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
   const carimba = (im, x, y, z, w, h, ang = 0, a = 1) => { const [sx, sy, e] = C.proj(x, y, z); ctx.save(); ctx.globalAlpha *= a * (y < -10 ? clamp((y + 90) / 70, 0, 1) : 1); ctx.translate(sx, sy); ctx.scale(e, e * FY); if (ang) ctx.rotate(ang); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore(); };
@@ -1861,7 +1888,7 @@ function desenharCima(t, S, tempo, dt, vivos) {
     if (n.escudo || (n.giro && n.mn === 'reflexo')) { const r = (n.mn === 'reflexo' && n.giro ? 18 : 12.5) * e, g = ctx.createRadialGradient(sx, sy, r * 0.55, sx, sy, r); g.addColorStop(0, 'rgba(90,220,255,0)'); g.addColorStop(0.85, 'rgba(90,220,255,.28)'); g.addColorStop(1, 'rgba(190,245,255,.85)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, r * (1 + 0.02 * Math.sin(tempo * 9)), 0, 7); ctx.fill(); }
   }
   // tiros nossos
-  const balas = (L, a) => { for (const b of L) { if (b.tipo === 'm') { LZ.ponto(ctx, ...C.proj(b.x - b.vx * 0.02, b.y - b.vy * 0.02, ALT).slice(0, 2), 4.5, '#5dff8a', 0.8 * a); continue; } const z = zTiro(b); if (b.tipo === 'z') carimba(T2.laser(), b.x, b.y, z, 5 + b.larg * 2.3, 36, 0, a); else carimba(T2.leque(), b.x, b.y, z, 6.4, 13.5, Math.atan2(b.vx, -b.vy), a); } };
+  const balas = (L, a) => { for (const b of L) { if (b.tipo === 'm') { LZ.ponto(ctx, ...C.proj(b.x - b.vx * 0.02, b.y - b.vy * 0.02, ALT).slice(0, 2), 4.5, '#5dff8a', 0.8 * a); continue; } const z = zTiro(b); if (b.tipo === 'z') carimba(T2.laser(), b.x, b.y, z, 5 + b.larg * 2.3, b.preso ? 16 : 36, Math.atan2(b.vx, -b.vy), a); else carimba(T2.leque(), b.x, b.y, z, 6.4, 13.5, Math.atan2(b.vx, -b.vy), a); } };
   balas(J.balasRem, 0.55); balas(J.balas, 1);
   // faíscas
   ctx.globalCompositeOperation = 'lighter'; for (const q of J.part) if (q.tipo === 'p') { const [sx, sy, e] = C.proj(q.x, q.y, ALT), a = clamp(q.vida / q.max * 1.6, 0, 1); ctx.globalAlpha = a; ctx.fillStyle = q.cor; ctx.beginPath(); ctx.arc(sx, sy, (0.5 + a * 0.45) * e, 0, 7); ctx.fill(); }
@@ -2065,7 +2092,7 @@ function montarEquipe() {
 }
 let bannerT = 0;
 function banner(txt, sub, ms, alerta) {
-  const b = $('banner'); b.innerHTML = esc(txt) + (sub ? `<small>${esc(sub)}</small>` : ''); b.hidden = false; b.classList.toggle('alerta', !!alerta);
+  const b = $('banner'); b.style.top = ''; b.innerHTML = esc(txt) + (sub ? `<small>${esc(sub)}</small>` : ''); b.hidden = false; b.classList.toggle('alerta', !!alerta);
   clearTimeout(bannerT); bannerT = setTimeout(() => { b.hidden = true; }, ms);
 }
 

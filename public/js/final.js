@@ -52,3 +52,25 @@ export function vida(F, hp, bruto, t) {   // vida que resta, dado o dano total s
 }
 export const cansou = (F, hp, bruto) => F.modo === 'luta' && F.fase < 3 && (bruto - F.d0) / hp >= FOLEGO[F.fase];
 export const duracao = TR.duracao;
+
+// ---------- buraco negro: abre no meio da tela, engole todos os tiros (dela e nossos) e tenta puxar as naves ----------
+export const BURACO = { dura: 7, abre: 1.3, fecha: 0.6, ESC: 5.1, HORIZ: 12.5, PRETO: 17, ENGOLE: 125, ALCANCE: 210 };   // ESC: tamanho na tela; HORIZ: onde a nave morre; PRETO: onde o tiro some; ENGOLE: daqui o tiro não escapa; ALCANCE: até onde já entorta
+export function buraco(u, fase, sem, extremo, W, H) {   // u = segundos desde o começo da fase de luta
+  const B = BURACO, per = [21, 18, 16, 14][fase] - (extremo ? 2 : 0), v = u - (fase === 3 ? 4.5 : 7); if (v < 0) return null;
+  const c = Math.floor(v / per), a = v - c * per, dura = B.dura + (extremo ? 1.5 : 0); if (a > dura) return null; const r = z => hh(c * 13 + fase, sem % 99991, 70 + z), s = x => x * x * (3 - 2 * x);
+  return { id: fase * 100 + c, x: W * (0.28 + 0.44 * r(1)) + Math.sin(a * 0.7) * 5, y: H * (0.44 + 0.13 * r(2)), a, k: s(cl(a / B.abre, 0, 1)) * s(cl((dura - a) / B.fecha, 0, 1)), esc: B.ESC, extremo, fechando: dura - a < B.fecha + 0.35 };
+}
+// puxão na nave (unidades por segundo): forte de perto, mas sempre dá pra escapar
+export function puxao(N, x, y) { const dx = N.x - x, dy = N.y - y, d = Math.hypot(dx, dy) || 1, f = (15 + 47 * Math.pow(cl(1 - d / 175, 0, 1), 1.5)) * N.k * (N.extremo ? 1.1 : 1); return [dx / d * f, dy / d * f, d]; }
+// rodamoinho: quem chega perto entra em órbita e desce em espiral; devolve true quando o tiro encosta no preto (some na hora)
+export function engole(N, b, dt, lento) {
+  const B = BURACO, dx = N.x - b.x, dy = N.y - b.y, d = Math.hypot(dx, dy) || 1; if (N.k < 0.2) return false; if (Math.hypot(dx, dy * 0.85) < B.PRETO * N.k) return true;
+  if (b.preso || d < B.ENGOLE * N.k) {
+    b.preso = true; b.guia = false; const q = cl((d - B.PRETO) / (B.ENGOLE - B.PRETO), 0, 1), v = 150 + 90 * (1 - q), den = 0.27 + 0.24 * q + 0.4 * cl((46 - d) / 30, 0, 1) + (N.fechando ? 1.2 : 0), pt = b.pt = (b.pt || 0) + dt, k = 1 - Math.exp(-dt * ((lento ? 6 : 9) + 900 * pt * pt)), r2 = Math.max(0, d - den * v * dt), g = Math.atan2(-dy, -dx) + v / d * dt, h = Math.max(dt, 1e-4); if (Math.hypot(Math.cos(g), Math.sin(g) * 0.85) * r2 < B.PRETO * N.k) return true;   // conta em ângulo e raio: em celular lento o tiro não fica preso girando
+    b.vx += ((N.x + Math.cos(g) * r2 - b.x) / h - b.vx) * k; b.vy += ((N.y + Math.sin(g) * r2 - b.y) / h - b.vy) * k;
+    const T = b.tr || (b.tr = []); if ((b.trT = (b.trT || 0) - dt) <= 0) { b.trT = 0.022; T.push(b.x, b.y); if (T.length > 26) T.splice(0, 2); }
+  } else if (d < B.ALCANCE) { const f = (lento ? 170 : 900) * N.k * (1 - d / B.ALCANCE); b.vx += dx / d * f * dt; b.vy += dy / d * f * dt; }
+  return false;
+}
+// o raio do canhão também não escapa: devolve a distância onde ele morre dentro do buraco (ou null)
+export function cortaRaio(N, x, y, ang) { if (!N || N.k < 0.4) return null; const dx = N.x - x, dy = N.y - y, a = dx * Math.sin(ang) + dy * Math.cos(ang); return a > 6 && Math.abs(dx * Math.cos(ang) - dy * Math.sin(ang)) < 25 ? a : null; }

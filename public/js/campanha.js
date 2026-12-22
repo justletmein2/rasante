@@ -22,7 +22,7 @@ export function ganhar(itens, k) { if (k === 'livre') itens.livre = 1; else iten
 
 // ---------- música do chefão: quando ele cai, ela pula pro final. [segundo do pulo (começo de compasso), duração do arquivo] ----------
 // O tempo entre o chefão cair e a volta pro hangar é o que sobra da música, então os dois terminam juntos.
-export const FINAL = { fortaleza: [139.593, 148.8], tufao: [139.859, 149.56], serpente: [150.586, 160.76], mae: [157.924, 168.68], final: [170, 184] };
+export const FINAL = { fortaleza: [139.593, 148.8], tufao: [139.859, 149.56], serpente: [150.586, 160.76], mae: [157.924, 168.68], final: [173.421, 186.92] };
 export const tempoFinal = q => { const [a, b] = FINAL[q]; return b - a; };
 
 // ---------- história ----------

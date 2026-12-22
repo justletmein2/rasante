@@ -194,3 +194,6 @@
   (pilares em retângulos u/v, torres, gerador, câmeras da ceninha; velocidades em `FASES`), rodando dentro do perseguicao.js (tipo `trincheira`). Online o comandante grava `meta.fin = {r, c, p, ini, d0}`.
 - Modelos: `fonte/naves/final.py` (chefão `chefes/final2.glb` e `sonda`, depois rodar empacotar.py).
 - Teste: `?local=1&imortal=1&etapa=5&clima=1`.
+- Buraco negro do último chefão (referência do Lucas): regras em `final.js` (`BURACO`, `buraco`, `puxao`, `engole`, `cortaRaio`), `passoBuraco`/`poeiraDoBuraco` no jogo.js, visual em `espaco3d.js` (`buraco`) sobre o mapa
+  `public/img/buraco.png` (luz curvada de verdade, assado por `fonte/efeitos/buraco.py`, ~1 min). Engole tiros dos dois lados e até o raio dos canhões; puxa só as naves dos jogadores (quem foge sempre escapa; parado morre). Tiro a menos de `ENGOLE` entra em espiral com rastro (conta em ângulo+raio, vale em qualquer FPS) e some ao tocar no preto (`PRETO`).
+- Música da fase 5: Toccata take 1 (c2f4ccb9) = `galaxia.mp3`; último chefão: remix B (68ab6e92) = `chefe_final.mp3`, pulo do final em 173,42 s.
