@@ -147,13 +147,21 @@ function musicaFinal(q) {
   try { F.loop = false; F.currentTime = CP.FINAL[q][0]; } catch {}
 }
 let tocandoAgora = null;
+// nas cenas do cockpit a música fica abafada (como se viesse de fora da cabine) e bem mais baixa; na volta ela abre de novo
+const ABAFA = { volume: 0.45, corte: 700, fecha: 0.22, abre: 0.7 };
+function abafarMusica(on) {
+  const a = AC, F = tocandoAgora && faixa[tocandoAgora]; if (!a || (on && (a.state !== 'running' || !F))) return;
+  if (on && !F.no) try { const s = a.createMediaElementSource(F), f = a.createBiquadFilter(), g = a.createGain(); f.type = 'lowpass'; f.Q.value = 0.8; f.frequency.value = 20000; s.connect(f); f.connect(g); g.connect(a.destination); F.no = { f, g }; } catch (e) { console.warn('abafar', e); return; }
+  const t = a.currentTime; for (const s in faixa) { const n = faixa[s] && faixa[s].no; if (!n) continue; const q = on && faixa[s] === F, d = q ? ABAFA.fecha : ABAFA.abre;
+    for (const [p, v] of [[n.f.frequency, q ? ABAFA.corte : 20000], [n.g.gain, q ? ABAFA.volume : 1]]) { const v0 = p.value; p.cancelScheduledValues(t); p.setValueAtTime(v0, t); p.exponentialRampToValueAtTime(v, t + d); } }
+}
 function tocarMusica(on, doComeco) {
   musicaQuer = on;
   const quer = on && musicaLigada;
   const nome = musicaAgora(), F = nome ? faixaDe(nome) : null;
   tocandoAgora = nome;
   for (const s in faixa) if (faixa[s] && faixa[s] !== F) faixa[s].pause();
-  if (F) { if (MP3) MP3.pause(); if (SYN) SYN.parar(); if (doComeco) { F.currentTime = 0; F.loop = true; } if (quer && !(J && J.vit && F.ended)) F.play().catch(() => {}); else F.pause(); return; }
+  if (F) { if (F.no) audio(); if (MP3) MP3.pause(); if (SYN) SYN.parar(); if (doComeco) { F.currentTime = 0; F.loop = true; } if (quer && !(J && J.vit && F.ended)) F.play().catch(() => {}); else F.pause(); return; }
   if (MP3) { if (doComeco) MP3.currentTime = 0; if (quer) MP3.play().catch(() => {}); else MP3.pause(); return; }
   const a = audio(); if (!a) return;
   if (!SYN) SYN = criarMusica(a, a.destination);
@@ -246,7 +254,7 @@ addEventListener('resize', ajustar);
 
 // ---------- som (efeitos curtinhos, gerados na hora) ----------
 let AC = null;
-function audio() { if (!AC) try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {} if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function audio() { if (!AC) try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {} if (AC && AC.state !== 'running') AC.resume(); return AC; }
 function som(tipo, forca = 1) {
   if (!somLigado) return; const a = audio(); if (!a) return;
   const t = a.currentTime, g = a.createGain(); g.connect(a.destination);
@@ -1274,7 +1282,7 @@ function sonsDaCena(tipo, modo, u, feitos) {
 // pular a cena (só sozinho): adianta o relógio da etapa até o fim dela
 $('btnPular').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!J || J.online || J.pausa) return; const C_ = cenaAgora(tempoEtapa()); if (C_ && C_.dur - C_.a > 0.5) SN.parar(AC, true); if (C_ && C_.dur - C_.a > 0.5) J.inicio -= (C_.dur - C_.a - 0.30) * 1000; });
 let cenaNaTela = false;
-function marcarCena(on, semPular) { if (on === cenaNaTela) return; cenaNaTela = on; document.body.classList.toggle('cena', on); $('btnPular').hidden = !on || !J || J.online || semPular; if (!on) SN.parar(AC, false); }
+function marcarCena(on, semPular) { if (on === cenaNaTela) return; cenaNaTela = on; document.body.classList.toggle('cena', on); $('btnPular').hidden = !on || !J || J.online || semPular; if (!on) SN.parar(AC, false); abafarMusica(on && !semPular); }
 
 // o que a cena 3D precisa saber neste instante
 function cenaPS(t, tempo) {
@@ -2649,7 +2657,7 @@ async function iniciar() {
 iniciar();
 
 // pra testes automáticos
-window.__rs = { V3, andarBala, CB, get BONUS() { return BONUS; }, esquivar, get HG() { return HG; }, abrirPorta, CP, FN, get FO() { return BONUS; }, contar, comecarEtapa, get COMECO() { return COMECO; }, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
+window.__rs = { get faixa() { return faixa; }, V3, andarBala, CB, get BONUS() { return BONUS; }, esquivar, get HG() { return HG; }, abrirPorta, CP, FN, get FO() { return BONUS; }, contar, comecarEtapa, get COMECO() { return COMECO; }, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
 if (RECORTE) {
   setTimeout(() => toast('RECORTE DE TESTE: toque em Decolar · perseguição ' + (RECORTE.tema === 1 ? 'no cânion' : RECORTE.tema === 2 ? 'no fiorde' : 'na cidade'), 7000), 1500);
   // diagnóstico no canto: versão e se o 3D ligou (se falhar, mostra o motivo)
