@@ -107,3 +107,10 @@ salvar('raspao_d', soma(1.35, (0, 1, chi(1.3, 7000, 5000) * (np.sin(2 * np.pi * 
 salvar('escapa_d', lado(soma(1.2, (0, .7, quad(E(1.15, (0, 900), (.2, 980), (.4, 480), (1.15, 170)), .3) * C(1.15, (0, .5), (.2, 1), (1.15, 0))), (0, .6, chi(1.15, 11000, 2200) * C(1.15, (0, .4), (.2, 1), (1.15, 0)))), [-1, 0, 1, 1]))
 salvar('subida_d', soma(2.3, (0, .7, quad(E(2.2, (0, 130), (2.2, 1600)) * esc(2.2, [1, 1.26, 1.5, 2], .05), .25) * C(2.2, (0, .8), (1.4, .8), (2.2, 0))), (0, .5, chi(1.6, 3000, 11000) * C(1.6, (0, 1), (1.6, 0)))))
 n = int(4.8 * SR); salvar('motor_d', laco(.7 * quad(np.full(n, 98.) * (1 + .02 * np.sign(np.sin(2 * np.pi * 11 * np.arange(n) / SR))), .35) + .35 * chi(4.8, 3500)), -18, 0)
+
+# ---- extras: vento de virar a esquina na perseguição (3 variações, pra não repetir) e o aviso de que a esquiva voltou
+for i, (meio, f0, f1, dur) in enumerate(((.30, 480, 1900, 1.05), (.26, 560, 2300, .95), (.36, 420, 1650, 1.15))):
+    n = int(dur * SR); forma = C(dur, (0, 0), (meio * .55, .30), (meio, 1), (meio + .22, .5), (dur, 0)) ** 1.25
+    salvar(f'esquina_{i + 1}', (1.0 * var(ruido(n), E(dur, (0, f0), (meio, f1), (dur, f0 * .75)), .85) + .55 * var(ruido(n), E(dur, (0, f0 * .5), (meio, f1 * .42), (dur, f0 * .4)), 1.0) + .22 * var(ruido(n), E(dur, (0, 2600), (meio, 5200), (dur, 2200)), 1.2)) * forma * (1 + .35 * fx(ruido(n), 'lowpass', 18) * 9), -15, .1)
+d = .34; sino = lambda f, cai: (seno(np.full(int(d * SR), f)) + .28 * seno(np.full(int(d * SR), f * 2.0)) + .10 * seno(np.full(int(d * SR), f * 3.01))) * np.exp(-np.arange(int(d * SR)) / SR * cai) * C(d, (0, 0), (.004, 1), (d, 1))
+salvar('pronta', soma(.42, (0, .7, sino(1174.7, 16)), (.075, 1, sino(1760.0, 11))), -19, .05, .6)

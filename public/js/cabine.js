@@ -9,7 +9,9 @@ import { criarBoneco, carregarBoneco, doLook } from './boneco3d.js';
 const DIR = new URL('../modelos/pilotos/', import.meta.url).href, arq = {}, ler = n => arq[n] || (arq[n] = carregarBoneco(DIR + n + '.json'));
 // ---------- duração das cenas (s). n = quantos pilotos falam ----------
 export const POR_FALA = 1.3, FALA1 = 2.1, MANOBRA = 2.7, APERTO = 3.3, FALA2 = 3.3, SUBIDA = 3.5;
-export const duracao = n => ({ entra: FALA1 + (n - 1) * POR_FALA + MANOBRA, sai: APERTO + FALA2 + (n - 1) * POR_FALA + SUBIDA });
+export const SOLO2 = 1.5;   // sozinho, o piloto fala uma segunda frase (o lembrete da esquiva)
+const exE = n => n === 1 ? SOLO2 : (n - 1) * POR_FALA;
+export const duracao = n => ({ entra: FALA1 + exE(n) + MANOBRA, sai: APERTO + FALA2 + (n - 1) * POR_FALA + SUBIDA });
 
 // ---------- céu, luz e chão de cada paisagem: [lá em cima, lá embaixo] ----------
 const TEMA = [
@@ -212,10 +214,10 @@ function pintarAsa(u, t, w, h) {
 
 // ---------- quadro ----------
 // tipo 'entra' | 'sai'; a = segundos desde o começo da cena. Devolve quem está falando ({ i, txt 0..1 }) pro jogo escrever a fala
-export function fala(tipo, a) { const n = D.pilotos.length; if (tipo === 'entra') { if (a > FALA1 + (n - 1) * POR_FALA) return null; const i = Math.min(n - 1, Math.max(0, Math.floor((a - (FALA1 - POR_FALA)) / POR_FALA))); return { i, a: i ? a - (FALA1 - POR_FALA) - i * POR_FALA : a }; }
+export function fala(tipo, a) { const n = D.pilotos.length; if (tipo === 'entra') { if (n === 1) return a > FALA1 + SOLO2 + 0.4 ? null : a < FALA1 ? { i: 0, a } : { i: 0, a: a - FALA1, lembrete: true }; if (a > FALA1 + (n - 1) * POR_FALA) return null; const i = Math.min(n - 1, Math.max(0, Math.floor((a - (FALA1 - POR_FALA)) / POR_FALA))); return { i, a: i ? a - (FALA1 - POR_FALA) - i * POR_FALA : a }; }
   const b = a - APERTO, tot = FALA2 + (n - 1) * POR_FALA; if (b < 0 || b > tot) return null; if (b < 1.15) return { i: 0, a: b, uau: true }; const c = b - 1.15, i = Math.min(n - 1, Math.floor(Math.max(0, c - (FALA2 - 1.15 - POR_FALA)) / POR_FALA)); return { i, a: i ? c - (FALA2 - 1.15 - POR_FALA) - i * POR_FALA : c }; }
 export const voo = (modo, u) => { const p = pose(modo, u); return { alt: p.alt, tr: p.tr, nev: p.nev }; };   // pro som do motor
-export const trecho = (tipo, a) => { const n = D ? D.pilotos.length : 1, ex = (n - 1) * POR_FALA; if (tipo === 'entra') return a < FALA1 + ex ? ['fala', a] : ['mergulho', a - FALA1 - ex]; if (a < APERTO) return ['aperto', a]; if (a < APERTO + FALA2 + ex) return ['alivio', Math.max(0, a - APERTO - (a - APERTO > 1 ? Math.min(ex, a - APERTO - 1) : 0))]; return ['subida', a - APERTO - FALA2 - ex]; };
+export const trecho = (tipo, a) => { const n = D ? D.pilotos.length : 1, ex = (n - 1) * POR_FALA; if (tipo === 'entra') return a < FALA1 + exE(n) ? ['fala', a] : ['mergulho', a - FALA1 - exE(n)]; if (a < APERTO) return ['aperto', a]; if (a < APERTO + FALA2 + ex) return ['alivio', Math.max(0, a - APERTO - (a - APERTO > 1 ? Math.min(ex, a - APERTO - 1) : 0))]; return ['subida', a - APERTO - FALA2 - ex]; };
 export function desenhar(ctx, tipo, a, tempo, W, H, nit, alpha = 1) {
   if (!pronta() || !pilotos.length) return false; const w = Math.round(W * nit), h = Math.round(H * nit); if (ren.domElement.width !== w || ren.domElement.height !== h) ren.setSize(w, h, false);
   const dt = tUlt == null ? 0.016 : cl(tempo - tUlt, 0, 0.1); tUlt = tempo; nQ++; const [modo, u] = trecho(tipo, a);

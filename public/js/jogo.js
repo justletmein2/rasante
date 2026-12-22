@@ -603,7 +603,7 @@ function novaPartida({ semente, inicio, online, ids, etapa = 1, clima = false, t
 }
 function comecarEtapa(etapa, inicio, clima = J.clima) {
   J.etapa = etapa; J.inicio = inicio; J.clima = clima; DUR = durDe(etapa); J.vit = null; J.negro = null; J.negroId = null; J.premio = null; J.fin = null; J.armas = [];
-  J.tema = RECORTE ? RECORTE.tema : PAISAGEM != null && !J.online ? PAISAGEM : J.temaLivre != null && etapa !== ETAPAS ? J.temaLivre : A.temaDaEtapa(J.semente, etapa); faixaDe(J.tema); faixaDe('chefe_' + CF.chefeDaEtapa(etapa));
+  J.tema = RECORTE ? RECORTE.tema : PAISAGEM != null && !J.online ? PAISAGEM : J.temaLivre != null && etapa !== ETAPAS ? J.temaLivre : A.temaDaEtapa(J.semente, etapa); faixaDe(J.tema); faixaDe('chefe_' + CF.chefeDaEtapa(etapa)); if (somLigado) SN.carregar(audio());
   J.facil = etapa === 1 && !J.clima;
   if (J.online && etapa === 1 && !jaFez('rs_treino')) setTimeout(() => { if (J && J.online) iniciarTreino(true); }, 50);
   if (etapa >= 4) { V3.preparar(); if (!N3.pronto('c_final')) N3.carregar('c_final', 'modelos/chefes/final2.glb'); }
@@ -1031,6 +1031,9 @@ function passoCorrida(t) {
   if (K.on && somLigado) SN.ronco(audio(), 0.34, 0.95 + 0.16 * F.fase + (uc > 3.3 ? 0.3 : 0), 4200, kitDe(J.eu).m3d);
   return K.on;
 }
+// perseguição: rajada de vento ao dobrar a esquina/curva (vem do lado da parede de dentro) e ao passar por um arco (dos dois lados, mais curta e aguda)
+let ventoN = 0;
+function ventoDaParede(tipo, lado, forca) { if (!somLigado || cenaNaTela) return; ventoN = (ventoN + 1 + Math.floor(Math.random() * 2)) % 3; SN.tocar(audio(), 'op/esquina_' + (ventoN + 1), 0.55 + 0.45 * forca, (tipo === 'arco' ? 1.12 : 0.94) + Math.random() * 0.14, lado * 0.55); }
 const sn = (nome, vol = 1, vel = 1) => { if (somLigado && !SN.tocar(audio(), nome, vol, vel)) som(nome === 'explosao' ? 'bomba' : 'giro'); };
 // buraco negro do último chefão (contas em final.js): J.negro existe enquanto ele está aberto
 function passoBuraco(t, dt) {
@@ -1150,10 +1153,10 @@ function passoCamera(t) {
 // Com mais de um, depois da troca de câmera a fenda sobe pro alto da tela (sem escurecer) e o papo termina lá, com o jogo rolando.
 const FALA = {
   entra: {
-    fortaleza: ['A Fortaleza tá descendo! Atrás dela!', 'Vou pela esquerda, {p}!', 'Olha o tamanho disso!', 'Esquadrão, comigo!'],
-    tufao: ['O Tufão mergulhou! Atrás dele!', 'Tô na sua cola, {p}!', 'Cuidado com o laser!', 'Ninguém fica pra trás!'],
-    serpente: ['Oh não! A Serpente está descendo a altitude!', 'Não perde ela de vista, {p}!', 'Que bicho gigante!', 'Vamos cortar essa cobra!'],
-    mae: ['A Nave-Mãe tá baixando! Vamos atrás!', 'Fica esperto, {p}!', 'Eu cubro vocês!', 'Hoje ela cai!'],
+    fortaleza: ['A Fortaleza tá descendo! Atrás dela!', 'Não esquece das manobras evasivas, {p}!', 'Olha o tamanho disso!', 'Esquadrão, comigo!'],
+    tufao: ['O Tufão mergulhou! Atrás dele!', 'Se apertar, dá um dodge, {p}!', 'Cuidado com o laser!', 'Ninguém fica pra trás!'],
+    serpente: ['Oh não! A Serpente está descendo a altitude!', 'Olho nas manobras evasivas, {p}!', 'Que bicho gigante!', 'Vamos cortar essa cobra!'],
+    mae: ['A Nave-Mãe tá baixando! Vamos atrás!', 'Fica esperto e usa a esquiva, {p}!', 'Eu cubro vocês!', 'Hoje ela cai!'],
   },
   sai: {
     fortaleza: ['A Fortaleza tá voltando pra cima! De volta à formação{a}!', 'Boa, {p}! Mandou bem!', 'Ainda não acabou!', 'Todo mundo inteiro? Bora!'],
@@ -1162,6 +1165,8 @@ const FALA = {
     mae: ['A Nave-Mãe tá subindo de novo! De volta à formação{a}!', 'Valeu a cobertura, {p}!', 'Ela sentiu essa!', 'Último esforço!'],
   },
 };
+// sozinho, depois da primeira frase, o piloto lembra da esquiva
+const LEMBRETE = { fortaleza: 'Não posso esquecer das manobras evasivas!', tufao: 'Se apertar, é só dar um dodge!', serpente: 'Não posso esquecer das manobras evasivas!', mae: 'Dedo pronto na manobra evasiva!' };
 const POR_FALA = 1.35;   // segundos a mais por piloto que fala
 function pilotosDaFenda() {
   const ids = J && J.online && J.ids && J.ids.length ? J.ids.slice(0, 4) : [J ? J.eu : 'eu'];
@@ -1260,8 +1265,8 @@ function desenharCena(C_, tempo, alfa) {
   const f = CB.fala(tipo, a), pil = pilotosDaFenda(), n = pil.length;
   if (n > 1 && (modo === 'fala' || modo === 'mergulho' || modo === 'alivio')) for (let i = 0; i < n; i++) { const y0 = H * i / n, h = H / n; if (f && f.i !== i) { ctx.fillStyle = 'rgba(7,6,15,.34)'; ctx.fillRect(0, y0, W, h); } if (i) { ctx.fillStyle = '#07060f'; ctx.fillRect(0, y0 - 0.9, W, 1.8); } ctx.font = '700 7px Chakra, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.strokeStyle = '#16142a'; const Y = Math.max(y0 + 5, fx + 4); ctx.strokeText(pil[i].nome, 6, Y); ctx.fillStyle = f && f.i === i ? '#ffd27a' : '#fbe3bf'; ctx.fillText(pil[i].nome, 6, Y); }
   if (f) {
-    const L = FALA[tipo][ch.chefe || 'fortaleza'] || [''], frase = f.uau ? 'Uau! Foi por pouco!' : (L[f.i % L.length] || '').replace('{p}', pil[(f.i + n - 1) % n].nome).replace('{a}', n > 1 ? ', amigos' : '');
-    toca('f' + f.i + (f.uau ? 'u' : ''), 'radio'); const txt = frase.slice(0, Math.max(0, Math.floor((f.a - 0.12) * 44))); if (txt) {
+    const L = FALA[tipo][ch.chefe || 'fortaleza'] || [''], frase = f.uau ? 'Uau! Foi por pouco!' : f.lembrete ? LEMBRETE[ch.chefe || 'fortaleza'] || LEMBRETE.fortaleza : (L[f.i % L.length] || '').replace('{p}', pil[(f.i + n - 1) % n].nome).replace('{a}', n > 1 ? ', amigos' : '');
+    toca('f' + f.i + (f.uau ? 'u' : f.lembrete ? 'l' : ''), 'radio'); const txt = frase.slice(0, Math.max(0, Math.floor((f.a - 0.12) * 44))); if (txt) {
       ctx.font = '700 10px Chakra, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; const bw = W * 0.88, quebra = q => { const o = []; let l = ''; for (const w of q.split(' ')) { const t2 = l ? l + ' ' + w : w; if (ctx.measureText(t2).width > bw - 18) { o.push(l); l = w; } else l = t2; } if (l) o.push(l); return o; }, todas = quebra(frase), ls = quebra(txt);
       const bh = 10 + todas.length * 12, base = n > 1 ? H * (f.i + 1) / n - 5 : H * 0.90, bx = (W - bw) / 2, by = Math.min(base, H - fx - 4) - bh, e = Math.min(1, f.a / 0.14); ctx.globalAlpha = alfa * e;
       ctx.fillStyle = '#16142a'; ctx.beginPath(); ctx.moveTo(bx + 6, by - 1.5); ctx.lineTo(bx + bw + 1.5, by - 1.5); ctx.lineTo(bx + bw - 4, by + bh + 1.5); ctx.lineTo(bx - 1.5, by + bh + 1.5); ctx.fill(); ctx.fillStyle = '#fbf1dc'; ctx.beginPath(); ctx.moveTo(bx + 7, by); ctx.lineTo(bx + bw, by); ctx.lineTo(bx + bw - 5.5, by + bh); ctx.lineTo(bx, by + bh); ctx.fill(); ctx.beginPath(); ctx.moveTo(W / 2 - 6, by + 0.5); ctx.lineTo(W / 2 + 1, by - 7); ctx.lineTo(W / 2 + 6, by + 0.5); ctx.fill();
@@ -1521,7 +1526,7 @@ function atualizar(dt) {
   };
   moveBalas(J.balas, true);
   moveBalas(J.balasRem, false);
-  if (CC) PS.atualizar(dt, cenaPS(t, performance.now() / 1000), { danificar, som, pontos: n => { p.pts += n; }, acertouMe: () => { if (p.vivo && agoraMs() > p.inv) morrer(); } });
+  if (CC) PS.atualizar(dt, cenaPS(t, performance.now() / 1000), { danificar, som, pontos: n => { p.pts += n; }, acertouMe: () => { if (p.vivo && agoraMs() > p.inv) morrer(); }, vento: ventoDaParede });
 
   // quem morreu (pelo dano somado de todo mundo)
   for (const e of alvosTiro) if (!J.mortos.has(e.id) && vidaDe(e) <= 0) matar(e, e.x, e.y);
@@ -1582,7 +1587,7 @@ function atualizar(dt) {
 
   J.hudT -= dt; if (J.hudT <= 0) { J.hudT = 0.2; atualizarHud(); }
   const cdG = clamp((p.giroCd - agora) / 2200, 0, 1);
-  if (Math.abs((J.cdGVisto ?? -1) - cdG) > 0.04 || (cdG === 0 && J.cdGVisto !== 0)) { J.cdGVisto = cdG; $('btnGiro').style.setProperty('--cd', (cdG * 100).toFixed(0) + '%'); $('btnGiro').classList.toggle('pronto', cdG === 0); }
+  if (Math.abs((J.cdGVisto ?? -1) - cdG) > 0.04 || (cdG === 0 && J.cdGVisto !== 0)) { if (cdG === 0 && J.cdGVisto > 0 && p.vivo && !cenaNaTela && !J.vit) sn('op/pronta', 0.55); J.cdGVisto = cdG; $('btnGiro').style.setProperty('--cd', (cdG * 100).toFixed(0) + '%'); $('btnGiro').classList.toggle('pronto', cdG === 0); }
 }
 
 function desenharJogo(dt) {

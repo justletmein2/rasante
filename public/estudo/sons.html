@@ -67,6 +67,6 @@ try {
   N3.carregar('jatoa', '../modelos/jato_a2.glb'); while (!N3.pronto('jatoa')) await new Promise(r => setTimeout(r, 50));
   window.ok = await CB.preparar({ tema: 3, fora: true, chao: null, pilotos: [{ look: { tipo: 'pessoa' }, vis: { pend1: 'dados', pend2: 'pinheiro', mimo: 'pato' }, kit: { m3d: 'jatoa', cor: '#e8762c', cor2: '#fff', vis: {} } }] });
   CB.desenhar(x, 'entra', 0.5, 0.5, W, H, n);
-  (function q() { requestAnimationFrame(q); if (!filme || document.hidden) return; const t = ac.currentTime; if (t >= filme.fim) { filme = null; $('agora').textContent = ''; return; } const f = filme.F.find(f => t < f.fim); CB.desenhar(x, f.tipo, f.de + Math.max(0, t - f.ini), performance.now() / 1000, W, H, n); })();
+  (function q() { requestAnimationFrame(q); if (!filme || document.hidden) return; const t = ac.currentTime; if (t >= filme.fim) { filme = null; $('agora').textContent = ''; return; } const f = filme.F.find(f => t < f.fim); CB.desenhar(x, f.tipo, (f.tipo === 'entra' ? CB.SOLO2 : 0) + f.de + Math.max(0, t - f.ini), performance.now() / 1000, W, H, n); })();
 } catch (e) { console.error(e); window.ok = false; }
 </script></html>

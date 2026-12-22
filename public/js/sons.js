@@ -1,7 +1,7 @@
 // Sons gravados das cenas do cockpit (arquivos em public/sons, montados por fonte/sons/montar.py com sons livres CC0).
 // Cada som tem hora marcada dentro da cena (DEIXAS); o motor é um laço que muda de tom e volume a cada quadro.
 const NOMES = ['motor', 'tchunf1', 'tchunf2', 'swoosh', 'nuvem', 'mergulho', 'puxada', 'raspa', 'escapa', 'entravao', 'arranca', 'chaveiro', 'carrega', 'raio', 'explosao',
-  'op/virada_a', 'op/mergulho_c', 'op/nuvem_a', 'op/puxada_a', 'op/vao_a', 'op/raspao_a', 'op/escapa_c', 'op/subida_a', 'op/motor_a', 'op/motor_b', 'op/motor_c', 'op/motor_d'];   // op/ = escolhidos pelo Lucas em estudo/sons.html (22/12)
+  'op/virada_a', 'op/mergulho_c', 'op/nuvem_a', 'op/puxada_a', 'op/vao_a', 'op/raspao_a', 'op/escapa_c', 'op/subida_a', 'op/motor_a', 'op/motor_b', 'op/motor_c', 'op/motor_d', 'op/esquina_1', 'op/esquina_2', 'op/esquina_3', 'op/pronta'];   // op/ = escolhidos pelo Lucas em estudo/sons.html (22/12)
 // motor de fundo de cada nave: a turbina, b zumbido de energia, c ronco grave de foguete, d motor de arcade. [arquivo, afinação]
 const MOTOR = { jatoa: ['a', 1], naveb: ['a', 1], morcego: ['a', 1], discob: ['b', 1], droneb: ['b', 1.4], foguetec: ['c', 1], monob: ['d', 1] };
 export const motorDa = nave => MOTOR[nave] || MOTOR.jatoa;
@@ -25,8 +25,8 @@ export const pronto = () => !!buf['op/motor_a'] && !!buf['op/virada_a'];
 function caminho(ac) {   // tudo passa por um volume geral + um limitador, pra não estourar por cima da música
   if (saida) return saida.g; const g = ac.createGain(), c = ac.createDynamicsCompressor(); g.gain.value = VOLUME; c.threshold.value = -12; c.ratio.value = 6; c.attack.value = 0.003; c.release.value = 0.18; g.connect(c); c.connect(ac.destination); saida = { g, c }; return g;
 }
-export function tocar(ac, nome, vol = 1, vel = 1) {
-  if (!ac || !buf[nome]) return false; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[nome]; s.playbackRate.value = vel; g.gain.value = vol; s.connect(g); g.connect(caminho(ac)); s.start(); return true;
+export function tocar(ac, nome, vol = 1, vel = 1, pan = 0) {   // pan: -1 esquerda, 1 direita
+  if (!ac || !buf[nome]) return false; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[nome]; s.playbackRate.value = vel; g.gain.value = vol; s.connect(g); if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(caminho(ac)); } else g.connect(caminho(ac)); s.start(); return true;
 }
 // toca o que estiver na hora. feitos = objeto que lembra o que já tocou; atraso > 0,35 s = passou da hora, fica mudo
 export function deixas(ac, feitos, tipo, modo, u) {

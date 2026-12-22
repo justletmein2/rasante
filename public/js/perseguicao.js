@@ -559,6 +559,20 @@ export function comecar(o) {
 }
 export function terminar() { E = null; tiros = []; fx = []; }
 export const ativo = () => !!E;
+// vento da perseguição: avisa o jogo (cb.vento(tipo, lado, força)) quando a rua/o cânion dobra logo à frente e quando a nave passa por um arco.
+// 'curva': lado 1 = vira pra direita, uma vez por curva; 'arco': por baixo do alto ou por cima da ponte
+const VENTO = { CEDO: 0.26, OLHA: 34, DESCANSO: 40 };   // CEDO: segundos antes, porque o som leva isso pra chegar no auge
+const virada = (m, s) => { const a = m.fr(s - VENTO.OLHA / 2), b = m.fr(s + VENTO.OLHA / 2); return Math.atan2(a[2] * b[3] - a[3] * b[2], a[2] * b[2] + a[3] * b[3]); };
+let venS = null, venC = -999, venA = null;
+export function rajadas(m, de, ate, cedo, avisa) {
+  const min = m.obst ? 0.48 : 0.42, pausa = m.obst ? 78 : VENTO.DESCANSO;
+  for (let s = Math.ceil(de); s <= ate; s++) {
+    const q = s + cedo; if (m.obst) for (const o of m.obst) if (o !== venA && q >= o.s && q - o.s < 12) { venA = o; venC = s; avisa('arco', 0, 1, s); }
+    if (s - venC < pausa) continue; const v = virada(m, q), a = Math.abs(v); if (a < min || a < Math.abs(virada(m, q + 2)) || a < Math.abs(virada(m, q - 2))) continue;   // só no meio da curva, onde ela é mais fechada
+    venC = s; avisa('curva', v > 0 ? 1 : -1, Math.min(1, a / (m.obst ? 0.85 : 1.25)), s);
+  }
+}
+export const mapa = () => MAPA;
 const sl = () => lat / (W / 2 - 8);
 export const mapX = px => (px - W / 2) * sl();
 const KZ = () => CFG.DIST_CHEFE * 0.95 / Math.max(60, E.yFix - 20);
@@ -631,6 +645,11 @@ export function atualizar(dt, S, cb) {
   if (!E) return;
   impactos = 0;
   const t = S.t, tc = t - E.tIni, ZS = E.ZS, sNow = MAPA ? MAPA.S0 + andou(tc) : 0;
+  if (MAPA && MAPA.tipo !== 'trincheira' && cb.vento) {
+    if (venS == null || sNow < venS || sNow - venS > 60) { venS = sNow; venC = -999; venA = null; }
+    rajadas(MAPA, venS, sNow, velAtual() * VENTO.CEDO, (tipo, lado, f) => { const eu = S.naves.find(n => n.eu), perto = eu ? clamp(Math.abs(mapX(eu.x)) / Math.max(1, MAPA.meia(sNow)), 0, 1) : 0.5; cb.vento(tipo, lado, tipo === 'arco' ? 1 : f * (0.65 + 0.35 * perto)); });   // colado na parede sopra mais forte
+    venS = sNow;
+  }
   // chefão
   const ch = S.chefe;
   const partes = ch && !ch.morto ? partesChefe(E.tipo, tc, ch.tau, ZS, S.maeAberta) : [];
