@@ -196,9 +196,10 @@ def maltes():
     for x in (-.13, 0, .13): h.append(mecha((x * .7, 1.62, 1.34), (x, 1.27 + abs(x) * .4, 1.36), .12, .6))   # barbicha
     B.p('cabeca', 'pelo', uni(*h, k=.075), 1700, 96)
     zf = frente(foc, 0, 1.80); B.p('cabeca', 'focinho', uni(ell((0, 1.850, zf + .015), (.105, .072, .07)), ell((0, 1.80, zf + .02), (.05, .05, .05)), k=.04), 140, 30, False); B.p('cabeca', 'brilho', ell((-.03, 1.888, zf + .068), (.034, .015, .014)), 20, 12, False)
-    zb = frente(uni(*h, k=.075), 0, 1.50); Rl = rot(-20, 0, 0); cl = V(0, 1.485, zb + .030)   # boquinha aberta e língua de fora: larga, ponta redonda, risco no meio
-    B.p('cabeca', 'bocaEsc', ell((0, 1.595, frente(uni(*h, k=.075), 0, 1.60) - .005), (.150, .080, .05)), 100, 30, False)
-    B.p('cabeca', 'lingua', uni(folha([(-.085, .13), (.085, .13), (.10, -.02), (.07, -.12), (0, -.155), (-.07, -.12), (-.10, -.02)], cl, Rl, .028, -1.2, .02)), 150, 40, False); B.p('cabeca', 'linguaEsc', cap(cl + Rl @ V(0, .10, .028), cl + Rl @ V(0, -.07, .028), .011, .006), 30, 20, False)
+    # sorriso: risco fino que acompanha o pelo (nariz -> dois arquinhos) e a língua saindo por baixo dele
+    pelo = uni(*h, k=.075); pr = lambda x, y, d=.0: (x, y, frente(pelo, x, y) + d); arco = [(-.165, 1.665), (-.125, 1.625), (-.065, 1.612), (0, 1.640), (.065, 1.612), (.125, 1.625), (.165, 1.665)]
+    B.p('cabeca', 'boca', uni(*[cap(pr(*arco[q]), pr(*arco[q + 1]), .013) for q in range(6)], cap(pr(0, 1.640), pr(0, 1.76), .010)), 160, 60, False)
+    Rl = rot(-16, 0, 0); zt = frente(pelo, 0, 1.60); cl = V(0, 1.548, zt - .010); B.p('cabeca', 'lingua', folha([(-.062, .11), (.062, .11), (.078, .0), (.060, -.085), (0, -.118), (-.060, -.085), (-.078, .0)], cl, Rl, .026, -1.2, .02), 150, 40, False); B.p('cabeca', 'linguaEsc', cap(cl + Rl @ V(0, .06, .027), cl + Rl @ V(0, -.055, .027), .009, .005), 30, 20, False)
     for s in (-1, 1):
         z = frente(rosto, s * .25, 1.955); B.p('olhos', 'olho', ell((s * .25, 1.955, z + .005), (.108, .122, .065), rot(-4, s * 22, 0)), 170, 36, False); B.p('olhos', 'brilho', ell((s * .25 - .034, 2.002, z + .066), (.038, .042, .018)), 40, 16, False); B.p('olhos', 'brilho', ell((s * .25 + .038, 1.912, z + .060), (.018, .02, .012)), 20, 12, False)
         g = 'orelhaE' if s < 0 else 'orelhaD'; B.p(g, 'pelo', uni(*[mecha((s * (.58 + dx * .4), 2.12, .74 + dz * .6), (s * (.74 + dx), 2.12 - l, .78 + dz), .19, .6) for dx, dz, l in [(0, .19, .84), (.07, .07, .98), (.07, -.07, 1.0), (.02, -.21, .84)]], k=.10), 460, 66)
