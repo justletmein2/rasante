@@ -160,6 +160,10 @@
 - Falta: vitrine do menu, porta-aviões e pilotos 3D (o Lucas quer os bonequinhos por último); medir FPS em celular de verdade antes de ligar pra todos.
 - ALTITUDE (pedido do Lucas): na vista nova `CAM.ALT` = 66 (na antiga, 34; `altitude()` no jogo.js); chão com menos cor/contraste (fim do FRAG do cima3d.js), nuvens entre a nave e o chão,
   luz de borda em quem voa (`uVoo`). SEM contorno escuro nas naves: o Lucas não gosta (tirado também da perseguição; só os bonecos ainda têm).
-- Cidade vista de cima: `public/js/cidadecima.js` (malha torta, quarteirões em polígono, lotes, pontes, parques, carros). Só arte: os tanques seguem nos lugares do jogo e o lote deles vira pracinha.
+- Cidade vista de cima: `public/js/cidadecima.js` (shoppings, estádios, campos, quadras e bosques em `especial`; quase sem lagos, pra não parecer o Arquipélago; malha torta, quarteirões em polígono, lotes, pontes, parques, carros). Só arte: os tanques seguem nos lugares do jogo e o lote deles vira pracinha.
 - Destroços: `J.quedas` (jogo.js, em `matar`) e `destroco` (cima3d.js); o chefão derrubado também despenca (`J.ultPartes`, `cai`). Só visual, só na vista nova.
 - Vento (`CL.vento` devolve [x, y]): muda de rumo a cada ~9-14 s pela semente, igual em todos os celulares; vale no jogo todo. O desenho usa o deslocamento somado (`AR`) pra não dar salto.
+- TIROS INIMIGOS: a cor diz como o tiro anda (`BALAS` e `andarBala` no jogo.js): rosa reto (caças), violeta freia e dispara (formação em V, Nave-Mãe), limão curva (bombardeiro, anéis, Serpente),
+  vermelho corrige a mira no 1º segundo (canhões/tanques, Fortaleza), azul-escuro ondula (helicópteros, Tufão). Cores escolhidas pra não parecer com cenário nem com luz de poste.
+- NUNCA escrever no jogo o ponto fraco dos chefões (nem no alerta, nem nas falas dos pilotos): o Lucas quer que a pessoa descubra sozinha ou pela letra da música.
+- `TEMPORADA` (loja.js): some 1 pra todo mundo recomeçar créditos, ataque, defesa e manobras do Rasante; o visual comprado fica. Cada aparelho aplica ao abrir (cópia em `rs_hangar_antes`).

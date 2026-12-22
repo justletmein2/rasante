@@ -168,7 +168,11 @@ const publico = () => ({ name: meuNome().slice(0, 14), look: PERFIL.look || null
 
 // ---------- carteira e desbloqueios do porta-aviões ----------
 let HG = LJ.VAZIO();
-try { HG = LJ.normalizar(JSON.parse(localStorage.getItem('rs_hangar') || 'null')); } catch {}
+try {
+  const salvo = JSON.parse(localStorage.getItem('rs_hangar') || 'null');
+  if (salvo && (salvo.v || 1) < LJ.TEMPORADA) localStorage.setItem('rs_hangar_antes', JSON.stringify(salvo));   // cópia do hangar antigo, por garantia
+  HG = LJ.normalizar(salvo);
+} catch {}
 let BONUS = LJ.bonus(HG);
 function salvarHangar() {
   BONUS = LJ.bonus(HG);
@@ -607,22 +611,35 @@ function alvoPara(id, k) {
 }
 // tipo visual do tiro inimigo: quem atira escolhe antes de chamar balaInim (J.tipoBala)
 function balaInim(x, y, ang, v) {
-  const k = J.deChao ? 'flak' : (J.tipoBala || 'orbe');
-  J.balasInim.push({ x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, zc: J.deChao ? performance.now() : 0, k, nasc: performance.now() });
+  const k = J.deChao ? 'flak' : (J.tipoBala || 'orbe'), g = J.giroBala || (J.parBala = -(J.parBala || 1));
+  if (k === 'acido') ang -= 0.36 * g * (J.facil ? 0.6 : 1);   // sai aberto e a curva traz de volta pro alvo
+  J.balasInim.push({ x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, zc: J.deChao ? performance.now() : 0, k, g, al: J.miraBala, nasc: performance.now() });
   // clarão na boca do canhão (um por lugar)
   if (J.claroes.length < 30 && !J.claroes.some(c => Math.abs(c.x - x) < 3 && Math.abs(c.y - y) < 3 && performance.now() - c.t < 60)) J.claroes.push({ x, y, t: performance.now(), k, z: J.deChao ? 0 : C.CAM.ALT });
 }
 // visual de cada tipo: cor do brilho, forma e tamanho (unidades do jogo)
+// REGRA (Lucas, dez/2026): cada COR tem um jeito de andar, e nenhuma cor parece com cenário, luz de poste ou com os tiros dos jogadores.
+//   rosa = vai reto · violeta = freia e dispara · limão = faz curva · vermelho = corrige a mira no começo · azul-escuro = ondula
 const BALAS = {
-  orbe: { cor: '#ff3b6b', forma: 'orbe', tam: 5, luz: 6 },
-  agulha: { cor: '#ff4fd8', forma: 'agulha', tam: 4, luz: 6 },
-  ciano: { cor: '#36e7ff', forma: 'agulha', tam: 4.5, luz: 7 },
-  tracante: { cor: '#ff9a2e', forma: 'agulha', tam: 4, luz: 6 },
-  plasma: { cor: '#ffa22e', forma: 'plasma', tam: 6.5, luz: 8 },
-  acido: { cor: '#7dff4a', forma: 'acido', tam: 6, luz: 7 },
-  roxo: { cor: '#c45bff', forma: 'losango', tam: 6, luz: 8 },
-  flak: { cor: '#ffe04a', forma: 'agulha', tam: 3.5, luz: 5 },
+  orbe: { cor: '#ff1f9c', forma: 'orbe', tam: 5.4, luz: 6, mov: 'reta' },
+  agulha: { cor: '#ad48ff', forma: 'losango', tam: 5.2, luz: 7, mov: 'dardo' },
+  ciano: { cor: '#3a5cff', forma: 'agulha', tam: 5.4, luz: 7, mov: 'onda' },
+  tracante: { cor: '#ff2038', forma: 'agulha', tam: 4.8, luz: 6, mov: 'mira' },
+  plasma: { cor: '#c8ff14', forma: 'plasma', tam: 6, luz: 7, mov: 'curva' },
+  acido: { cor: '#c8ff14', forma: 'acido', tam: 6, luz: 7, mov: 'curva' },
+  roxo: { cor: '#ad48ff', forma: 'losango', tam: 6, luz: 8, mov: 'dardo' },
+  flak: { cor: '#ff2038', forma: 'agulha', tam: 4.6, luz: 6, mov: 'mira' },
 };
+const girar = (b, a) => { const c = Math.cos(a), s = Math.sin(a), x = b.vx; b.vx = x * c - b.vy * s; b.vy = x * s + b.vy * c; };
+// anda um tiro inimigo (o vento entra depois). ox/oy = desvio lateral do quadro, só de quem ondula
+function andarBala(b, dt) {
+  const B = BALAS[b.k || 'orbe'], f = J.facil ? 0.6 : 1; b.t = (b.t || 0) + dt; const t = b.t; b.ox = b.oy = 0;
+  if (B.mov === 'dardo') { if (b.vx0 == null) { b.vx0 = b.vx; b.vy0 = b.vy; } const e = q => clamp(q, 0, 1) ** 2 * (3 - 2 * clamp(q, 0, 1)), k = 1 - 0.72 * e(t / 0.5) + (0.72 + 0.75 * f) * e((t - 0.85) / 0.35); b.vx = b.vx0 * k; b.vy = b.vy0 * k; }
+  else if (B.mov === 'curva') girar(b, (b.k === 'acido' ? 0.5 : 0.85) * f * (b.g || 1) * Math.exp(-t / 1.6) * dt);
+  else if (B.mov === 'mira' && t < 0.95 && b.al) { const [tx, ty] = alvoPara(b.al[0], b.al[1]); let d = Math.atan2(ty - b.y, tx - b.x) - Math.atan2(b.vy, b.vx); d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < 1.3) girar(b, clamp(d, -0.75 * f * dt, 0.75 * f * dt)); }
+  else if (B.mov === 'onda') { const v = Math.hypot(b.vx, b.vy) || 1, q = 44 * f * Math.cos(t * 6.2) * (b.g || 1); b.ox = -b.vy / v * q; b.oy = b.vx / v * q; }
+  b.x += (b.vx + b.ox) * dt; b.y += (b.vy + b.oy) * dt;
+}
 const SPRB = {};
 function spriteBala(k) {
   if (SPRB[k]) return SPRB[k];
@@ -630,16 +647,16 @@ function spriteBala(k) {
   const grad = (r0, r1, stops) => { const g = x.createRadialGradient(m, m, r0, m, m, r1); stops.forEach(([o, col]) => g.addColorStop(o, col)); return g; };
   if (B.forma === 'agulha') {   // fuso comprido apontando pra cima (gira com a direção)
     x.save(); x.translate(m, m); x.scale(0.38, 1);
-    x.fillStyle = grad(0, m, [[0, '#ffffff'], [0.35, '#ffffff'], [0.6, B.cor], [1, B.cor + '00']]); x.beginPath(); x.arc(0, 0, m, 0, 7); x.translate(-m, -m); x.fill(); x.restore();
+    x.fillStyle = grad(0, m, [[0, '#ffffff'], [0.26, '#ffffff'], [0.42, B.cor], [0.72, B.cor], [1, B.cor + '00']]); x.beginPath(); x.arc(0, 0, m, 0, 7); x.translate(-m, -m); x.fill(); x.restore();
   } else if (B.forma === 'losango') {
     x.translate(m, m); x.rotate(Math.PI / 4);
     x.fillStyle = B.cor; x.fillRect(-14, -14, 28, 28); x.fillStyle = '#f3dcff'; x.fillRect(-8, -8, 16, 16); x.fillStyle = '#ffffff'; x.fillRect(-4, -4, 8, 8);
     x.strokeStyle = '#4a1580'; x.lineWidth = 2; x.strokeRect(-14, -14, 28, 28);
   } else if (B.forma === 'plasma') {
-    x.fillStyle = grad(0, m, [[0, '#ffffff'], [0.3, '#fff2b0'], [0.55, B.cor], [0.8, '#ff4a1a'], [1, '#ff4a1a00']]); x.fillRect(0, 0, N, N);
+    x.fillStyle = grad(0, m, [[0, '#ffffff'], [0.25, '#f4ffc0'], [0.5, B.cor], [0.8, '#5c8a00'], [1, '#5c8a0000']]); x.fillRect(0, 0, N, N);
     x.strokeStyle = '#fff6d0'; x.lineWidth = 3; x.beginPath(); x.arc(m, m, m * 0.62, 0.2, 1.6); x.stroke(); x.beginPath(); x.arc(m, m, m * 0.62, 3.3, 4.7); x.stroke();
   } else if (B.forma === 'acido') {
-    x.fillStyle = grad(0, m * 0.9, [[0, '#f2ffd6'], [0.4, B.cor], [0.85, '#1f8a2a'], [1, '#1f8a2a00']]); x.beginPath(); x.arc(m, m, m * 0.9, 0, 7); x.fill();
+    x.fillStyle = grad(0, m * 0.9, [[0, '#f2ffd6'], [0.4, B.cor], [0.85, '#4f8a00'], [1, '#4f8a0000']]); x.beginPath(); x.arc(m, m, m * 0.9, 0, 7); x.fill();
     x.fillStyle = 'rgba(255,255,255,.85)'; x.beginPath(); x.arc(m - 7, m - 7, 5, 0, 7); x.fill();
   } else {   // orbe
     x.fillStyle = grad(0, m, [[0, '#ffffff'], [0.32, '#ffe1ea'], [0.55, B.cor], [0.78, '#9a0f3a'], [1, '#9a0f3a00']]); x.fillRect(0, 0, N, N);
@@ -654,8 +671,8 @@ function dispararInimigo(e, x, y, k, t) {
   if (e.tipo === 'chefe') v *= (J.facil ? 1.05 : 1.2) * (raiva ? 1.1 : 1);
   const [tx, ty] = alvoPara(e.id, k);
   const a = Math.atan2(ty - y, tx - x);
-  const f = e.fogo;
-  J.tipoBala = e.tipo === 'chefe' ? ({ tufao: 'ciano', serpente: 'acido', mae: 'roxo' }[e.chefe] || 'tracante') : f.p === 'mira3' ? 'agulha' : f.p === 'anel' ? 'plasma' : 'orbe';
+  const f = e.fogo; J.miraBala = [e.id, k]; J.giroBala = f.p === 'anel' ? (k % 2 ? -1 : 1) : 0;
+  J.tipoBala = e.tipo === 'heli' ? 'ciano' : e.tipo === 'chefe' ? ({ tufao: 'ciano', serpente: 'acido', mae: 'roxo' }[e.chefe] || 'tracante') : f.p === 'mira3' ? 'agulha' : f.p === 'anel' ? 'plasma' : 'orbe';
   if (f.p === 'mira') balaInim(x, y, a, v);
   else if (f.p === 'mira3') [-0.26, 0, 0.26].forEach(d => balaInim(x, y, a + d, v));
   else if (f.p === 'anel') for (let i = 0; i < f.k; i++) balaInim(x, y, i / f.k * Math.PI * 2 + k * 0.3, v * 0.85);
@@ -667,8 +684,8 @@ function dispararInimigo(e, x, y, k, t) {
     const c = k % 12;
     J.tipoBala = c >= 4 && c <= 10 ? 'plasma' : 'tracante';
     if (c < 4) { [-20, 20].forEach(dx => [-0.24, -0.08, 0.08, 0.24].forEach(d => balaInim(x + dx, y + 6, Math.atan2(ty - y, tx - x - dx) + d, v))); }
-    else if (c < 8) { for (let i = 0; i < 10; i++) balaInim(x, y + 4, i / 10 * Math.PI * 2 + k * 0.33, v * 0.85); if (raiva) for (let i = 0; i < 10; i++) balaInim(x, y + 4, -i / 10 * Math.PI * 2 - k * 0.33, v * 0.7); }
-    else if (c === 8 || c === 10) { const n = raiva ? 26 : 20; for (let i = 0; i < n; i++) balaInim(x, y, i / n * Math.PI * 2 + c * 0.1, v * 0.8); }
+    else if (c < 8) { J.giroBala = 1; for (let i = 0; i < 10; i++) balaInim(x, y + 4, i / 10 * Math.PI * 2 + k * 0.33, v * 0.85); J.giroBala = -1; if (raiva) for (let i = 0; i < 10; i++) balaInim(x, y + 4, -i / 10 * Math.PI * 2 - k * 0.33, v * 0.7); }
+    else if (c === 8 || c === 10) { const n = raiva ? 26 : 20; J.giroBala = c === 8 ? 1 : -1; for (let i = 0; i < n; i++) balaInim(x, y, i / n * Math.PI * 2 + c * 0.1, v * 0.8); }
     else { [-0.42, -0.21, 0, 0.21, 0.42].forEach(d => balaInim(x, y + 10, a + d, v * 1.15)); }
   }
 }
@@ -938,16 +955,16 @@ function passoCamera(t) {
 // Com mais de um, depois da troca de câmera a fenda sobe pro alto da tela (sem escurecer) e o papo termina lá, com o jogo rolando.
 const FALA = {
   entra: {
-    fortaleza: ['A Fortaleza tá descendo! Atrás dela!', 'Vou pela esquerda, {p}!', 'Mira nas torres dela!', 'Esquadrão, comigo!'],
+    fortaleza: ['A Fortaleza tá descendo! Atrás dela!', 'Vou pela esquerda, {p}!', 'Olha o tamanho disso!', 'Esquadrão, comigo!'],
     tufao: ['O Tufão mergulhou! Atrás dele!', 'Tô na sua cola, {p}!', 'Cuidado com o laser!', 'Ninguém fica pra trás!'],
-    serpente: ['Oh não! A Serpente está descendo a altitude!', 'Mira na cabeça, {p}!', 'O corpo dela quase não sente!', 'Vamos cortar essa cobra!'],
-    mae: ['A Nave-Mãe tá baixando! Vamos atrás!', 'Espera o núcleo abrir, {p}!', 'Eu cubro vocês!', 'Hoje ela cai!'],
+    serpente: ['Oh não! A Serpente está descendo a altitude!', 'Não perde ela de vista, {p}!', 'Que bicho gigante!', 'Vamos cortar essa cobra!'],
+    mae: ['A Nave-Mãe tá baixando! Vamos atrás!', 'Fica esperto, {p}!', 'Eu cubro vocês!', 'Hoje ela cai!'],
   },
   sai: {
     fortaleza: ['Ela subiu de novo! Volta pra formação!', 'Boa, {p}! Mandou bem!', 'Ainda não acabou!', 'Todo mundo inteiro? Bora!'],
     tufao: ['Ele subiu! Formação, pessoal!', 'Essa foi por pouco, {p}!', 'Ele tá mais fraco!', 'Mais um pouco e ele cai!'],
     serpente: ['Ufa! Ela voltou pro alto!', 'Que voo, {p}!', 'Ela tá vazando óleo!', 'Termina o serviço!'],
-    mae: ['Subiu de novo! Em formação!', 'Valeu a cobertura, {p}!', 'O escudo dela tá falhando!', 'Último esforço!'],
+    mae: ['Subiu de novo! Em formação!', 'Valeu a cobertura, {p}!', 'Ela sentiu essa!', 'Último esforço!'],
   },
 };
 const POR_FALA = 1.35;   // segundos a mais por piloto que fala
@@ -1265,7 +1282,7 @@ function atualizar(dt) {
   // tiros dos inimigos
   for (let i = J.balasInim.length - 1; i >= 0; i--) {
     const b = J.balasInim[i];
-    b.x += (b.vx + vento * 0.5) * dt; b.y += (b.vy + ventoY * 0.35) * dt;
+    andarBala(b, dt); b.x += vento * 0.5 * dt; b.y += ventoY * 0.35 * dt;
     if (p.vivo && p.giroTipo === 'reflexo' && agora < p.giroAte && Math.hypot(b.x - p.x, b.y - p.y) < 21) {
       J.balasInim.splice(i, 1);
       J.balas.push({ x: b.x, y: b.y, vx: -b.vx * 2.2, vy: -Math.abs(b.vy) * 2.2 - 80, tipo: 'l', dmg: 2 * BONUS.dano, mult: 1 });
@@ -1527,7 +1544,7 @@ function desenharJogo(dt) {
       }
       const hd = cimaHD(), im = hd ? T2.inimigo(B.forma, B.cor) : spriteBala(b.k || 'orbe'), t = B.tam * (B.forma === 'acido' ? pulso : 1) * (hd ? 2.0 : 1);
       ctx.save(); ctx.translate(b.x, b.y);
-      if (B.forma === 'agulha') { ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2); hd ? ctx.drawImage(im, -t / 2, -t / 2, t, t) : ctx.drawImage(im, -t / 2, -t * 0.9, t, t * 1.8); }
+      if (B.forma === 'agulha') { ctx.rotate(Math.atan2(b.vy + (b.oy || 0), b.vx + (b.ox || 0)) + Math.PI / 2); hd ? ctx.drawImage(im, -t / 2, -t / 2, t, t) : ctx.drawImage(im, -t / 2, -t * 0.9, t, t * 1.8); }
       else { if (B.forma === 'plasma' || B.forma === 'losango') ctx.rotate(idade * (B.forma === 'plasma' ? 9 : 5)); ctx.drawImage(im, -t / 2, -t / 2, t, t); }
       ctx.restore(); ctx.imageSmoothingEnabled = sm;
     });
@@ -2289,7 +2306,7 @@ async function iniciar() {
     await rede.conectar();
     const p = await rede.lerPerfil();
     if (p && p.tag) PERFIL = { ...PERFIL, ...p };
-    if (p && p.rasante) { const nuvem = LJ.normalizar(p.rasante); if (nuvem.total >= HG.total) { HG = nuvem; BONUS = LJ.bonus(HG); try { localStorage.setItem('rs_hangar', JSON.stringify(HG)); } catch {} } else salvarHangar(); }
+    if (p && p.rasante) { HG = LJ.juntar(HG, LJ.normalizar(p.rasante)); BONUS = LJ.bonus(HG); if (JSON.stringify(LJ.normalizar(HG)) !== JSON.stringify(p.rasante)) salvarHangar(); else try { localStorage.setItem('rs_hangar', JSON.stringify(HG)); } catch {} }
   } catch (e) { console.warn('Sem conexão com o servidor', e); }
   $('linkPortal').hidden = PREVIA; $('notaPrevia').hidden = !PREVIA;
   desenharEu();
@@ -2299,7 +2316,7 @@ async function iniciar() {
 iniciar();
 
 // pra testes automáticos
-window.__rs = { V3, esquivar, get HG() { return HG; }, abrirPorta, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
+window.__rs = { V3, andarBala, esquivar, get HG() { return HG; }, abrirPorta, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
 if (RECORTE) {
   setTimeout(() => toast('RECORTE DE TESTE: toque em Decolar · perseguição ' + (RECORTE.tema === 1 ? 'no cânion' : RECORTE.tema === 2 ? 'no fiorde' : 'na cidade'), 7000), 1500);
   // diagnóstico no canto: versão e se o 3D ligou (se falhar, mostra o motivo)

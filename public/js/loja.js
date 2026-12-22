@@ -58,18 +58,28 @@ export const ITENS = [
 export const porId = Object.fromEntries(ITENS.map(i => [i.id, i]));
 export const GRUPOS_VISUAIS = [['pintura', 'Pintura'], ['rastro', 'Rastro'], ['emblema', 'Emblema'], ['peca', 'Peça']];
 
+// TEMPORADA: quando o jogo é refeito, todo mundo recomeça as melhorias. Hangar salvo numa temporada antiga perde créditos, ataque,
+// defesa e manobras; o visual (pinturas, rastros, emblemas, peças) fica. Só mexe no Rasante. Pra recomeçar de novo: some 1.
+export const TEMPORADA = 2;
 export const VAZIO = () => ({
-  cr: 0, total: 0,
+  v: TEMPORADA, cr: 0, total: 0,
   tem: { m_giro: 1, p_lisa: 1, r_nenhum: 1, e_nenhum: 1, x_nenhum: 1 },
   eq: { manobra: 'm_giro', pintura: 'p_lisa', rastro: 'r_nenhum', emblema: 'e_nenhum', peca: 'x_nenhum' },
 });
 export function normalizar(h) {
   const v = VAZIO();
   if (!h || typeof h !== 'object') return v;
-  const out = { cr: Math.max(0, Math.floor(+h.cr || 0)), total: Math.max(0, Math.floor(+h.total || 0)), tem: { ...v.tem }, eq: { ...v.eq } };
-  for (const [k, n] of Object.entries(h.tem || {})) if (porId[k]) out.tem[k] = Math.min(porId[k].niveis.length, Math.max(0, Math.floor(+n || 0)));
+  const antiga = (+h.v || 1) < TEMPORADA, num = x => (antiga ? 0 : Math.max(0, Math.floor(+x || 0)));
+  const out = { v: TEMPORADA, cr: num(h.cr), total: num(h.total), tem: { ...v.tem }, eq: { ...v.eq } };
+  for (const [k, n] of Object.entries(h.tem || {})) if (porId[k] && !(antiga && porId[k].cat !== 'visual')) out.tem[k] = Math.max(out.tem[k] || 0, Math.min(porId[k].niveis.length, Math.max(0, Math.floor(+n || 0))));
   for (const [g, id] of Object.entries(h.eq || {})) if (porId[id] && porId[id].equip === g && out.tem[id]) out.eq[g] = id;
   return out;
+}
+// junta o que está no aparelho com o que está no perfil: vale quem jogou mais, e nenhum visual já conquistado se perde
+export function juntar(a, b) {
+  const m = b.total >= a.total ? b : a, o = m === a ? b : a, r = { ...m, tem: { ...m.tem }, eq: { ...m.eq } };
+  for (const [k, n] of Object.entries(o.tem)) if (porId[k].cat === 'visual' && n > (r.tem[k] || 0)) r.tem[k] = n;
+  return r;
 }
 export const nivel = (h, id) => (h.tem[id] || 0);
 export const precoProximo = (h, id) => { const it = porId[id], n = nivel(h, id); return n < it.niveis.length ? it.niveis[n] : null; };

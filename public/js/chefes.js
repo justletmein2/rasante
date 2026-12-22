@@ -6,11 +6,11 @@ import * as A from './arte.js';
 
 export const CHEFES = ['fortaleza', 'tufao', 'serpente', 'mae'];
 export const NOME = { fortaleza: 'Fortaleza Voadora', tufao: 'Tufão', serpente: 'Serpente de Aço', mae: 'Nave-Mãe' };
-export const DICA = {
-  fortaleza: 'acerte o bombardeiro',
-  tufao: 'cuidado com o raio laser!',
-  serpente: 'só a cabeça leva dano de verdade',
-  mae: 'atire no núcleo quando o escudo abrir',
+export const DICA = {   // SEM entregar ponto fraco (pedido do Lucas): quem joga descobre sozinho ou ouvindo a música do chefão
+  fortaleza: 'ela não veio sozinha de canhões',
+  tufao: 'segura firme, piloto',
+  serpente: 'alguma coisa enorme se mexe nas nuvens',
+  mae: 'o céu escureceu de repente',
 };
 export const HP = { fortaleza: 540, tufao: 580, serpente: 620, mae: 500 };
 export const chefeDaEtapa = etapa => CHEFES[(etapa - 1) % CHEFES.length];

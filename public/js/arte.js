@@ -433,7 +433,7 @@ function altura(tema, x, wy, s, W) {
   } else if (tema === 2) {
     h = fbm(x / 58, wy / 80, s) * 0.9 + fbm(x / 20, wy / 20, s + 9, 2) * 0.12 + (Math.abs(x - W / 2) / W) * 0.22 - 0.06;
   } else if (tema === 3) {
-    h = fbm(x / 90, wy / 90, s) + 0.08;
+    h = fbm(x / 90, wy / 90, s) + 0.20;   // quase sem lago: a cidade não pode parecer o Arquipélago
   } else if (tema === 4) {
     // rios de lava serpenteando entre morros de rocha
     const rio = W / 2 + Math.sin(wy / 70 + 1) * 55 + (fbm(0.5, wy / 200, s + 7, 2) - 0.5) * 80;
@@ -444,7 +444,7 @@ function altura(tema, x, wy, s, W) {
     h = fbm(x / 64, wy / 64, s);
   }
   // começo de cada etapa: mar aberto pra decolar com calma
-  if (wy < 340) h -= (1 - Math.max(0, wy) / 340) * 0.32;
+  if (wy < 340 && tema !== 3) h -= (1 - Math.max(0, wy) / 340) * 0.32;
   return h;
 }
 
