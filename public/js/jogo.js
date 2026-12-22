@@ -207,7 +207,10 @@ function medirTela(q) {
   ctx = cv.getContext('2d'); ctx.setTransform(q, 0, 0, q, 0, 0); ctx.imageSmoothingEnabled = false;
   cv.style.imageRendering = q > C.CAM.Q ? 'auto' : '';
 }
+// na vista de cima nova o chão fica bem mais longe da nave: é isso que dá a sensação de altitude
+function altitude() { const a = cimaHD() ? 66 : 34; if (C.CAM.ALT !== a) { C.configurar(W, H, { ALT: a }); nuv = null; } }
 function nitidezDaTela() {
+  altitude();
   const q = (camLigada() && PS.arte2()) || cimaHD() ? clamp((cv.clientWidth || W * 2) * Math.min(devicePixelRatio || 1, 3) / W, C.CAM.Q, 3.6) : C.CAM.Q;
   if (Math.abs(q - QT) > 0.01) { medirTela(q); PS.setNitidez(q); V3.setNitidez(q); }
 }
@@ -541,7 +544,7 @@ function comecarEtapa(etapa, inicio) {
   if (J.online && etapa === 1 && !jaFez('rs_treino')) setTimeout(() => { if (J && J.online) iniciarTreino(true); }, 50);
   J.roteiro = gerarRoteiro(J.semente, etapa, J.ids.length, J.facil);
   J.cena = { semente: J.semente + etapa * 101, tema: J.tema, pedacos: new Map(), onPedaco: (k, p) => criarTerrestres(k, p) };
-  J.chao.clear(); J.mortos.clear(); J.itens.clear(); J.balasInim = []; J.crateras = [];
+  J.chao.clear(); J.mortos.clear(); J.itens.clear(); J.balasInim = []; J.crateras = []; J.quedas = []; J.ultPartes = null;
   J.climaTipo = J.clima ? CL.climaDaEtapa(J.semente, etapa, J.tema) : null; J.avisouClima = false; J.raioVisto = 0;
   J.chefeMorto = 0; J.alertou = false; J.tUlt = null; J.fade = 1; J.mostrouEtapa = false;
   J.cam = {}; J.p.h = 0; PS.terminar();   // estágio de perseguição: zera a cada etapa
@@ -753,6 +756,7 @@ function matar(e, x, y) {
   J.mortos.add(e.id);
   const porMim = J.ultHit[e.id] && agoraMs() - J.ultHit[e.id] < 700;
   if (porMim) { J.p.pts += e.pts; J.p.kills++; }
+  if (VISAO2 && !e.chao && e.tipo !== 'chefe' && e.t0 != null) { const u = tempoEtapa() - e.t0, [x1, y1] = pos(e, u), [x2, y2] = pos(e, u + 0.1); (J.quedas = J.quedas || []).push({ tipo: e.tipo, x, y, ang: angSuave(e, tempoEtapa()), vx: (x2 - x1) * 10, vy: (y2 - y1) * 10, id: 0, sem: Math.floor(Math.random() * 9999) }); if (J.quedas.length > 14) J.quedas.shift(); }
   if (e.tipo === 'chefe') {
     J.chefeMorto = agoraMs();
     for (let i = 0; i < 9; i++) setTimeout(() => { if (J) explodir(x + (Math.random() - 0.5) * 60, y + (Math.random() - 0.5) * 40, 2); }, i * 220);
@@ -1097,7 +1101,7 @@ function atualizar(dt) {
   if (musicaQuer && musicaAgora() !== tocandoAgora) tocarMusica(true, true);
   if (t > DUR - 4.5 && !J.alertou) { J.alertou = true; const q = CF.chefeDaEtapa(J.etapa); banner('ALERTA: ' + CF.NOME[q].toUpperCase(), CF.DICA[q], 3800, true); som('alerta'); }
   // clima
-  const fc = J.climaTipo ? CL.forca(t) : 0, vento = fc ? CL.vento(J.climaTipo, t, fc) : 0;
+  const fc = J.climaTipo ? CL.forca(t) : 0, [vento, ventoY] = fc ? CL.vento(J.climaTipo, t, fc, J.semente) : [0, 0];
   J.fc = fc;
   if (J.climaTipo && t > 7.5 && !J.avisouClima) { J.avisouClima = true; const c = CL.CLIMAS[J.climaTipo]; banner(c.nome + '!', c.dica, 3000); }
   if (J.climaTipo === 'tempestade') for (const r of CL.raios(J.climaTipo, t, J.semente, fc, W, H)) {
@@ -1128,7 +1132,7 @@ function atualizar(dt) {
     if (dx) p.ultDir = dx;
     if (dx || dy) { p.ultDx = dx; p.ultDy = dy; }
     // vento empurra (e o dedo acompanha)
-    if (vento) { p.x += vento * dt; if (J.toques) J.toques.px += vento * dt; }
+    if (vento || ventoY) { p.x += vento * dt; p.y += ventoY * dt; if (J.toques) { J.toques.px += vento * dt; J.toques.py += ventoY * dt; } }
     // manobras
     if (agora < p.giroAte) {
       const resto = (p.giroAte - agora) / (p.giroAte - p.giroIni || 1);
@@ -1261,7 +1265,7 @@ function atualizar(dt) {
   // tiros dos inimigos
   for (let i = J.balasInim.length - 1; i >= 0; i--) {
     const b = J.balasInim[i];
-    b.x += (b.vx + vento * 0.5) * dt; b.y += b.vy * dt;
+    b.x += (b.vx + vento * 0.5) * dt; b.y += (b.vy + ventoY * 0.35) * dt;
     if (p.vivo && p.giroTipo === 'reflexo' && agora < p.giroAte && Math.hypot(b.x - p.x, b.y - p.y) < 21) {
       J.balasInim.splice(i, 1);
       J.balas.push({ x: b.x, y: b.y, vx: -b.vx * 2.2, vy: -Math.abs(b.vy) * 2.2 - 80, tipo: 'l', dmg: 2 * BONUS.dano, mult: 1 });
@@ -1573,6 +1577,9 @@ function desenharCima(t, S, tempo, dt, vivos) {
     }
     if (e.y < topo - 20) continue; const a = angSuave(e, t), a2 = angSuave(e, t + 0.12); let d = Math.atan2(Math.sin(a2 - a), Math.cos(a2 - a)); voando.push({ tipo: e.tipo, x: e.x, y: e.y, ang: a, rola: clamp(d * 3 + Math.sin(a) * 0.25, -0.8, 0.8), flash: fl });
   }
+  // chefão derrubado: despenca inteiro, em chamas
+  if (partes.length) J.ultPartes = { L: partes.map(q => ({ ...q })), u: 0 }; else if (J.ultPartes) { const q = J.ultPartes; q.u += dt / 3.1; if (J.chefeMorto && q.u < 1) for (const a of q.L) partes.push({ ...a, y: a.y + q.u * q.u * 26, cai: Math.min(0.999, q.u) }); }
+  J.quedas = (J.quedas || []).filter(q => (q.id += dt) < V3.QUEDA * 1.25 + V3.POSQUEDA);
   const chao = []; for (const g of J.chao.values()) { if (J.mortos.has(g.id) || g.y == null || g.y < topo || g.y > H + 14) continue; const [tx, ty] = alvoPara(g.id, 0); chao.push({ g, tipo: g.tipo, x: g.x, y: g.y, ang: g.ang, base: A.hash2(Math.floor(g.wx), Math.floor(g.wy), 11) < 0.45, mira: anguloPara(g.x, g.y, tx, ty), flash: J.flash[g.id] > pf }); }
   for (const c of J.crateras) c.idade = (c.idade || 0) + dt;
   const naves = []; for (const uid of J.ids) {
@@ -1581,7 +1588,7 @@ function desenharCima(t, S, tempo, dt, vivos) {
   }
   const alvos = chao, zTiro = b => { let z = ALT; for (const g of alvos) { const d = b.y - g.y; if (d > -4 && d < 80 && Math.abs(g.x - b.x) < 15) z = Math.min(z, mistura(g.alt || 2, ALT, clamp(d / 80, 0, 1))); } return z; };
   const misseis = []; for (const L of [J.balasRem, J.balas]) for (const b of L) if (b.tipo === 'm') misseis.push({ x: b.x, y: b.y, z: ALT, vx: b.vx, vy: b.vy });
-  const ok = V3.desenhar(ctx, { tema: J.cena.tema, semente: J.cena.semente, S, tempo, pedaco: k => chaoDe(J.cena, k), voando, chao, naves, partesChefe: partes, exps: J.part.filter(q => q.tipo === 'exp'), crateras: J.crateras, nuvens: nuvensDaCena(J.cena, S), eu: p.vivo ? p : { x: -999, y: -999 }, misseis });
+  const ok = V3.desenhar(ctx, { tema: J.cena.tema, semente: J.cena.semente, S, tempo, pedaco: k => chaoDe(J.cena, k), voando, chao, naves, partesChefe: partes, exps: J.part.filter(q => q.tipo === 'exp'), crateras: J.crateras, quedas: J.quedas, VEL, nuvens: nuvensDaCena(J.cena, S), eu: p.vivo ? p : { x: -999, y: -999 }, misseis });
   if (!ok) return false;
   const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
   const carimba = (im, x, y, z, w, h, ang = 0, a = 1) => { const [sx, sy, e] = C.proj(x, y, z); ctx.save(); ctx.globalAlpha *= a * (y < -10 ? clamp((y + 90) / 70, 0, 1) : 1); ctx.translate(sx, sy); ctx.scale(e, e * FY); if (ang) ctx.rotate(ang); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore(); };

@@ -20,12 +20,21 @@ export function forca(t) {
   if (t < 8) return 0;
   return Math.min(1, (t - 8) / 6) * (0.8 + 0.2 * Math.sin(t * 0.23));
 }
-export function vento(tipo, t, f) {
-  if (tipo === 'tempestade') return f * (Math.sin(t * 0.31) * 30 + Math.sin(t * 1.7) * 10);
-  if (tipo === 'areia') return f * (0.6 + 0.4 * Math.sin(t * 0.5)) * 52 * (Math.sin(t * 0.07 + 1) >= 0 ? 1 : -1);
-  if (tipo === 'nevasca') return f * Math.sin(t * 0.2) * 18;
-  if (tipo === 'cinzas') return f * Math.sin(t * 0.25 + 2) * 22;
-  return 0;
+// vento em qualquer direção (x, y): a cada ~9-14 s sopra pra outro lado (sorteado pela semente, igual em todos os celulares),
+// com a virada suave (o vento amaina antes de mudar) e rajadas por cima. Só depende do relógio da etapa.
+const FORCA = { tempestade: 40, areia: 54, nevasca: 20, cinzas: 24 }, TROCA = 11.5;
+const quando = (k, s) => (k + 0.5 * (hash(k, s + 5) - 0.5)) * TROCA;
+function rumo(k, s) {   // o rumo novo nunca é parecido com o anterior: vira de 70° a 180°
+  let a = hash(3, s + 9) * 6.283; for (let i = 1; i <= k; i++) a += (1.2 + hash(i, s + 11) * 1.95) * (hash(i, s + 13) < 0.5 ? 1 : -1);
+  const m = 0.72 + 0.28 * hash(k, s + 17); return [Math.cos(a) * m, Math.sin(a) * m];
+}
+export function vento(tipo, t, f, semente = 0) {
+  const F = FORCA[tipo]; if (!F || f <= 0) return [0, 0];
+  const s = (semente >>> 0) % 100003; let k = Math.max(0, Math.floor(t / TROCA)); if (t < quando(k, s) && k > 0) k--; else if (t >= quando(k + 1, s)) k++;
+  let [x, y] = rumo(k, s); const u = (t - quando(k, s)) / 2.8;
+  if (k > 0 && u < 1) { const [x0, y0] = rumo(k - 1, s), e = u * u * (3 - 2 * u); x = x0 + (x - x0) * e; y = y0 + (y - y0) * e; }
+  const r = f * F * (0.74 + 0.20 * Math.sin(t * 0.9 + s) + 0.16 * Math.sin(t * 2.3 + s * 2) * Math.sin(t * 0.41));
+  return [x * r, y * r * 0.62];   // pra frente e pra trás empurra menos que pros lados
 }
 // raios: a cada 1,1 s pode cair um. Primeiro aparece o círculo de aviso (1 s), depois o golpe.
 const PER_RAIO = 1.1, AVISO = 1.0;
@@ -68,47 +77,38 @@ function furar(x, px, py, r) {
   x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, Math.PI * 2); x.fill();
   x.globalCompositeOperation = 'source-over';
 }
-// gotas/flocos caindo pra longe da câmera
+// quanto o vento já arrastou o ar até agora (vai somando quadro a quadro: assim a mudança de rumo nunca dá salto)
+const AR = { x: 0, y: 0, dx: 1, dy: 0, t: 0 };
+function soprar(vx, vy, tempo) { const dt = Math.max(0, Math.min(0.1, tempo - AR.t)); AR.t = tempo; AR.x += vx * dt; AR.y += vy * dt; const l = Math.hypot(vx, vy); if (l > 1.5) { AR.dx = vx / l; AR.dy = vy / l; } return l; }
+const volta = (v, n) => ((v % n) + n) % n;
+// gotas/flocos caindo pra longe da câmera, inclinados pelo vento
 function queda(n, tempo, W, H, cfg) {
   const cx = W / 2, cy = H * 0.45;
   for (let i = 0; i < n; i++) {
-    const per = cfg.per * (0.8 + hash(i, 5) * 0.4);
-    const ciclo = Math.floor((tempo + hash(i, 1) * per) / per), u = ((tempo + hash(i, 1) * per) % per) / per;
-    const sx = hash(i, ciclo * 3 + 1) * (W + 20) - 10, sy = hash(i, ciclo * 3 + 2) * (H + 40) - 10 - per * cfg.cai * cfg.chao * 3.5;
-    const ex = sx + (cx - sx) * cfg.perto + cfg.vento * 0.25, ey = sy + (cy - sy) * cfg.perto + cfg.desce;
-    // o avião voa pra frente: o ar (e a chuva nele) fica pra trás junto com o chão.
-    // gota perto da câmera passa mais rápido que o chão (paralaxe), no chão anda igual ao cenário.
-    const arrasto = (k) => per * cfg.cai * cfg.chao * (k + 5 * (k - k * k / 2));  // velocidade: 6x o chão no alto → 1x no chão
-    const fim = arrasto(1);
-    if (u < cfg.cai) {
-      const k = u / cfg.cai, k2 = Math.max(0, k - cfg.rastro);
-      const d2 = arrasto(k2), d = arrasto(k);
-      // trilha da gota mostra o movimento pra trás
-      const ra = Math.min(d - d2, 14);
-      cfg.gota(sx + (ex - sx) * k2, sy + (ey - sy) * k2 + d - ra, sx + (ex - sx) * k, sy + (ey - sy) * k + d, k, i);
-    } else if (cfg.respingo) cfg.respingo(ex, ey + fim + (u - cfg.cai) * per * cfg.chao, (u - cfg.cai) / (1 - cfg.cai), i);
+    const per = cfg.per * (0.8 + hash(i, 5) * 0.4), ciclo = Math.floor((tempo + hash(i, 1) * per) / per), u = ((tempo + hash(i, 1) * per) % per) / per;
+    const vx = cfg.vento[0], vy = cfg.vento[1], ar = k => per * cfg.cai * cfg.chao * (k + 5 * (k - k * k / 2));   // o ar fica pra trás; perto da câmera passa mais rápido que o chão
+    const sx = hash(i, ciclo * 3 + 1) * (W + 60) - 30 - vx * 0.5, sy = hash(i, ciclo * 3 + 2) * (H + 40) - 10 - per * cfg.cai * cfg.chao * 3.5 - vy * 0.5;
+    const em = k => [sx + (cx - sx) * cfg.perto * k + vx * k, sy + (cy - sy) * cfg.perto * k + cfg.desce * k + vy * k + ar(k)];
+    if (u < cfg.cai) { const k = u / cfg.cai, [x1, y1] = em(k); let [x0, y0] = em(Math.max(0, k - (cfg.rastro || 0))); const l = Math.hypot(x1 - x0, y1 - y0); if (l > 17) { x0 = x1 - (x1 - x0) * 17 / l; y0 = y1 - (y1 - y0) * 17 / l; } cfg.gota(x0, y0, x1, y1, k, i); }
+    else if (cfg.respingo) { const [ex, ey] = em(1); cfg.respingo(ex, ey + (u - cfg.cai) * per * cfg.chao, (u - cfg.cai) / (1 - cfg.cai), i); }
   }
 }
+const bola = (ctx, x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+// riscos de ventania: seguem o rumo do vento, compridos quando a rajada é forte
+function ventania(ctx, W, H, n, cor, vel, comp, larg, sem, forca) { ctx.strokeStyle = cor; ctx.lineCap = 'round'; for (let i = 0; i < n; i++) { const q = vel * (0.7 + hash(i, sem) * 0.7), x = volta(hash(i, sem + 1) * (W + 60) + AR.x * q, W + 60) - 30, y = volta(hash(i, sem + 2) * (H + 60) + AR.y * q / 0.62, H + 60) - 30, l = comp * (0.4 + hash(i, sem + 3) * 0.8) * forca; ctx.lineWidth = larg * (0.6 + hash(i, sem + 4) * 0.7); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - AR.dx * l, y - AR.dy * l / 0.62 * 0.8); ctx.stroke(); } }
 export function desenhar(ctx, tipo, t, f, tempo, W, H, px, py, semente, VEL = 24, semRaios = false) {
   if (f <= 0) return;
-  const v = vento(tipo, t, f);
+  const v = vento(tipo, t, f, semente), sopro = soprar(v[0], v[1], tempo);
   if (tipo === 'tempestade') {
-    ctx.fillStyle = `rgba(6,10,26,${0.58 * f})`; ctx.fillRect(0, 0, W, H);
-    // chuva: riscos que encolhem rumo ao chão e viram respingo
-    queda(Math.floor(230 * f), tempo, W, H, {
-      per: 0.45, cai: 0.62, perto: 0.18, desce: 8, rastro: 0.45, vento: v, chao: VEL,
-      gota: (x0, y0, x1, y1, k) => {
-        // risco em pixels nítidos: mais grosso perto da câmera (começo da queda)
-        ctx.fillStyle = k < 0.35 ? 'rgba(225,238,255,.9)' : 'rgba(190,212,255,.75)';
-        const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0))), g = k < 0.3 ? 2 : 1;
-        for (let s2 = 0; s2 <= n; s2++) ctx.fillRect(Math.round(x0 + (x1 - x0) * s2 / n), Math.round(y0 + (y1 - y0) * s2 / n), g, 1);
-      },
-      respingo: (x, y, k) => {
-        const r = 1 + k * 3; ctx.fillStyle = `rgba(200,225,255,${0.8 * (1 - k)})`;
-        ctx.fillRect(Math.round(x - r), Math.round(y), 1, 1); ctx.fillRect(Math.round(x + r), Math.round(y), 1, 1);
-        ctx.fillRect(Math.round(x), Math.round(y - r * 0.6), 1, 1); ctx.fillRect(Math.round(x), Math.round(y + r * 0.6), 1, 1);
-      },
+    ctx.fillStyle = `rgba(6,10,26,${0.52 * f})`; ctx.fillRect(0, 0, W, H);
+    // chuva: riscos que encolhem rumo ao chão, deitam pro lado do vento e viram respingo
+    ctx.lineCap = 'round';
+    queda(Math.floor(210 * f), tempo, W, H, {
+      per: 0.45, cai: 0.62, perto: 0.18, desce: 8, rastro: 0.42, vento: [v[0] * 0.95, v[1] * 0.95], chao: VEL,
+      gota: (x0, y0, x1, y1, k) => { ctx.strokeStyle = k < 0.35 ? 'rgba(225,238,255,.80)' : 'rgba(190,212,255,.55)'; ctx.lineWidth = 1.15 - k * 0.7; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); },
+      respingo: (x, y, k) => { ctx.strokeStyle = `rgba(200,225,255,${0.55 * (1 - k)})`; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.ellipse(x, y, 0.6 + k * 2.2, 0.4 + k * 1.4, 0, 0, 7); ctx.stroke(); },
     });
+    if (sopro > 12) ventania(ctx, W, H, 14, `rgba(205,222,255,${0.20 * f})`, 6, 34, 0.8, 41, Math.min(1.2, sopro / 28));
     // raios: círculo de aviso no chão e depois o golpe (visto de cima: um clarão ramificado)
     for (const r of (semRaios ? [] : raios(tipo, t, semente, f, W, H))) {   // na perseguição os raios são desenhados em 3D
       if (r.aviso) {
@@ -130,34 +130,24 @@ export function desenhar(ctx, tipo, t, f, tempo, W, H, px, py, semente, VEL = 24
     }
     if (clarao(tipo, t, semente, f, W, H)) { ctx.fillStyle = 'rgba(235,240,255,.55)'; ctx.fillRect(0, 0, W, H); }
   } else if (tipo === 'areia') {
-    // camada perto do chão (rola com o cenário) e camada perto da câmera (rápida e grossa)
-    const dir = v >= 0 ? 1 : -1;
-    const x = camadaComBuraco(W, H, '#e2a050', 0.62 * f);
-    x.fillStyle = 'rgba(250,214,150,.5)';
-    for (let i = 0; i < 40; i++) { const y = (hash(i, 5) * H + tempo * VEL) % H, xx = (((hash(i, 8) * W + dir * tempo * 60) % W) + W) % W; x.fillRect(Math.round(xx), Math.round(y), 10 + Math.round(hash(i, 2) * 16), 2); }
+    // poeira perto do chão e riscos de areia perto da câmera, todos correndo pro lado que o vento sopra
+    const x = camadaComBuraco(W, H, '#e2a050', 0.62 * f), F = Math.max(0.3, Math.min(1.3, sopro / 34));
+    ventania(x, W, H, 46, 'rgba(250,214,150,.42)', 1.6, 34, 2.4, 51, F);
     furar(x, px, py, raioVisao(tipo, f));
     ctx.drawImage(buraco, 0, 0);
-    ctx.fillStyle = 'rgba(255,225,170,.75)';
-    for (let i = 0; i < 60 * f; i++) {
-      const y = hash(i, 15) * H, vel = 180 + hash(i, 16) * 200;
-      const xx = (((hash(i, 18) * (W + 40) + dir * tempo * vel) % (W + 40)) + (W + 40)) % (W + 40) - 20;
-      ctx.fillRect(Math.round(xx), Math.round(y), 3 + Math.round(hash(i, 12) * 5), hash(i, 13) > 0.7 ? 2 : 1);
-    }
+    ventania(ctx, W, H, Math.floor(64 * f), 'rgba(255,228,176,.72)', 5.2, 13, 0.9, 61, F);
   } else if (tipo === 'nevasca') {
     const branco = 0.14 + 0.32 * Math.max(0, Math.sin(t * 0.55)) * f;
     ctx.fillStyle = `rgba(235,242,250,${branco + 0.08 * f})`; ctx.fillRect(0, 0, W, H);
     // flocos caindo pra longe (encolhem) e flocos grandes passando perto da câmera
     queda(Math.floor(110 * f), tempo, W, H, {
-      per: 2.2, cai: 0.85, perto: 0.12, desce: 4, rastro: 0, vento: v * 4, chao: VEL,
-      gota: (x0, y0, x1, y1, k, i) => { const s = k < 0.4 ? 2 : 1; ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(x1 + Math.sin(tempo * 2 + i) * 2), Math.round(y1), s, s); },
-      respingo: (x, y, k) => { ctx.fillStyle = `rgba(255,255,255,${0.6 * (1 - k)})`; ctx.fillRect(Math.round(x), Math.round(y), 1, 1); },
+      per: 2.2, cai: 0.85, perto: 0.12, desce: 4, rastro: 0, vento: [v[0] * 3.4, v[1] * 3.4], chao: VEL,
+      gota: (x0, y0, x1, y1, k, i) => { ctx.fillStyle = '#ffffff'; bola(ctx, x1 + Math.sin(tempo * 2 + i) * 2, y1, 1.15 - k * 0.65); },
     });
-    ctx.fillStyle = 'rgba(255,255,255,.85)';
-    for (let i = 0; i < 14 * f; i++) {
-      const vel = 140 + hash(i, 21) * 90, y = ((hash(i, 22) * H + tempo * vel) % (H + 10)) - 5;
-      const x = (((hash(i, 23) * W + v * tempo * 2 + Math.sin(tempo + i) * 10) % W) + W) % W;
-      ctx.fillRect(Math.round(x), Math.round(y), 3, 3);
-    }
+    // flocos grandes perto da câmera: passam pra trás e são levados pelo vento
+    ctx.fillStyle = 'rgba(255,255,255,.88)';
+    for (let i = 0; i < 16 * f; i++) bola(ctx, volta(hash(i, 23) * (W + 20) + AR.x * 7 + Math.sin(tempo + i) * 8, W + 20) - 10, volta(hash(i, 22) * (H + 20) + AR.y * 9 + tempo * (110 + hash(i, 21) * 80), H + 20) - 10, 1.3 + hash(i, 24) * 0.7);
+    if (sopro > 5) ventania(ctx, W, H, 18, `rgba(255,255,255,${0.30 * f})`, 9, 26, 1.1, 71, Math.min(1.2, sopro / 14));
     // geada nas bordas da tela
     if (!geada || geada.width !== W || geada.height !== H) {
       geada = document.createElement('canvas'); geada.width = W; geada.height = H;
@@ -173,8 +163,8 @@ export function desenhar(ctx, tipo, t, f, tempo, W, H, px, py, semente, VEL = 24
     furar(x, px, py, raioVisao(tipo, f));
     ctx.drawImage(buraco, 0, 0);
     queda(Math.floor(120 * f), tempo, W, H, {
-      per: 2.4, cai: 0.9, perto: 0.12, desce: 3, rastro: 0, vento: v * 4, chao: VEL,
-      gota: (x0, y0, x1, y1, k, i) => { ctx.fillStyle = i % 9 === 0 ? (Math.floor(tempo * 8 + i) % 2 ? '#ffb347' : '#ff6a1a') : '#6a625e'; const s = k < 0.4 ? 2 : 1; ctx.fillRect(Math.round(x1 + Math.sin(tempo * 1.5 + i) * 2), Math.round(y1), s, s); },
+      per: 2.4, cai: 0.9, perto: 0.12, desce: 3, rastro: 0, vento: [v[0] * 3.4, v[1] * 3.4], chao: VEL,
+      gota: (x0, y0, x1, y1, k, i) => { ctx.fillStyle = i % 9 === 0 ? (Math.floor(tempo * 8 + i) % 2 ? '#ffb347' : '#ff6a1a') : '#6a625e'; bola(ctx, x1 + Math.sin(tempo * 1.5 + i) * 2, y1, 1.2 - k * 0.6); },
     });
   } else if (tipo === 'neblina') {
     const x = camadaComBuraco(W, H, '#c8d2de', 0.94 * f);

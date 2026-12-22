@@ -15,7 +15,6 @@ import * as CA from './canion3d.js';
 import * as LZ from './luzes.js';
 import * as M3 from './mundo3d.js';
 import * as GA from './garganta.js';
-import { contornar } from './art3d.js';
 
 // ---------- números ajustáveis ----------
 export const CFG = {
@@ -415,9 +414,9 @@ function atualizarCenario(R, dist, ZS, curva, tempo) {
   }
 }
 
-// contorno de tinta + sombra nos modelos (arte nova)
+// sombra nos modelos (arte nova)
 let tintas = [];
-function vestir(raiz, px) { tintas.push(contornar(T, raiz, minha, px)); raiz.traverse(o => { if (o.isMesh && !o.userData.contorno) { o.castShadow = true; const m = o.material; if (m.metalness != null && !m.transparent) { m.metalness *= 0.25; m.roughness = Math.max(0.5, m.roughness); } } }); }
+function vestir(raiz) { raiz.traverse(o => { if (o.isMesh && !o.userData.contorno) { o.castShadow = true; const m = o.material; if (m.metalness != null && !m.transparent) { m.metalness *= 0.25; m.roughness = Math.max(0.5, m.roughness); } } }); }
 // ---------- chefão ----------
 function montarChefe(tipo) {
   const B = { tipo, K: null, larg: 1, gomos: null };

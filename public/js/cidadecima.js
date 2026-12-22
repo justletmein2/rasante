@@ -1,0 +1,68 @@
+// Cidade vista de cima com traçado orgânico: a malha de esquinas é torta (ondas largas + sorteio), as ruas ligam as esquinas,
+// e cada quarteirão é um polígono irregular recortado em lotes. Tudo sai da semente, igual em todos os aparelhos. Só arte: os
+// tanques continuam nos lugares do jogo, e o lote que cairia em cima de um deles vira pracinha.
+import { hh, cor, mix, mixC, cl } from './art3d.js';
+const PX = 34, PW = 31, FACH = ['#4c5878', '#7a4e58', '#3f6b74', '#8a6650', '#5d5478', '#6b6f7c', '#46604f', '#7d5a6e'], TETO = ['#5d6480', '#7c5a60', '#4c7078', '#86705e', '#665a78', '#7a7f8c', '#566e5e', '#80667a'], TELHA = ['#a5553c', '#8f4a44', '#b06a44', '#7a4a4c'];
+
+const area = p => { let a = 0; for (let i = 0; i < p.length; i++) { const b = p[(i + 1) % p.length]; a += p[i][0] * b[1] - b[0] * p[i][1]; } return a / 2; };
+const centro = p => { let x = 0, y = 0; for (const q of p) { x += q[0]; y += q[1]; } return [x / p.length, y / p.length]; };
+// corta o polígono pela reta (ponto, normal): fica o lado para onde a normal aponta
+function cortar(p, q, n) { const r = []; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], da = (a[0] - q[0]) * n[0] + (a[1] - q[1]) * n[1], db = (b[0] - q[0]) * n[0] + (b[1] - q[1]) * n[1]; if (da >= 0) r.push(a); if ((da >= 0) !== (db >= 0)) { const t = da / (da - db); r.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } } return r.filter((a, i) => { const b = r[(i + 1) % r.length]; return Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.05; }); }
+function recuar(p, d) { let r = p; for (let i = 0; i < p.length && r.length > 2; i++) { const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], e = typeof d === 'number' ? d : d[i]; r = cortar(r, [a[0] + n[0] * e, a[1] + n[1] * e], n); } return r.length > 2 ? r : null; }   // polígono anti-horário
+const maior = p => { let m = 0, k = 0; for (let i = 0; i < p.length; i++) { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - p[i][0], b[1] - p[i][1]); if (l > m) { m = l; k = i; } } const a = p[k], b = p[(k + 1) % p.length]; return { l: m, d: [(b[0] - a[0]) / m, (b[1] - a[1]) / m] }; };
+function lotear(p, alvo, r, z, L) { const a = area(p); if (a < alvo * (0.75 + r(z) * 0.6) || z > 60) { L.push(p); return; } const { d } = maior(p), c = centro(p), pr = p.map(q => q[0] * d[0] + q[1] * d[1]), m0 = Math.min(...pr), m1 = Math.max(...pr), t = m0 + (m1 - m0) * (0.38 + r(z + 1) * 0.24), q = [c[0] + d[0] * (t - c[0] * d[0] - c[1] * d[1]), c[1] + d[1] * (t - c[0] * d[0] - c[1] * d[1])]; const A = cortar(p, q, d), B = cortar(p, q, [-d[0], -d[1]]); if (A.length < 3 || B.length < 3) { L.push(p); return; } lotear(A, alvo, r, z * 2 + 3, L); lotear(B, alvo, r, z * 2 + 4, L); }
+
+export function gerar({ k, CH, W, M, sem, alt, mar, spots, wy0, Buf, lista }) {
+  const B = Buf(), pocas = [], vias = [], s0 = sem % 9973, f = z => hh(s0, z, 5) * 6.283, F = [f(1), f(2), f(3), f(4), f(5)], cima = [0, 1, 0];
+  const no = (i, j) => { const x = i * PX, w = j * PW; return [x + 47 * Math.sin(w / 122 + F[0]) + 14 * Math.sin(w / 47 + x / 170 + F[1]) + (hh(i, j, s0 + 1) - 0.5) * 11, w + 37 * Math.sin(x / 88 + w / 420 + F[2]) + 9 * Math.sin(x / 38 + w / 150 + F[3]) + (hh(i, j, s0 + 2) - 0.5) * 10]; };
+  const m4 = (a, n) => ((a % n) + n) % n, larg = (i, j, ver) => ver ? (m4(i, 4) === 0 ? 3.9 : 2.2) : (m4(j, 5) === 0 ? 3.9 : 2.1), seco = p => alt(p[0], p[1]) > mar + 0.006;
+  const junta = (i, j) => m4(i, 2) === 0 && m4(i + 1, 4) !== 0 && hh(i, j, s0 + 3) < 0.26, tira = (i, j) => junta(i - 1, j);   // junta(i,j): o quarteirão i engole o i+1
+  const P3 = (p, y) => [p[0] - W / 2, y, -p[1]], tampo = (p, y, c, tipo, ao = 1, q = 0, id = 0.5) => { for (let i = 1; i < p.length - 1; i++) B.tri(P3(p[0], y), P3(p[i], y), P3(p[i + 1], y), c, tipo, [ao, ao, ao], id, q, cima); };
+  const lados = (p, y0, y1, c, tipo, id, a0 = 0.45) => { for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], n = [b[1] - a[1], 0, b[0] - a[0]]; B.tri(P3(a, y0), P3(b, y0), P3(b, y1), c, tipo, [a0, a0, 1], id, 0, n); B.tri(P3(a, y0), P3(b, y1), P3(a, y1), c, tipo, [a0, 1, 1], id, 0, n); } };
+  const anel = (p, q, y, c, tipo) => { if (p.length !== q.length) return tampo(p, y, c, tipo, 1, 0.8); for (let i = 0; i < p.length; i++) { const j = (i + 1) % p.length; B.tri(P3(p[i], y), P3(p[j], y), P3(q[j], y), c, tipo, [1, 1, 1], 0.4, 0.8, cima); B.tri(P3(p[i], y), P3(q[j], y), P3(q[i], y), c, tipo, [1, 1, 1], 0.4, 0.8, cima); } };
+  const caixa = (c, d, a, b, y0, y1, col) => { const n = [-d[1], d[0]], p = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) => [c[0] + d[0] * u + n[0] * v, c[1] + d[1] * u + n[1] * v]); lados(p, y0, y1, col, 12, 0.5, 0.7); tampo(p, y1, mixC(col, [1, 1, 1], 0.12), 12); };
+  const tanque = spots.map(s => [s.x, wy0 - s.j]);
+  function predio(p, id, bairro) {
+    const r = z => hh(id, z, s0 + 11), a = area(p); if (a < 14) return; let fino = p.length < 4; for (let i = 0; i < p.length; i++) { const A_ = p[(i + p.length - 1) % p.length], B_ = p[i], C_ = p[(i + 1) % p.length], ux = A_[0] - B_[0], uy = A_[1] - B_[1], vx = C_[0] - B_[0], vy = C_[1] - B_[1]; if ((ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1) > 0.64) fino = true; } const c = centro(p); if (tanque.some(t => Math.hypot(t[0] - c[0], t[1] - c[1]) < 9 || p.some(q => Math.hypot(t[0] - q[0], t[1] - q[1]) < 5.5))) { tampo(p, 1.9, cor('#40694a'), 2); p.forEach((e, i) => { if (i % 2) return; const q = [mix(c[0], e[0], 0.74), mix(c[1], e[1], 0.74)]; if (!tanque.some(t => Math.hypot(t[0] - q[0], t[1] - q[1]) < 7)) lista.push(['mata' + i % 3, q[0] - W / 2, 1.8, -q[1], i, 0.42, 0.44, 0.8]); }); return; }
+    const q = r(1); if (q < 0.05 || fino) { tampo(p, 1.9, cor('#40694a'), 2); const n = Math.min(3, Math.ceil(a / 40)); for (let i = 0; i < n; i++) { const e = p[i % p.length]; lista.push(['mata' + Math.floor(r(20 + i) * 3), mix(c[0], e[0], 0.45) - W / 2, 1.5, -mix(c[1], e[1], 0.45), r(30 + i) * 6, 0.40, 0.42, 0.8]); } return; }
+    const ic = Math.floor(r(2) * FACH.length), cf = cor(FACH[ic]), ct = cor(TETO[ic]), y0 = 1.75, h = 3.6 + r(3) * 3.5 + Math.pow(r(4), 1.7) * 21 * bairro * Math.min(1, a / 60);
+    if (h < 7.5 && p.length === 4) {   // casinha de telhado em duas águas
+      const tl = mixC(cor(TELHA[Math.floor(r(5) * 4)]), [0.16, 0.14, 0.24], 0.28), y1 = y0 + h * 0.62, y2 = y1 + 1.6 + h * 0.12, L = i => Math.hypot(p[(i + 1) % 4][0] - p[i][0], p[(i + 1) % 4][1] - p[i][1]), o = L(0) + L(2) > L(1) + L(3) ? 1 : 0, md = i => { const A_ = p[(i + o) % 4], B_ = p[(i + o + 1) % 4]; return [(A_[0] + B_[0]) / 2, (A_[1] + B_[1]) / 2]; }, r0 = md(0), r1 = md(2), Q = i => p[(i + o) % 4]; lados(p, y0, y1, cf, 6, r(6));
+      const T_ = (A_, B_, C_, D_, f_) => { B.tri(P3(A_, y1), P3(B_, y1), P3(C_, y2), tl, 12, [0.85, 0.85, 1], r(7), 0, f_); B.tri(P3(A_, y1), P3(C_, y2), P3(D_, y2), tl, 12, [0.85, 1, 1], r(7), 0, f_); }; T_(Q(1), Q(2), r1, r0, cima); T_(Q(3), Q(0), r0, r1, cima); for (const [i, m] of [[0, r0], [2, r1]]) B.tri(P3(Q(i), y1), P3(Q(i + 1), y1), P3(m, y2), cf, 6, [1, 1, 1], 0.3, 0, [m[0] - c[0], 0, -(m[1] - c[1])]); return;
+    }
+    const recuo = h > 13 && a > 62 ? recuar(p, 1.4 + r(8) * 1.2) : null, y1 = y0 + (recuo ? h * (0.45 + r(9) * 0.25) : h), topo = (p2, y, cc) => { const i2 = recuar(p2, 0.55); lados(p2, y, y + 0.55, mixC(cc, [1, 1, 1], 0.10), 12, 0.4, 1); if (i2) { anel(p2, i2, y + 0.55, mixC(cc, [1, 1, 1], 0.20), 12); tampo(i2, y + 0.05, mixC(cc, [0.12, 0.12, 0.2], 0.30), 12, 0.8, 0, r(10)); } else tampo(p2, y + 0.55, cc, 12); };
+    lados(p, y0, y1, cf, 6, r(6)); topo(p, y1, ct); let pt = p, yt = y1; if (recuo && area(recuo) > 20) { lados(recuo, y1, y0 + h, mixC(cf, [1, 1, 1], 0.06), 6, r(12), 0.6); topo(recuo, y0 + h, ct); pt = recuo; yt = y0 + h; }
+    const { d } = maior(pt), at = area(pt), c2 = centro(pt); if (at > 26) { caixa([c2[0] + d[0] * 1.6 * (r(13) - 0.5), c2[1] + d[1] * 1.6], d, 1.0 + r(14) * 0.8, 0.8, yt, yt + 1.3, cor('#8a8fa2')); if (at > 60) caixa([c2[0] - d[0] * 2.4, c2[1] - d[1] * 2.4], d, 0.8, 1.3, yt, yt + 0.9, cor('#6d7388')); }
+    if (h > 17) { caixa(c2, d, 0.10, 0.10, yt, yt + 4.4, cor('#9aa0b4')); pocas.push([c2[0], c2[1], yt + 4.6, 1.1, 1, 0.16, 0.12]); }
+  }
+  const w0 = k * CH, w1 = w0 + CH, i0 = Math.floor((-M - 82) / PX), i1 = Math.ceil((W + M + 82) / PX), j0 = Math.floor((w0 - 84) / PW), j1 = Math.ceil((w1 + 84) / PW), meu = c => c[1] >= w0 && c[1] < w1 && c[0] > -M + 2 && c[0] < W + M - 2;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    // ---- quarteirão ----
+    if (!tira(i, j)) {
+      const jt = junta(i, j), p = jt ? [no(i, j), no(i + 1, j), no(i + 2, j), no(i + 2, j + 1), no(i + 1, j + 1), no(i, j + 1)] : [no(i, j), no(i + 1, j), no(i + 1, j + 1), no(i, j + 1)], fim = i + (jt ? 2 : 1), lg = jt ? [larg(0, j), larg(0, j), larg(fim, 0, 1), larg(0, j + 1), larg(0, j + 1), larg(i, 0, 1)] : [larg(0, j), larg(fim, 0, 1), larg(0, j + 1), larg(i, 0, 1)], c = centro(p);
+      if (meu(c) && !(p.every(seco) && seco(c))) { for (let t = 0; t < 8; t++) { const q = [c[0] + (hh(i * 17 + t, j, s0 + 31) - 0.5) * PX * (jt ? 1.8 : 0.9), c[1] + (hh(i * 17 + t, j, s0 + 32) - 0.5) * PW * 0.9]; if (seco(q) && alt(q[0], q[1]) > mar + 0.012 && !tanque.some(z => Math.hypot(z[0] - q[0], z[1] - q[1]) < 8)) lista.push(['mata' + t % 3, q[0] - W / 2, 1.0, -q[1], t, 0.62 + hh(t, i, j) * 0.30, 0.55, 0.72]); } }   // beira d'água: parque
+      if (meu(c) && p.every(seco) && seco(c)) {
+        const id = i * 131 + j * 977, r = z => hh(i, j, s0 + z), bl = recuar(p, lg), pedacos = [];
+        if (bl) { if (!jt && r(4) < 0.24) { const a = bl[0], b = bl[Math.min(2, bl.length - 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; for (const s of [1, -1]) { const q = cortar(bl, [a[0] + n[0] * s * 1.3, a[1] + n[1] * s * 1.3], [n[0] * s, n[1] * s]); if (q.length > 2) pedacos.push(q); } } else pedacos.push(bl); }
+        const bairro = cl(0.55 + 0.6 * Math.sin(c[0] / 70 + F[4]) * Math.sin(c[1] / 95 + F[1]) + (r(5) - 0.5) * 0.4, 0.12, 1.15);
+        pedacos.forEach((b, z) => { const calc = mixC(cor('#565e7c'), cor('#6a6a84'), r(6 + z)); lados(b, 0.9, 1.75, mixC(calc, [1, 1, 1], 0.08), 12, 0.4, 0.8); tampo(b, 1.75, calc, 12, 1, 0, r(8)); const miolo = recuar(b, 1.25); if (!miolo) return; const a = area(miolo);
+          if (r(9 + z) < 0.13 && a > 90) {   // praça com árvores e lago
+            tampo(miolo, 1.85, cor('#41704c'), 2); const cc = centro(miolo), lago = r(15) < 0.5, n = Math.min(8, Math.floor(a / 34)); if (lago) tampo(Array.from({ length: 10 }, (_, t) => [cc[0] + Math.cos(t * 0.6283) * 3.6 * (0.85 + hh(t, id, 3) * 0.3), cc[1] + Math.sin(t * 0.6283) * 2.8]), 1.92, cor('#2c5a78'), 12); for (let t = 0; t < n; t++) { const e = miolo[t % miolo.length], e2 = miolo[(t + 1) % miolo.length], u = hh(t, id, 6), v = 0.55 + hh(t, id, 7) * 0.33; lista.push(['mata' + t % 3, mix(cc[0], mix(e[0], e2[0], u), v) - W / 2, 1.45, -mix(cc[1], mix(e[1], e2[1], u), v), t, 0.42 + hh(t, id, 8) * 0.16, 0.46, 0.85]); } return; }
+          const L = []; lotear(miolo, 64 + r(10) * 90, x => hh(id + z, x, s0 + 9), 1, L); L.forEach((l, q) => { const e = recuar(l, r(20 + q) < 0.2 ? 0.9 : 0.28); if (e) predio(e, id * 40 + z * 20 + q, bairro); }); });
+      }
+    }
+    // ---- ruas: faixas, faixa de pedestre, postes, carros e pontes ----
+    for (const ver of [0, 1]) {
+      const a = no(i, j), b = ver ? no(i, j + 1) : no(i + 1, j), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (!meu(c) || (ver && tira(i, j)) || !seco(a) || !seco(b)) continue;
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n = [-d[1], d[0]], lw = larg(i, j, ver), av = lw > 3, em = (t, o) => [a[0] + d[0] * t + n[0] * o, a[1] + d[1] * t + n[1] * o], faixa = (t0, t1, o0, o1, y, cc, tipo = 12) => { const q = [em(t0, o0), em(t1, o0), em(t1, o1), em(t0, o1)]; for (const t of [[0, 1, 2], [0, 2, 3]]) B.tri(P3(q[t[0]], y), P3(q[t[1]], y), P3(q[t[2]], y), cc, tipo, [1, 1, 1], 0.5, 0, cima); };
+      const asf = cor('#2a2f45'); faixa(-1, l + 1, -lw - 0.2, lw + 0.2, 1.42, asf, 11); for (const e of [a, b]) tampo(Array.from({ length: 8 }, (_, t) => [e[0] + Math.cos(t * 0.7854) * (lw + 1.2), e[1] + Math.sin(t * 0.7854) * (lw + 1.2)]), 1.4, asf, 11);
+      let y = 1.45; const ponte = [0.25, 0.4, 0.5, 0.6, 0.75].some(t => alt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) < mar);
+      if (ponte) { y = 1.9; caixa(c, d, l / 2 + 1, lw + 0.5, -0.5, y - 0.02, cor('#3a4058')); for (const s of [-1, 1]) caixa([c[0] + n[0] * s * (lw + 0.3), c[1] + n[1] * s * (lw + 0.3)], d, l / 2 + 1, 0.25, y, y + 0.7, cor('#8d93a8')); }
+      const am = cor('#d8a848'), br = cor('#a9aec2'), e0 = 5.4, e1 = l - 5.4; if (av) for (const o of [-0.32, 0.18]) faixa(e0, e1, o, o + 0.16, y + 0.05, am); for (let t = e0; t < e1 - 1; t += 4) for (const o of av ? [-1.95, 1.95] : [0]) faixa(t, t + 1.9, o - 0.12, o + 0.12, y + 0.05, br);
+      if (av) for (const t of [4.0, l - 5.2]) for (let o = -3.1; o < 3.2; o += 1.05) faixa(t, t + 1.3, o, o + 0.52, y + 0.05, br);
+      const np = Math.max(1, Math.round(l / (av ? 13 : 17))); for (let t = 0; t < np; t++) { const u = (t + 0.5) * l / np, s = t % 2 ? 1 : -1, q = em(u, s * (lw - 0.2)); pocas.push([q[0], q[1], y + 0.12, av ? 8.5 : 6.4, 0.46, 0.27, 0.11]); }
+      if (hh(i, j, s0 + 60 + ver) < (av ? 1 : 0.4)) vias.push({ a: [a[0] - W / 2, -a[1]], b: [b[0] - W / 2, -b[1]], y: y + 0.3, l, o: av ? 1.6 : 0.9, n, av, f: hh(i, j, s0 + 61 + ver) });
+    }
+  }
+  return { B, pocas, vias };
+}
