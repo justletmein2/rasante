@@ -131,3 +131,10 @@
   Mesma cor = nível +1 (até 4). Morrer tira 1 nível. Itens B (bomba) e + (vida).
 - Aviões vermelhos ("portadores") soltam os itens. Chefão a cada 96 s; vida dos inimigos cresce com
   o número de jogadores e com a etapa. Em grupo, quem perde todas as vidas volta na etapa seguinte com 2.
+
+## Pilotos em 3D (dez/2026, AMOSTRA; ainda não estão no jogo)
+
+- `fonte/bonecos/esculpir.py` (python3 com bpy + scikit-image) esculpe os bonecos e grava `public/modelos/pilotos/<nome>.json`
+  (peças por grupo: cabeça, olhos, orelhas, rabo, asas, braços, cachecol; e por material, pra trocar cor).
+  `public/js/boneco3d.js` monta, pinta (mesma luz/contorno do `art3d.js`) e anima. `criarBoneco(..., cores)` recebe `{ material: '#hex' }`.
+- Prontos: pessoa, maltes, morcego. Página de amostra: `public/estudo/pilotos/`. Faltam os outros tipos e ligar no hangar, na fenda e no porta-aviões.
