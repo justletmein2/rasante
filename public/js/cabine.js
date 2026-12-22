@@ -60,7 +60,7 @@ const LUZES = { ambar: ['#ffb13d', '#5dffb0', '#ff5a4a'], azul: ['#46c8ff', '#8f
 const BANCO = { pessoa: [0.84, 0.30, -0.05], alien: [0.81, 0.32, -0.05], robo: [0.82, 0.32, -0.05], morcego: [0.86, 0.40, -0.03], passaro: [0.90, 0.18, -0.03], maltes: [0.97, 0.40, -0.66], caramelo: [0.97, 0.38, -0.62], gato: [0.97, 0.38, -0.62] };
 
 async function montarPiloto(q) {   // q = { look, vis (hangar), kit }
-  const L = doLook(q.look), bicho = ['maltes', 'caramelo', 'gato'].includes(L.tipo), J = await ler(L.tipo + (bicho || L.tipo === 'passaro' || L.tipo === 'morcego' ? '_s' : '')), v = q.vis || {}, g = new T.Group(), B = BANCO[L.tipo], b = criarBoneco(T, J, P, minha, L.cores, 1.5, L.modelo), cs = COURO[v.couro] || COURO.marrom, pn = PAINEL[v.painel] || PAINEL.cinza, lz = LUZES[v.luz] || LUZES.ambar;
+  const L = doLook(q.look), bicho = ['maltes', 'caramelo', 'gato'].includes(L.tipo), J = await ler(L.tipo + '_s'), v = q.vis || {}, g = new T.Group(), B = BANCO[L.tipo], b = criarBoneco(T, J, P, minha, L.cores, 1.5, L.modelo), cs = COURO[v.couro] || COURO.marrom, pn = PAINEL[v.painel] || PAINEL.cinza, lz = LUZES[v.luz] || LUZES.ambar;
   const quad = bicho, corNave = (q.kit && q.kit.cor) || '#e8762c';
   const c = criarBoneco(T, dados.cabine, P, minha, { estofado: cs[0], estofadoEsc: cs[1], painelC: pn[0], moldura: pn[1], luzA: lz[0], luzB: lz[1], luzC: lz[2], fusel: corNave }, 0); g.add(c.raiz);
   const cx = new T.Group(); cx.add(b.raiz); cx.scale.setScalar(B[0]); cx.position.set(0, B[1], B[2]); g.add(cx); if (L.modelo && L.modelo.cabecudo) b.grupos.cabeca.scale.set(1.08, 1.12, 1.08);

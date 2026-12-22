@@ -523,6 +523,21 @@ def morcego_s():
         for e in (-.09, 0, .09): B.p(g, 'presa', cap(t + V(e, .19 - abs(e) * .3, .08), t + V(e * 1.1, .27 - abs(e) * .3, .13), .032, .010), 28, 16)
     return B
 
+# pessoa, alien e robô sentados: saem as pernas em pé, entram as esticadas pra frente, com a sola da bota pra câmera
+def piloto_s(base, nome):
+    B = base(); B.nome = nome + '_s'; B.partes = [q for q in B.partes if not (q[0] == 'corpo' and isinstance(q[2], F) and q[2].hi[1] < 1.02 and q[2].lo[1] < .52)]
+    B.pivos.update(pernaE=[-.22, .66, .12], pernaD=[.22, .66, .12]); almofada(B, .34, .30, .82, .78)
+    for s in (-1, 1):
+        g = 'pernaE' if s < 0 else 'pernaD'; q, j, t = V(s * .22, .68, .10), V(s * .37, .70, .66), V(s * .45, .60, 1.00)
+        B.p(g, 'macacao', uni(cap(q, j, .235, .19), cap(j, t - V(0, 0, .10), .19, .155), k=.07), 300, 48); B.p(g, 'bolso', cx(q + (j - q) * .60 + V(s * .17, .06, 0), (.05, .10, .13), .03, rot(0, s * 14, s * 18)), 60, 24)
+        R = rot(80, s * 12, 0); B.p(g, 'couroClaro', toro(t - V(s * .02, -.01, .11), .175, .175, .052, R, .055), 110, 30)
+        B.p(g, 'couro', uni(cap(t - V(0, 0, .08), t + V(0, 0, .05), .175, .18), ell(t + V(s * .01, .11, .10), (.180, .265, .135), rot(-8, s * 8, s * -8)), k=.08), 280, 44)
+        so = ell(t + V(s * .01, .10, .215), (.175, .265, .055), rot(-8, s * 8, s * -8)); B.p(g, 'sola', so, 130, 34); B.p(g, 'couroClaro', uni(*[cap(t + V(s * .01 - .085, y, .270 - (y - .10) * .10), t + V(s * .01 + .085, y, .270 - (y - .10) * .10), .018) for y in (-.02, .16, .24)]), 90, 40, False)
+    return B
+def pessoa_s(): return piloto_s(humano, 'pessoa')
+def alien_s(): return piloto_s(alien, 'alien')
+def robo_s(): return piloto_s(robo, 'robo')
+
 if __name__ == '__main__':
-    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/modelos/pilotos'); fs = dict(pessoa=humano, maltes=maltes, morcego=morcego, caramelo=caramelo, gato=gato, passaro=passaro, alien=alien, robo=robo, cabine=cabine, mimos=mimos, gato_s=gato_s, caramelo_s=caramelo_s, maltes_s=maltes_s, passaro_s=passaro_s, morcego_s=morcego_s)
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/modelos/pilotos'); fs = dict(pessoa=humano, maltes=maltes, morcego=morcego, caramelo=caramelo, gato=gato, passaro=passaro, alien=alien, robo=robo, cabine=cabine, mimos=mimos, gato_s=gato_s, caramelo_s=caramelo_s, maltes_s=maltes_s, passaro_s=passaro_s, morcego_s=morcego_s, pessoa_s=pessoa_s, alien_s=alien_s, robo_s=robo_s)
     for n in (sys.argv[1:] or fs): fs[n]().salvar(d)
