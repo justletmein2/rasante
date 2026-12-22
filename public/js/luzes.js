@@ -39,3 +39,9 @@ export function nave(ctx, pts, r, tempo, fase = 0, forca = 1) {
   ponto(ctx, pts.dir[0], pts.dir[1], r, VERDE, L.ponta * forca);
   if (L.estalo) ponto(ctx, pts.cima[0], pts.cima[1], r * 2, BRANCO, forca);
 }
+// chama da turbina: núcleo claro que afina e some, com um rastro comprido e fraco
+export function chama(ctx, a, b, larg, k = 1) {
+  const go = ctx.globalCompositeOperation, ga = ctx.globalAlpha, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l; ctx.globalCompositeOperation = 'lighter';
+  for (const [c0, c1, w, t, al] of [['rgba(255,150,70,.55)', 'rgba(255,120,50,0)', 1.25, 1, 0.8], ['rgba(255,236,200,1)', 'rgba(255,170,90,0)', 0.7, 0.42, 1]]) { const ex = a[0] + dx * t, ey = a[1] + dy * t, g = ctx.createLinearGradient(a[0], a[1], ex, ey); g.addColorStop(0, c0); g.addColorStop(1, c1); ctx.fillStyle = g; ctx.globalAlpha = ga * al * k; ctx.beginPath(); ctx.moveTo(a[0] + nx * larg * w, a[1] + ny * larg * w); ctx.lineTo(ex + nx * larg * 0.25, ey + ny * larg * 0.25); ctx.lineTo(ex - nx * larg * 0.25, ey - ny * larg * 0.25); ctx.lineTo(a[0] - nx * larg * w, a[1] - ny * larg * w); ctx.fill(); }
+  ctx.globalCompositeOperation = go; ctx.globalAlpha = ga;
+}

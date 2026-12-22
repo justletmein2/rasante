@@ -34,6 +34,8 @@ const VEL = 24;                 // rolagem do chão (px/s)
 // recorte de teste (?recorte=cidade): começa direto na etapa da Serpente, na cidade, com o chefão chegando rápido
 // ?recorte=cidade (Serpente na cidade) ou ?recorte=canion (Nave-Mãe no cânion)
 const RECORTES = { cidade: { tema: 3, etapa: 3 }, canion: { tema: 1, etapa: 4 }, fiorde: { tema: 2, etapa: 2 } }, RECORTE = RECORTES[PARAMS.get('recorte')] || null;
+// arte nova da perseguição (referências): só nos links de teste até o Lucas aprovar; ?arte=1 mostra a antiga
+const ARTE2 = PARAMS.get('arte') === '2' || (!!RECORTE && PARAMS.get('arte') !== '1');
 const DUR = (rede.LOCAL && +PARAMS.get('dur')) || (RECORTE ? 7 : 96); // segundos até o chefão
 const ETAPAS = 4; // a campanha: uma etapa por chefão, depois vitória
 const ARMAS = ['laranja', 'azul', 'verde'];
@@ -188,13 +190,23 @@ const kitDe = uid => { const c = cfgAviao(uid); return A.aviao(c.modelo, c.cor, 
 const corHex = uid => kitDe(uid).cor;
 
 // ---------- tamanho da tela ----------
+// QT = pixels da tela por unidade do jogo. Normal: CAM.Q (o filtro de pixel). Na perseguição com a arte nova: a nitidez do aparelho.
+let QT = C.CAM.Q;
+function medirTela(q) {
+  QT = q; cv.width = Math.round(W * q); cv.height = Math.round(H * q);
+  ctx = cv.getContext('2d'); ctx.setTransform(q, 0, 0, q, 0, 0); ctx.imageSmoothingEnabled = false;
+  cv.style.imageRendering = q > C.CAM.Q ? 'auto' : '';
+}
+function nitidezDaTela() {
+  const q = camLigada() && PS.arte2() ? clamp((cv.clientWidth || W * 2) * Math.min(devicePixelRatio || 1, 3) / W, C.CAM.Q, 3.6) : C.CAM.Q;
+  if (Math.abs(q - QT) > 0.01) { medirTela(q); PS.setNitidez(q); }
+}
 function ajustar() {
   const vw = innerWidth, vh = innerHeight;
   const asp = vh / vw;
   if (!J) H = asp > 1.3 ? clamp(Math.round(W * asp), 300, 420) : 340;
   C.configurar(W, H); FY = C.achata();
-  cv.width = Math.round(W * C.CAM.Q); cv.height = Math.round(H * C.CAM.Q);
-  ctx = cv.getContext('2d'); ctx.setTransform(C.CAM.Q, 0, 0, C.CAM.Q, 0, 0); ctx.imageSmoothingEnabled = false;
+  medirTela(QT);
   const esc2 = Math.min(vw / W, vh / H);
   $('caixa').style.width = Math.floor(W * esc2) + 'px';
   $('caixa').style.height = Math.floor(H * esc2) + 'px';
@@ -866,7 +878,7 @@ function passoCamera(t) {
   // prepara a cena 3D no alerta do chefão, pra não engasgar na hora
   if (!K.prep && t > ch.t0 - 4.5 && t < tIni) {
     K.prep = true;
-    PS.preparar({ tema: J.tema, tipo: ch.chefe || 'fortaleza', semente: J.semente, etapa: J.etapa, naves: J.ids.map(uid => ({ uid, kit: kitDe(uid) })) })
+    PS.preparar({ arte2: ARTE2, tema: J.tema, tipo: ch.chefe || 'fortaleza', semente: J.semente, etapa: J.etapa, naves: J.ids.map(uid => ({ uid, kit: kitDe(uid) })) })
       .then(ok => { if (J && J.cam === K) K.pronto = ok; });
   }
   if (t < tIni) return false;
@@ -1295,6 +1307,7 @@ function atualizar(dt) {
 }
 
 function desenharJogo(dt) {
+  nitidezDaTela();
   const t = tempoEtapa(), S = rolagem(t), agora = agoraMs(), tempo = performance.now() / 1000, ALT = C.CAM.ALT;
   ctx.save();
   if (J.tremer > 0) ctx.translate((Math.random() - 0.5) * 4 * J.tremer * 4, (Math.random() - 0.5) * 4 * J.tremer * 4);

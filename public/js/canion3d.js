@@ -501,3 +501,4 @@ export function criar(T, cena, sem, G, minha, estilo = 'canion') {
     luzChefe: 260,
   };
 }
+export { gerarTrajeto };

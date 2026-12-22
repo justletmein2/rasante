@@ -1,3 +1,4 @@
+import { texTinta } from './art3d.js';
 // Cidade à noite do estágio de perseguição: ruas tortas (ângulos e larguras variados), esquinas fechadas e
 // ruas laterais. O trajeto segue o meio das ruas; as esquinas tampam a visão (sem névoa, sem desenhar longe).
 // O jogo continua pensando num "corredor reto" (x pro lado, y altura, d pra frente); aqui a gente
@@ -180,6 +181,7 @@ function Montador() {
       }
       for (let i = 0; i < n; i += 2) { const q = k => [cx + Math.cos(k / n * Math.PI * 2) * r, y1, cz + Math.sin(k / n * Math.PI * 2) * r]; face([[cx, y1, cz], q(i + 2), q(i + 1), q(i)], [0, 1, 0], c, null); }
     },
+    planoUV(p, uvs, c, n = [0, 1, 0]) { face(p, n, c, uvs); },
     plano(pts, c, uvs = null) { face(pts, [0, 1, 0], c, uvs); },
     // quadrilátero em coordenadas locais com uma cor por canto (a normal sai dos próprios pontos)
     quad(p, cols) {
@@ -218,14 +220,45 @@ const CARROS = ['#6a1e1e', '#1e3a5a', '#4a4a4e', '#7a6a3a', '#2a4a2a', '#8a8a88'
 const QUEIMADO = hex('#1a1614'), VIDRO = hex('#0e1218'), PNEU = hex('#0a0a0c');
 
 // ---------- a cidade ----------
-export function criar(T, cena, sem, G, minha) {
+// ---------- arte nova (referência do Lucas): fachada de tijolo com janelas de verdade, rua molhada, neon, postes âmbar ----------
+const NV = `varying vec3 vP,vN,vC; varying vec2 vU; attribute vec3 color; void main(){ vP=(modelMatrix*vec4(position,1.)).xyz; vN=normal; vC=color; vU=uv; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`;
+const NF = `uniform sampler2D uTinta; uniform float uG,uT; uniform vec4 uChefe; uniform vec3 uChefeCor; varying vec3 vP,vN,vC; varying vec2 vU;
+float h21(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453); }
+vec3 pintura(vec3 b,vec3 n,vec3 V){ vec2 uv=abs(n.y)>.6?vP.xz:(abs(n.x)>abs(n.z)?vP.zy:vP.xy); float p=texture2D(uTinta,uv*.09).r*.6+texture2D(uTinta,uv*.23).r*.4, m=texture2D(uTinta,uv*.02).g; return b*(1.+(p-.5)*.55+(m-.5)*.45); }
+// luz da noite: poste âmbar subindo da rua, lua fria de cima e de lado, brilho do chefão
+vec3 noite(vec3 b,vec3 n){ float y=vP.y-uG; vec3 L=vec3(.50,.58,.74)*(.60+.30*n.y+.34*max(dot(n,normalize(vec3(-.55,.45,.7))),0.)); L+=vec3(1.05,.62,.27)*exp(-max(y,0.)*.115)*(.62+.38*(1.-abs(n.y))); L*=mix(1.,.78,smoothstep(18.,70.,y)); vec3 c=b*L*1.5; vec3 d=uChefe.xyz-vP; float l=length(d); c+=(b*.8+.05)*uChefeCor*max(dot(n,d/l)*.7+.3,0.)*pow(max(1.-l/uChefe.w,0.),2.); return c; }
+vec3 longe(vec3 c){ float d=length(cameraPosition-vP); return mix(c,vec3(.075,.135,.200),.42*(1.-exp(-d*.0052))); }
+`;
+const FACHADA_F = NF + `uniform float uTipo; void main(){ vec3 n=normalize(vN), V=normalize(cameraPosition-vP); vec3 b=pow(vC,vec3(1./2.2)); float esc=uTipo>.5?8.:16.; vec2 q=vU*esc, id=floor(q), f=fract(q), w=fwidth(q)*.8; float s=h21(id+floor(b.r*91.)), s2=h21(id*1.7+3.);
+ float fino=1.-smoothstep(.25,.75,max(w.x,w.y)); vec3 c;
+ if(uTipo<.5){ b=pintura(b*1.08+.012,n,V); vec2 a0=vec2(.24,.20), a1=vec2(.76,.80); vec2 in0=smoothstep(a0-w,a0+w,f)*(1.-smoothstep(a1-w,a1+w,f)); float jan=in0.x*in0.y; vec2 o0=smoothstep(a0-.07-w,a0-.07+w,f)*(1.-smoothstep(a1+.07-w,a1+.07+w,f)); float mold=o0.x*o0.y*(1.-jan);
+  float pil=1.-smoothstep(.06-w.x,.06+w.x,min(f.x,1.-f.x)); float peit=(1.-smoothstep(.0,.05+w.y,abs(f.y-.11)))*step(.12,f.x)*step(f.x,.88); b*=1.+pil*.16*fino; vec3 par=noite(b,n); par*=1.-.18*(1.-smoothstep(.80,1.,f.y))*0.; par=mix(par,noite(b*.62,n),mold*fino); par=mix(par,noite(b*1.55+.02,n),peit*fino*.8);
+  vec2 g=(f-a0)/(a1-a0); float cx=1.-smoothstep(.035,.035+w.x*2.,abs(g.x-.5)), cy=1.-smoothstep(.030,.030+w.y*2.,abs(g.y-.5)); float cruz=max(cx,cy)*fino;
+  bool acesa=s<.24; vec3 vid; if(acesa){ vid=mix(vec3(.93,.64,.27),vec3(1.,.86,.52),smoothstep(.0,.9,g.y+(s2-.5)*.5)); vid*=.80+.30*s2; if(s2>.62) vid*=mix(1.,.72,step(g.y,.0)+step(.58+s2*.2,g.y)); vid=mix(vid,vid*.45,step(.8,s2)*step(abs(g.x-.3),.12)*step(g.y,.45)); } else { vid=mix(vec3(.045,.065,.095),vec3(.13,.18,.24),smoothstep(.2,1.1,g.y+g.x*.35)); vid+=noite(vec3(.06),n)*.3; }
+  vid=mix(vid,acesa?vec3(.30,.18,.08):vec3(.055,.06,.075),cruz); c=mix(par,vid,jan); vec3 media=mix(noite(b,n),vec3(.40,.30,.16),.13); c=mix(media,c,mix(.35,1.,fino)); }
+ else { float cx=1.-smoothstep(.04,.04+w.x,min(f.x,1.-f.x)), cy=1.-smoothstep(.07,.07+w.y,min(f.y,1.-f.y)); float and=h21(vec2(id.y,floor(b.g*77.))); bool ac=and<.20?s<.8:s<.05; vec3 R=reflect(-V,n); vec3 vid=mix(vec3(.05,.10,.15),vec3(.12,.25,.32),smoothstep(-.1,.7,R.y+(s-.5)*.22))*(.8+.4*s2); if(ac) vid=mix(vec3(.45,.72,.78),vec3(.95,.80,.52),step(.45,s2))*(.55+.35*f.y); c=mix(vid,noite(vec3(.13,.14,.16),n),max(cx,cy)*mix(.4,1.,fino)); }
+ gl_FragColor=vec4(longe(c),1.); }`;
+const LISO_F = NF + `void main(){ vec3 n=normalize(vN), V=normalize(cameraPosition-vP); vec3 b=pintura(pow(vC,vec3(1./2.2))*1.12+.015,n,V); gl_FragColor=vec4(longe(noite(b,n)),1.); }`;
+const CALCADA_F = NF + `void main(){ vec3 V=normalize(cameraPosition-vP); vec2 g=abs(fract(vU/2.3)-.5), w=fwidth(vU/2.3); float j=max(smoothstep(.485-w.x,.485,g.x),smoothstep(.485-w.y,.485,g.y))*(1.-smoothstep(.2,.6,max(w.x,w.y))); vec3 b=pintura(vec3(.34,.325,.32)*(.86+.28*h21(floor(vU/2.3+.5))),vec3(0.,1.,0.),V); b*=1.-.45*j; gl_FragColor=vec4(longe(noite(b,vec3(0.,1.,0.))*.86),1.); }`;
+const ASFALTO_F = NF + `void main(){ vec3 V=normalize(cameraPosition-vP); vec2 q=vP.xz; float m=texture2D(uTinta,q*.0105).g*.62+texture2D(uTinta,q*.033+.3).g*.38, p=texture2D(uTinta,q*.07).r; vec3 b=vec3(.205,.195,.200)*(1.+(p-.5)*.55+(texture2D(uTinta,q*.3).r-.5)*.30); vec3 c=noite(b,vec3(0.,1.,0.))*.80;
+ float m2=texture2D(uTinta,q*.0135).g*.8+texture2D(uTinta,q*.05+.3).g*.2, poca=smoothstep(.605,.617,m2), umido=smoothstep(.50,.60,m2)*(1.-poca); float fr=pow(1.-max(V.y,0.),2.2); vec3 ref=mix(vec3(.13,.24,.32),vec3(.050,.085,.135),clamp(V.y*1.1,0.,1.)); float jl=texture2D(uTinta,q*vec2(.05,.012)+.2).g; ref+=vec3(.70,.42,.17)*smoothstep(.55,.75,jl)*.45; ref+=vec3(.55,.75,.85)*smoothstep(.605,.609,m2)*(1.-smoothstep(.612,.622,m2))*.12; c*=1.-.30*umido; c+=vec3(.16,.12,.08)*umido*fr*.5; c=mix(c,ref,poca*(.72+.25*fr)); c+=vec3(.20,.17,.13)*fr*.20;
+ vec3 d=uChefe.xyz-vP; float l=length(d); c+=uChefeCor*pow(max(1.-l/uChefe.w,0.),2.)*(.25+.5*poca); gl_FragColor=vec4(longe(c),1.); }`;
+function ceuNoite(T, sem) {
+  const W = 2048, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, H); [[0, '#0c1830'], [0.4, '#12283f'], [0.75, '#1f4356'], [1, '#2b5866']].forEach(([p, k]) => g.addColorStop(p, k)); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  for (let i = 0; i < 160; i++) { x.fillStyle = 'rgba(120,170,190,.022)'; x.fillRect(hh(i, 1, sem) * W - 80, hh(i, 2, sem) * H, 160 + hh(i, 3, sem) * 260, 14 + hh(i, 4, sem) * 40); }
+  for (let k = 0; k < 3; k++) { let p = -20; while (p < W) { const w = 26 + hh(p, k, sem) * 62, h = 90 + hh(p, k + 5, sem) * (230 - k * 45), y = H - h; x.fillStyle = ['#1c3d52', '#15303f', '#0f2230'][k]; x.fillRect(p, y, w, h); if (hh(p, 6, sem) < 0.4) x.fillRect(p + w * 0.2, y - 16, w * 0.6, 16); if (hh(p, 7, sem) < 0.3) { x.fillRect(p + w / 2 - 1, y - 46, 2, 46); x.fillStyle = '#ff5a5a'; x.fillRect(p + w / 2 - 1.5, y - 48, 3, 3); }
+    for (let yy = y + 8; yy < H; yy += 9) for (let xx = p + 5; xx < p + w - 6; xx += 8) if (hh(xx, yy, sem + k) < 0.2) { x.fillStyle = hh(xx, yy, 3) < 0.75 ? 'rgba(240,190,110,.75)' : 'rgba(130,215,225,.7)'; x.fillRect(xx, yy, 3, 4); } p += w * (0.8 + hh(p, 9, sem) * 0.5); } }
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = 1000; return t;
+}
+const TUBOS = ['#35f0e6', '#ff45d0', '#35f0e6', '#ff5aa8', '#a86bff'].map(hex);
+export function criar(T, cena, sem, G, minha, novo = false) {
   const TR = gerarTrajeto(sem), CW = CID.CW, CH = CID.CH;
   const [tAlb, tEmi] = texJanelas(T, sem % 1000); minha(tAlb); minha(tEmi);
   const asf = minha(texAsfalto(T)); asf.repeat.set(500, 500);
-  const matPredio = minha(new T.MeshLambertMaterial({ map: tAlb, emissiveMap: tEmi, emissive: 0xffffff, emissiveIntensity: 1.15, vertexColors: true }));   // parede escura, só as janelas acesas
+  let matPredio = minha(new T.MeshLambertMaterial({ map: tAlb, emissiveMap: tEmi, emissive: 0xffffff, emissiveIntensity: 1.15, vertexColors: true }));   // parede escura, só as janelas acesas
   const [tV, tVE] = texVidro(T); minha(tV); minha(tVE);
-  const matVidro = minha(new T.MeshLambertMaterial({ map: tV, emissiveMap: tVE, emissive: 0xffffff, emissiveIntensity: 0.9, vertexColors: true }));
-  const matLiso = minha(new T.MeshLambertMaterial({ vertexColors: true }));
+  let matVidro = minha(new T.MeshLambertMaterial({ map: tV, emissiveMap: tVE, emissive: 0xffffff, emissiveIntensity: 0.9, vertexColors: true }));
+  let matLiso = minha(new T.MeshLambertMaterial({ vertexColors: true }));
   const matLuz = minha(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
   const matBrilho = minha(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, opacity: 0.22, blending: T.AdditiveBlending, depthWrite: false }));
   const matPoca = minha(new T.MeshBasicMaterial({ map: minha(texPoca(T)), transparent: true, opacity: 0.4, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false, side: 2, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
@@ -236,6 +269,15 @@ export function criar(T, cena, sem, G, minha) {
   ceu.material.map.repeat.set(3, 1); ceu.renderOrder = -10; ceu.position.y = G + 330; cena.add(ceu);
   cena.background = new T.Color(0x060a18);
 
+  let U = null, matCalcada = null, matHalo = null;
+  if (novo) {
+    U = { uTinta: { value: minha(texTinta(T)) }, uG: { value: G }, uT: { value: 0 }, uChefe: { value: new T.Vector4(0, -999, 0, 1) }, uChefeCor: { value: new T.Vector3() } };
+    const sh = (f, ex = {}) => minha(new T.ShaderMaterial({ uniforms: { ...U, ...ex }, vertexShader: NV, fragmentShader: f }));
+    matPredio = sh(FACHADA_F, { uTipo: { value: 0 } }); matVidro = sh(FACHADA_F, { uTipo: { value: 1 } }); matLiso = sh(LISO_F); matCalcada = sh(CALCADA_F);
+    matHalo = minha(new T.MeshBasicMaterial({ map: matPoca.map, vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false, side: 2, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    chao.material = sh(ASFALTO_F.replace('attribute vec3 color', '')); chao.geometry.setAttribute('color', new T.Float32BufferAttribute(new Array(12).fill(1), 3));
+    ceu.material.map = minha(ceuNoite(T, sem % 777)); ceu.material.map.repeat.set(2, 1); cena.background = new T.Color(0x16303f); matPoca.opacity = 0.5;
+  }
   // distância de um ponto até a rua mais perto (descontada a meia largura dela), olhando o trajeto entre sA e sB
   function folgaDaRua(x, z, sA, sB) {
     let m = 1e9;
@@ -244,7 +286,7 @@ export function criar(T, cena, sem, G, minha) {
   }
   const pedacos = new Map();
   function montarTrecho(k) {
-    const M = { p: Montador(), l: Montador(), z: Montador(), b: Montador(), poca: Montador(), f: Montador(), v: Montador() };
+    const M = { p: Montador(), l: Montador(), z: Montador(), b: Montador(), poca: Montador(), f: Montador(), v: Montador(), c: Montador(), h: Montador() };
     const A = TR.nos[k], B = TR.nos[k + 1], len = Math.hypot(B[0] - A[0], B[1] - A[1]), d = [(B[0] - A[0]) / len, (B[1] - A[1]) / len];
     const meia = TR.meias[k], sA = TR.segS[k] - 160, sB = (TR.segS[k + 1] || TR.n) + 160;
     for (const m of Object.values(M)) m.ref(A[0], A[1], d[0], d[1]);
@@ -253,6 +295,7 @@ export function criar(T, cena, sem, G, minha) {
     const off = meia + CID.CALC;
     const folgaLocal = (x, z) => folgaDaRua(A[0] + d[0] * x - d[1] * z, A[1] + d[1] * x + d[0] * z, sA, sB);
     for (const s of [-1, 1]) M.l.caixa(0, len, G, G + 0.35, s > 0 ? meia : -off, s > 0 ? off : -meia, hex('#3c3e46'));
+    if (novo) for (const s of [-1, 1]) { const a = s > 0 ? meia : -off - 3, b = s > 0 ? off + 3 : -meia, y = G + 0.37; M.c.planoUV([[0, y, b], [len, y, b], [len, y, a], [0, y, a]], [[0, b], [len, b], [len, a], [0, a]], [1, 1, 1]); }
     // prédios dos dois lados, um colado no outro
     for (const s of [-1, 1]) {
       let u = 2;
@@ -283,11 +326,15 @@ export function criar(T, cena, sem, G, minha) {
       const x0 = len - 4, x1 = len + 26 + ri(1) * 10, z0 = fora > 0 ? off + 2 : -off - 32, z1 = z0 + 30;
       if (folgaLocal((x0 + x1) / 2, (z0 + z1) / 2) > 10) predioSolto(M, x0, x1, z0, z1, ri, true);
     }
+    if (novo) for (const lg of [0, 46]) for (const s of [-1, 1]) for (let q = 0; q < 3; q++) {   // segunda fileira: tampa o vazio atrás das esquinas
+      const ri = n => hh(k * 7 + q, 733 + s + lg, n + sem % 77), x0 = len * (q / 3) + ri(1) * 6, x1 = x0 + 20 + ri(2) * 12, z0 = s > 0 ? off + 42 + lg + ri(3) * 10 : -off - 72 - lg - ri(3) * 10, z1 = z0 + 28;
+      if (Math.min(folgaLocal(x0, z0), folgaLocal(x1, z1), folgaLocal(x0, z1), folgaLocal(x1, z0), folgaLocal((x0 + x1) / 2, (z0 + z1) / 2)) > 14) predioSolto(M, x0, x1, z0, z1, ri, true);
+    }
     rua(M, k, len, meia, lateral);
     destrocos(M, k, len, meia);
     const g = new T.Group();
     const por = (m, mat) => { if (!m.vazio()) g.add(new T.Mesh(minha(m.geo(T)), mat)); };
-    por(M.p, matPredio); por(M.v, matVidro); por(M.l, matLiso); por(M.z, matLuz); por(M.b, matBrilho); por(M.poca, matPoca); por(M.f, matFaixa);
+    por(M.p, matPredio); por(M.v, matVidro); por(M.l, matLiso); por(M.z, matLuz); por(M.b, matBrilho); por(M.poca, matPoca); por(M.f, matFaixa); if (novo) { por(M.c, matCalcada); por(M.h, matHalo); }
     cena.add(g); pedacos.set(k, g);
   }
   // prédio com fachada pra rua (s = lado), de u0 a u1 ao longo da rua
@@ -316,7 +363,7 @@ export function criar(T, cena, sem, G, minha) {
     else if (ri(17) < 0.4) { M.l.caixa(cx - 0.15, cx + 0.15, yt + 1.1, yt + 12, cz - 0.15, cz + 0.15, hex('#55585e')); M.z.caixa(cx - 0.3, cx + 0.3, yt + 12, yt + 12.6, cz - 0.3, cz + 0.3, hex('#ff2a2a')); }
     const fora = -s, em = (a0, a1, y0, y1, d0, d1, c, mm = M.z) => mm.caixa(a0, a1, y0, y1, Math.min(zr + fora * d0, zr + fora * d1), Math.max(zr + fora * d0, zr + fora * d1), c);
     for (let q = u0 + 1; q < u1 - 3; q += 5.2) { const c = LOJA[Math.floor(hh(q * 10, k, 3) * LOJA.length)]; if (hh(q, k, 4) < 0.8) em(q, q + 4, yb + 0.3, yb + 2.9, 0.21, 0.26, c.map(x => x * (0.55 + hh(q, k, 5) * 0.4))); }
-    if (ri(18) < 0.55) { const t0 = u0 + 0.5, t1 = Math.min(u1 - 0.5, t0 + 5 + ri(19) * 8); em(t0, t1, yb + 3.0, yb + 3.5, 0.2, 2.2, TOLDOS[Math.floor(ri(20) * TOLDOS.length)], M.l); }
+    if (ri(18) < 0.55) { const t0 = u0 + 0.5, t1 = Math.min(u1 - 0.5, t0 + 5 + ri(19) * 8); const ct = TOLDOS[Math.floor(ri(20) * TOLDOS.length)]; if (!novo) em(t0, t1, yb + 3.0, yb + 3.5, 0.2, 2.2, ct, M.l); else { const nl = Math.max(3, Math.round((t1 - t0) / 0.9)), P = (a, y, d) => [a, y, zr + fora * d]; for (let e = 0; e < nl; e++) { const a = t0 + (t1 - t0) * e / nl, b = t0 + (t1 - t0) * (e + 1) / nl, k = e % 2 ? ct.map(v => v * 0.55) : ct.map(v => Math.min(1, v * 1.7)), pts = [P(a, yb + 2.7, 2.6), P(b, yb + 2.7, 2.6), P(b, yb + 4.3, 0.15), P(a, yb + 4.3, 0.15)]; M.l.quad(fora > 0 ? pts : [pts[1], pts[0], pts[3], pts[2]], [k, k, k, k]); em(a, b, yb + 2.35, yb + 2.7, 2.55, 2.6, k, M.l); } } }
     if (andares > 7 && ri(21) < 0.35 && u1 - u0 > 9) {
       const e0 = u0 + 1 + ri(22) * (u1 - u0 - 9), e1 = e0 + 7, topo = Math.min(andares - 1, 20);
       for (let f = 2; f < topo; f += 2) { const y = yb + 3.8 + f * CH; em(e0, e1, y, y + 0.22, 0.2, 1.8, hex('#14151a'), M.l); em(e0, e1, y + 1.1, y + 1.2, 1.7, 1.8, hex('#14151a'), M.l); }
@@ -336,7 +383,14 @@ export function criar(T, cena, sem, G, minha) {
         }
       }
     }
-    if (ri(23) < 0.25) {
+    if (novo && ri(23) < 0.42) {   // neon: tubo em volta da placa, com brilho contido na parede
+      const c = TUBOS[Math.floor(ri(25) * TUBOS.length)], alto = ri(28) < 0.6, y0 = yb + (alto ? 4.6 : 3.7) + ri(26) * 3, hN = alto ? 5.5 + ri(27) * 4 : 1.4, wN = alto ? 1.5 : 5, q = u0 + 0.8 + ri(24) * Math.max(0.1, u1 - u0 - wN - 1.6), t = 0.13, y1 = y0 + hN, q1 = q + wN, d0 = 0.5, d1 = 0.72;
+      em(q - 0.25, q1 + 0.25, y0 - 0.25, y1 + 0.25, 0.1, 0.5, hex('#16181f'), M.l);
+      em(q, q1, y0, y0 + t, d0, d1, c); em(q, q1, y1 - t, y1, d0, d1, c); em(q, q + t, y0, y1, d0, d1, c); em(q1 - t, q1, y0, y1, d0, d1, c);
+      const m0 = 0.42; if (alto) { em(q + m0, q + m0 + t, y0 + hN * 0.18, y0 + hN * 0.82, d0, d1, c); em(q + m0, q1 - m0, y0 + hN * 0.82 - t, y0 + hN * 0.82, d0, d1, c); em(q1 - m0 - t, q1 - m0, y0 + hN * 0.5, y0 + hN * 0.82, d0, d1, c); } else for (let e = 0; e < 2; e++) em(q + 0.5, q1 - 0.5 - e * 1.2, y0 + 0.42 + e * 0.38, y0 + 0.42 + e * 0.38 + t, d0, d1, c);
+      const zz = zr + fora * 0.78, cm = (q + q1) / 2, ym = (y0 + y1) / 2, a = wN / 2 + 3, b = hN / 2 + 3; M.h.planoUV([[cm - a, ym - b, zz], [cm + a, ym - b, zz], [cm + a, ym + b, zz], [cm - a, ym + b, zz]], [[0, 0], [1, 0], [1, 1], [0, 1]], c.map(v => v * 0.55), [0, 0, fora]);
+      const rz = s * (s > 0 ? 1 : 1), zc = s * (off - 7); M.h.planoUV([[cm - 3, G + 0.07, zc + 7], [cm + 3, G + 0.07, zc + 7], [cm + 3, G + 0.07, zc - 7], [cm - 3, G + 0.07, zc - 7]], [[0, 0], [1, 0], [1, 1], [0, 1]], c.map(v => v * 0.22));   // reflexo na rua molhada
+    } else if (!novo && ri(23) < 0.25) {
       const q = u0 + 1.5 + ri(24) * (u1 - u0 - 3), c = NEON[Math.floor(ri(25) * NEON.length)], y0 = yb + 5 + ri(26) * 6, y1 = y0 + 5 + ri(27) * 5;
       em(q - 0.25, q + 0.25, y0 - 0.3, y1 + 0.3, 0.2, 2.9, hex('#101014'), M.l);
       em(q - 0.32, q + 0.32, y0, y1, 0.5, 2.6, c, M.l);
@@ -362,7 +416,8 @@ export function criar(T, cena, sem, G, minha) {
       M.l.caixa(u - 0.18, u + 0.18, G, G + 9, pz - 0.18, pz + 0.18, hex('#2c2f36'));
       M.l.caixa(u - 0.12, u + 0.12, G + 8.8, G + 9.1, Math.min(pz, az), Math.max(pz, az), hex('#2c2f36'));
       M.z.caixa(u - 0.45, u + 0.45, G + 8.45, G + 8.8, az - 0.45, az + 0.45, hex('#ffe2a0'));
-      const r2 = 6; M.poca.plano([[u - r2, y + 0.02, az + r2], [u + r2, y + 0.02, az + r2], [u + r2, y + 0.02, az - r2], [u - r2, y + 0.02, az - r2]], [1, 1, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+      if (novo) { const A = [1, 0.50, 0.16], h = (r1, r3, k, dz = 0) => M.h.planoUV([[u - r1, y + 0.03, az + dz + r3], [u + r1, y + 0.03, az + dz + r3], [u + r1, y + 0.03, az + dz - r3], [u - r1, y + 0.03, az + dz - r3]], [[0, 0], [1, 0], [1, 1], [0, 1]], A.map(v => v * k)); h(8, 8, 0.34); h(11, 1.1, 0.42); const hb = 2.1, yl = G + 8.4; M.h.planoUV([[u, yl - hb, az - hb], [u, yl - hb, az + hb], [u, yl + hb, az + hb], [u, yl + hb, az - hb]], [[0, 0], [1, 0], [1, 1], [0, 1]], A.map(v => v * 0.8), [1, 0, 0]); }
+      const r2 = novo ? 3 : 6; M.poca.plano([[u - r2, y + 0.02, az + r2], [u + r2, y + 0.02, az + r2], [u + r2, y + 0.02, az - r2], [u - r2, y + 0.02, az - r2]], [1, 1, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
     }
   }
   // carros abandonados de porta aberta, ônibus tombado, caminhão engavetado (alguns pegando fogo)
@@ -372,7 +427,7 @@ export function criar(T, cena, sem, G, minha) {
     for (let i = 0; i < n; i++) {
       const r = q => hh(k * 13 + i, 43, q + sem % 53);
       const u = 14 + r(1) * (len - 28), lado = r(2) < 0.5 ? -1 : 1, z = lado * (meia - 2.5 - r(3) * 3), a = (r(4) - 0.5) * 1.4 + (r(5) < 0.3 ? Math.PI / 2 : 0), tipo = r(6);
-      M.l.push(u, z, a); M.z.push(u, z, a); M.b.push(u, z, a);
+      M.l.push(u, z, a); M.z.push(u, z, a); M.b.push(u, z, a); M.h.push(u, z, a);
       const cor = r(7) < 0.35 ? QUEIMADO : CARROS[Math.floor(r(8) * CARROS.length)], y = G;
       if (tipo < 0.62) {   // carro
         M.l.caixa(-2.2, 2.2, y + 0.35, y + 1.2, -0.95, 0.95, cor);
@@ -381,21 +436,22 @@ export function criar(T, cena, sem, G, minha) {
         if (r(9) < 0.75) { const sd = r(10) < 0.5 ? 1 : -1; M.l.push(0.4, 0.95 * sd, sd * (0.7 + r(11) * 0.6)); M.l.caixa(-1.4, 0, y + 0.4, y + 1.8, -0.06, 0.06, cor); M.l.pop(); }   // porta aberta
         if (r(12) < 0.4) M.l.caixa(1.9, 2.6, y + 1.0, y + 1.25, -0.9, 0.9, cor);
       } else if (tipo < 0.82) {   // ônibus tombado de lado
-        const c = r(13) < 0.5 ? hex('#b8902a') : hex('#c8ccd0');
+        const c = r(13) < 0.5 ? hex('#b8902a') : hex('#8d9298');
         M.l.caixa(-6, 6, y, y + 2.9, -1.5, 1.5, c);
         M.l.caixa(-5.6, 5.2, y + 0.9, y + 2.2, 1.5, 1.55, VIDRO);
         M.l.caixa(-5.6, 5.2, y + 2.9, y + 2.95, -1.0, 1.0, VIDRO);
         for (const wx of [-4, 4]) M.l.caixa(wx - 0.6, wx + 0.6, y + 0.6, y + 2.3, -1.9, -1.5, PNEU);
       } else {   // caminhão engavetado
         M.l.caixa(-1.4, 1.4, y + 0.4, y + 3.2, -1.3, 1.3, cor); M.l.caixa(0.4, 1.4, y + 2.0, y + 3.0, -1.2, 1.2, VIDRO);
-        M.l.push(-1.6, 0, 0.5 * (r(14) < 0.5 ? 1 : -1)); M.l.caixa(-8.5, 0, y + 0.6, y + 3.8, -1.4, 1.4, hex('#8a8a86')); M.l.pop();
+        M.l.push(-1.6, 0, 0.5 * (r(14) < 0.5 ? 1 : -1)); M.l.caixa(-8.5, 0, y + 0.6, y + 3.8, -1.4, 1.4, hex('#66675f')); M.l.pop();
       }
-      if (r(15) < 0.3) { M.z.caixa(-0.8, 0.8, y + 1.2, y + 2.0, -0.6, 0.6, hex('#ff8a2a')); M.b.caixa(-2.2, 2.2, y + 0.8, y + 4.5, -1.8, 1.8, hex('#ff6a1a')); }   // fogo
-      M.l.pop(); M.z.pop(); M.b.pop();
+      if (r(15) < 0.3) { M.z.caixa(-0.8, 0.8, y + 1.2, y + 2.0, -0.6, 0.6, hex('#ff8a2a')); if (!novo) M.b.caixa(-2.2, 2.2, y + 0.8, y + 4.5, -1.8, 1.8, hex('#ff6a1a')); else { const L = [[0, 0], [1, 0], [1, 1], [0, 1]]; for (const [h, w, c] of [[5.2, 3.2, [1, 0.32, 0.06]], [2.8, 1.5, [1, 0.72, 0.25]]]) { M.h.planoUV([[-w, y + 0.4, 0], [w, y + 0.4, 0], [w, y + 0.4 + h, 0], [-w, y + 0.4 + h, 0]], L, c, [0, 0, 1]); M.h.planoUV([[0, y + 0.4, -w], [0, y + 0.4, w], [0, y + 0.4 + h, w], [0, y + 0.4 + h, -w]], L, c, [1, 0, 0]); } M.h.planoUV([[-6, y + 0.06, 6], [6, y + 0.06, 6], [6, y + 0.06, -6], [-6, y + 0.06, -6]], L, [0.7, 0.24, 0.05]); } }   // fogo
+      M.l.pop(); M.z.pop(); M.b.pop(); M.h.pop();
     }
   }
   const segDe = s => { let k = 0; while (k < TR.segS.length - 1 && TR.segS[k + 1] <= s) k++; return k; };
-  function atualizar(s) {
+  function atualizar(s, tempo) {
+    if (U && tempo != null) U.uT.value = tempo % 1000;
     const k0 = segDe(Math.max(0, s - CID.ATRAS)), k1 = segDe(s + CID.FRENTE);
     let montou = 0;
     for (let k = k0; k <= k1; k++) if (!pedacos.has(k) && montou < 1) { montarTrecho(k); montou++; }
@@ -404,7 +460,7 @@ export function criar(T, cena, sem, G, minha) {
   const fr = s => { const i = Math.max(0, Math.min(TR.n - 2, Math.floor(s))), k = Math.max(0, Math.min(1, s - i)); return [TR.X[i] + (TR.X[i + 1] - TR.X[i]) * k, TR.Z[i] + (TR.Z[i + 1] - TR.Z[i]) * k, TR.TX[i], TR.TZ[i]]; };
   for (let k = 0; k <= segDe(TR.S0 + CID.FRENTE); k++) montarTrecho(k);
   return {
-    S0: TR.S0, ceu, atualizar, fr,
+    ...(novo ? { arte: 2, U } : {}), S0: TR.S0, ceu, atualizar, fr,
     ponto(s, x, d) { const [px, pz, tx, tz] = fr(s + d); return [px - tz * x, pz + tx * x, Math.atan2(-tx, -tz)]; },
     curvatura(s) { const [, , a, b] = fr(s - 6), [, , c, d] = fr(s + 6); return Math.atan2(a * d - b * c, a * c + b * d) / 12; },
     meia: s => TR.HW[Math.max(0, Math.min(TR.n - 1, Math.floor(s)))],

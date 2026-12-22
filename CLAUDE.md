@@ -82,6 +82,12 @@
   em cima da sua nave, nome em cima dos amigos, e os amigos voam um pouco à frente (antes ficavam uma nave dentro da outra).
 - Perseguição: cidade a 106 de velocidade (era 125, "rápido demais"). Chefão sobe e passa POR CIMA dos arcos (`porCima`; gomos via `gomoAqui`).
   Qualidade automática: se o celular não acompanha, a resolução 3D cai pra 80% e depois 60% (`medirQuadro`).
+- ARTE NOVA da perseguição (dez/2026, pelas 3 referências do Lucas): `art3d.js` (motor comum: blocos lapidados `pedra` com quina iluminada, sombra de
+  verdade do sol, textura de pincelada `texTinta`, shader por tipo de superfície, contorno de tinta `contornar`), `mundo3d.js` (Cânion e Fiorde; usa o MESMO
+  trajeto/arcos do canion3d.js, então a jogabilidade não muda; montagem aos pedaços por quadro, acelera se atrasar) e `cidade3d.js` com `novo=true`
+  (fachada com janelas desenhadas no shader, neon em tubo, rua molhada, postes âmbar). Só liga nos links `?recorte=` (ou `?arte=2`); `?arte=1` mostra a antiga.
+  Cores desses shaders são escritas direto como aparecem na tela. Na arte nova a tela fica mais nítida (`nitidezDaTela`, até 3,6 pixels por unidade).
+  O pacote do three sai de `fonte/three-entry.js` (esbuild, three 0.187). Teste local: `__rs.PS.travarQualidade(1)`.
 - `public/estudo/` (fonte em `estudo-fonte/estudo.js`, empacotar com esbuild + three): ESTUDO DE ARTE fora do jogo, pra o Lucas escolher
   o rumo visual: o mesmo cânion em "Realista" e "Refinado" (regra única de luz, paleta fechada, HUD com a fonte Chakra Petch).
 - Testes: `__rs.pular(n)` vai pra etapa n, `__rs.dar('escudo')` dá item, `__rs.matarChefe()` derruba o chefão (só teste local).
