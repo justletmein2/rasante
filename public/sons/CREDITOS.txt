@@ -10,3 +10,7 @@ Todos os originais são de domínio público (CC0 1.0): uso livre, sem obrigaç�
 - Almitory - Air Woosh Move - https://opengameart.org/content/air-woosh-move
 
 As misturas finais foram feitas por fonte/sons/montar.py.
+
+Alternativas em public/sons/op (fonte/sons/opcoes.py): a maior parte é sintetizada por código; usam também, em CC0:
+- Kenney, rubberduck e bart (acima)
+- bosslevelaudio - Starship Take Off - https://opengameart.org/content/starship-take-off

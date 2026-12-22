@@ -1,0 +1,72 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Rasante: escolher os sons da transição</title>
+<style>
+@font-face{font-family:Chakra;src:url(chakra-600.woff2);font-weight:600}@font-face{font-family:Chakra;src:url(chakra-700.woff2);font-weight:700}
+*{box-sizing:border-box}body{margin:0;background:#13122a;color:#fbf1dc;font:600 16px/1.4 Chakra,system-ui,sans-serif;padding-bottom:92px}
+#topo{position:sticky;top:0;z-index:2;background:#07060f;border-bottom:2px solid #ff8a2a}canvas{display:block;width:100%;height:38vh;object-fit:contain}
+#agora{position:absolute;left:12px;bottom:8px;background:#07060fcc;padding:2px 8px;font-size:14px}#agora:empty{display:none}
+main{max-width:640px;margin:auto;padding:16px 14px}h1{font-size:22px;line-height:1.2;margin:0 0 6px}p{margin:0 0 14px;color:#c9c3d8;text-wrap:pretty}
+h2{font-size:18px;margin:26px 0 2px}h2+p{font-size:14px;margin-bottom:8px}
+.op{display:flex;gap:8px;margin:6px 0}.op button{min-height:48px;border:1.5px solid #4a4870;background:#201e40;color:inherit;font:inherit;border-radius:4px;cursor:pointer}
+.op .t{flex:1;text-align:left;padding:6px 12px}.op .t b{display:inline-block;width:1.4em;color:#ffb04a}.op .e{width:108px}.op.sim .e{background:#ff8a2a;border-color:#ff8a2a;color:#1c1022}.op.toca .t{border-color:#ffb04a}
+button:focus-visible{outline:3px solid #8fd8e8;outline-offset:2px}
+#pe{position:fixed;left:0;right:0;bottom:0;background:#07060f;border-top:2px solid #4a4870;padding:10px 14px;display:flex;gap:10px;justify-content:center}#pe button{flex:1;max-width:310px;min-height:52px;font:700 16px Chakra,system-ui;border:0;border-radius:4px;cursor:pointer;background:#ff8a2a;color:#1c1022}#pe #ver{background:#3a7de0;color:#fff}
+#txt{width:100%;height:9em;margin-top:18px;background:#201e40;color:inherit;border:1.5px solid #4a4870;font:14px monospace;padding:10px}
+</style>
+<div id="topo"><canvas id="c"></canvas><div id="agora" aria-live="polite"></div></div>
+<main><h1>Sons da transição</h1><p>Toque numa opção pra ouvir junto com a cena. Marque as que gostou, veja a transição inteira e copie a escolha pra me mandar.</p>
+<section><h2>Transição inteira em cada estilo</h2><p>Bom pra começar: ouça os quatro e veja qual combina mais.</p><div id="est"></div></section><div id="lista"></div><textarea id="txt" readonly hidden aria-label="Sua escolha"></textarea></main>
+<div id="pe"><button id="ver">Ver com a minha escolha</button><button id="cop">Copiar escolha</button></div>
+<script type="module">
+import * as N3 from '../js/nave3d.js'; import * as CB from '../js/cabine.js';
+const $ = i => document.getElementById(i), EST = { a: 'Jato de verdade', b: 'Nave espacial', c: 'Cinema', d: 'Fliperama' };
+// movimento: nome, quando acontece, descrição de cada opção, som atual, [cena, começo, fim da amostra, segundo do som]
+const MOV = {
+  virada: ['Virada', 'a nave gira pro lado, no começo da entrada', { a: 'Turbina passando de um lado pro outro', b: 'Pulso de energia', c: 'Batida funda com eco', d: 'Bipe que sobe e desce' }, ['tchunf1', 'swoosh'], ['entra', 1.8, 3.2, 2.12]],
+  mergulho: ['Mergulho', 'a nave despenca', { a: 'Turbina acelerando e assobiando', b: 'Zunido que vai descendo', c: 'Tensão que cresce até o fundo', d: 'Assobio de queda de arcade' }, ['mergulho'], ['entra', 2.1, 4.2, 2.4]],
+  nuvem: ['Nuvem', 'furando a nuvem (toca na descida e na subida)', { a: 'Ar e umidade batendo no vidro', b: 'Chiado brilhante de energia', c: 'Sopro grande e aberto', d: 'Chiado curto de 16 bits' }, ['nuvem'], ['entra', 2.8, 4.4, 3.1]],
+  puxada: ['Puxada', 'o tranco no fundo do mergulho', { a: 'Lataria sofrendo e turbina no máximo', b: 'Baque elétrico e motor subindo', c: 'Pancada de trailer de filme', d: 'Explosão curta e bipe subindo' }, ['puxada'], ['entra', 3.7, 4.79, 4.05]],
+  vao: ['Entrando no vão', 'as paredes fechando, começo da saída', { a: 'Turbina pulsando nas paredes', b: 'Motor subindo em degraus', c: 'Batidas cada vez mais rápidas', d: 'Notas subindo rápido' }, ['entravao'], ['sai', 0, 1.1, 0]],
+  raspao: ['Raspão', 'a asa raspando em câmera lenta', { a: 'Metal rasgando com pancadas', b: 'Faíscas elétricas', c: 'Metal lento e grave, com eco', d: 'Chiado picotado' }, ['raspa'], ['sai', 0.95, 2.4, 1.05]],
+  escapa: ['Escapada', 'a nave passa pela câmera e sai do vão', { a: 'Jato passando por você', b: 'Nave passando por você', c: 'Estouro e jato com eco', d: 'Zunido passando, 16 bits' }, ['escapa'], ['sai', 2.2, 3.3, 2.33]],
+  subida: ['Arrancada', 'câmera na asa, subindo de volta', { a: 'Pós-combustor de caça', b: 'Motor de energia subindo de tom', c: 'Acorde épico com batida', d: 'Escala subindo' }, ['arranca'], ['sai', 6.6, 10.05, 6.65]],
+  motor: ['Motor de fundo', 'fica tocando a cena toda, mais baixo', { a: 'Turbina', b: 'Zumbido de energia', c: 'Ronco grave', d: 'Motor de arcade' }, ['motor'], ['entra', 0, 4.79, 0]],
+};
+const esc = Object.fromEntries(Object.keys(MOV).map(m => [m, null])); try { Object.assign(esc, JSON.parse(localStorage.getItem('rs_sons_op') || '{}')); } catch {}
+let ac = null, G = null, vivos = []; const buf = {};
+function liga() { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); G = ac.createDynamicsCompressor(); G.threshold.value = -10; G.ratio.value = 5; G.connect(ac.destination); } if (ac.state !== 'running') ac.resume(); }
+const arq = n => n.includes('_') ? '../sons/op/' + n + '.mp3' : '../sons/' + n + '.mp3', nomes = (m, o) => o === 'x' ? MOV[m][3] : [m + '_' + o];
+const baixa = n => buf[n] || (buf[n] = fetch(arq(n)).then(r => { if (!r.ok) throw Error(n); return r.arrayBuffer(); }).then(d => new Promise((ok, no) => ac.decodeAudioData(d, ok, no))));
+function cala() { vivos.forEach(s => { try { s.stop(); } catch {} }); vivos = []; }
+function solta(b, quando, vol, motor, dur) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g); g.connect(G); if (motor) { s.loop = true; s.loopStart = 0.5; s.loopEnd = 4.5; s.playbackRate.setValueAtTime(0.95, quando); s.playbackRate.linearRampToValueAtTime(1.35, quando + dur * 0.85); g.gain.setValueAtTime(0, quando); g.gain.linearRampToValueAtTime(vol, quando + 0.15); g.gain.setValueAtTime(vol, quando + dur - 0.3); g.gain.linearRampToValueAtTime(0, quando + dur); s.start(quando, 0.5); s.stop(quando + dur); } else s.start(quando); vivos.push(s); }
+// toca um trecho da cena com uma lista de [segundo, som, volume]
+let filme = null, vez = 0;
+async function passa(trechos, rotulo) {   // trechos: [{ tipo, de, ate, sons, motor }]
+  liga(); cala(); filme = null; const eu = ++vez; $('agora').textContent = 'carregando…'; let B;
+  try { B = await Promise.all(trechos.map(async q => ({ s: await Promise.all(q.sons.map(async ([t, n, v]) => [t, await baixa(n), v])), m: q.motor && await Promise.all(q.motor.map(baixa)) }))); } catch { if (eu === vez) $('agora').textContent = 'Não carregou. Toque de novo.'; return; }
+  if (eu !== vez) return; const t0 = ac.currentTime + 0.12; let t = t0; const F = [];
+  trechos.forEach((q, i) => { const d = q.ate - q.de; B[i].s.forEach(([s, b, v]) => solta(b, t + Math.max(0, s - q.de), v)); if (B[i].m) B[i].m.forEach(b => solta(b, t, q.volMotor || 0.35, true, d)); F.push({ ...q, ini: t, fim: t + d }); t += d; });
+  filme = { F, fim: t }; $('agora').textContent = rotulo;
+}
+const DE = 2.1, SU = 6.6;
+const inteira = e => { const s = (m, o) => nomes(m, e[m] || 'x').map(n => [o, n, m === 'motor' ? 0.35 : 0.85]); return [{ tipo: 'entra', de: 1.2, ate: 4.79, motor: nomes('motor', e.motor || 'x'), sons: [...s('virada', DE + .02), ...s('mergulho', DE + .3), ...s('nuvem', DE + 1), ...s('puxada', DE + 1.95)] }, { tipo: 'sai', de: 0, ate: 3.3, motor: nomes('motor', e.motor || 'x'), sons: [...s('vao', 0), ...s('raspao', 1.05), ...s('escapa', 2.33)] }, { tipo: 'sai', de: SU, ate: 10.05, motor: nomes('motor', e.motor || 'x'), sons: [...s('subida', SU + .05), ...s('nuvem', SU + 1.2)] }]; };
+function bot(cl, html, f) { const b = document.createElement('button'); b.className = cl; b.append(...html); b.onclick = f; return b; }
+const forte = t => { const b = document.createElement('b'); b.textContent = t; return b; };
+function pinta() { document.querySelectorAll('.op[data-m]').forEach(o => { const s = esc[o.dataset.m] === o.dataset.o; o.classList.toggle('sim', s); const e = o.querySelector('.e'); e.textContent = s ? 'Escolhido' : 'Gostei'; e.setAttribute('aria-pressed', s); }); try { localStorage.setItem('rs_sons_op', JSON.stringify(esc)); } catch {} }
+for (const k in EST) { const d = document.createElement('div'); d.className = 'op'; d.append(bot('t', [forte(k.toUpperCase()), EST[k]], () => passa(inteira(Object.fromEntries(Object.keys(MOV).map(m => [m, k]))), EST[k])), bot('e', ['Usar todos'], () => { for (const m in MOV) esc[m] = k; pinta(); })); $('est').append(d); }
+for (const m in MOV) {
+  const [nome, quando, ops, , [tipo, de, ate, em]] = MOV[m], s = document.createElement('section'), h = document.createElement('h2'), p = document.createElement('p'); h.textContent = nome; p.textContent = quando; s.append(h, p);
+  for (const o of ['a', 'b', 'c', 'd', 'x']) { const d = document.createElement('div'); d.className = 'op'; d.dataset.m = m; d.dataset.o = o; const rot = o === 'x' ? 'O som que está no jogo hoje' : ops[o];
+    d.append(bot('t', [forte(o === 'x' ? '–' : o.toUpperCase()), rot], () => { document.querySelectorAll('.toca').forEach(q => q.classList.remove('toca')); d.classList.add('toca'); passa([m === 'motor' ? { tipo, de, ate, sons: [], motor: nomes(m, o), volMotor: 0.8 } : { tipo, de, ate: ate, sons: nomes(m, o).map(n => [em, n, 0.95]) }], nome + ': ' + rot); }), bot('e', ['Gostei'], () => { esc[m] = esc[m] === o ? null : o; pinta(); })); s.append(d); }
+  $('lista').append(s);
+}
+pinta(); $('ver').onclick = () => passa(inteira(esc), 'Sua escolha');
+$('cop').onclick = async () => { const t = 'Sons da transição:\n' + Object.keys(MOV).map(m => MOV[m][0] + ': ' + (esc[m] === 'x' ? 'o atual' : esc[m] ? esc[m].toUpperCase() : 'nenhum')).join('\n'); $('txt').hidden = false; $('txt').value = t; try { await navigator.clipboard.writeText(t); $('cop').textContent = 'Copiado!'; } catch { $('txt').focus(); $('txt').select(); $('cop').textContent = 'Copie do quadro'; } setTimeout(() => { $('cop').textContent = 'Copiar escolha'; }, 2500); };
+// a cena de verdade, igual à do jogo
+const c = $('c'), W = 192, H = 288, n = 2.4; c.width = W * n; c.height = H * n; const x = c.getContext('2d'); x.scale(n, n); window.__s = { passa, get filme() { return filme; }, buf, esc };
+try {
+  N3.carregar('jatoa', '../modelos/jato_a2.glb'); while (!N3.pronto('jatoa')) await new Promise(r => setTimeout(r, 50));
+  window.ok = await CB.preparar({ tema: 3, fora: true, chao: null, pilotos: [{ look: { tipo: 'pessoa' }, vis: { pend1: 'dados', pend2: 'pinheiro', mimo: 'pato' }, kit: { m3d: 'jatoa', cor: '#e8762c', cor2: '#fff', vis: {} } }] });
+  CB.desenhar(x, 'entra', 0.5, 0.5, W, H, n);
+  (function q() { requestAnimationFrame(q); if (!filme || document.hidden) return; const t = ac.currentTime; if (t >= filme.fim) { filme = null; $('agora').textContent = ''; return; } const f = filme.F.find(f => t < f.fim); CB.desenhar(x, f.tipo, f.de + Math.max(0, t - f.ini), performance.now() / 1000, W, H, n); })();
+} catch (e) { console.error(e); window.ok = false; }
+</script></html>
