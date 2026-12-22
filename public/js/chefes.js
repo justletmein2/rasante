@@ -93,7 +93,7 @@ const GOMOS = 10;
 export function gomos(tau, W, H) { const L = []; for (let i = 1; i <= GOMOS; i++) L.push(cabecaSerpente(tau - i * 0.17, W, H)); return L; }
 export const maeAberta = tau => tau > 4 && ((tau - 4) % 7) >= 4.5;
 const maeTorres = (tau, x, y) => { const L = []; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + tau * 0.8; L.push([x + Math.cos(a) * 25, y + Math.sin(a) * 12, a]); } return L; };
-const tufaoLaser = tau => { if (tau < 3) return 0; const { ph } = fasesTufao(tau - 3); return ph >= 6.8 && ph < 8 ? 2 : ph >= 5.8 && ph < 6.8 ? 1 : 0; };
+export const tufaoLaser = tau => { if (tau < 3) return 0; const { ph } = fasesTufao(tau - 3); return ph >= 6.8 && ph < 8 ? 2 : ph >= 5.8 && ph < 6.8 ? 1 : 0; };
 
 // ---------- tiros (chamado a cada 0,25 s do chefão: k = número do passo) ----------
 // raiva = chefão com menos da metade da vida: atira mais e mais rápido

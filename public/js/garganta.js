@@ -79,7 +79,7 @@ void main(){ vec3 V=normalize(cameraPosition-vP); float dist=length(cameraPositi
  c=mix(c,uAr*vec3(.90,.95,.95),uArK*.62*(1.-exp(-max(dist-62.,0.)*.0062))); gl_FragColor=vec4(joelho(c),1.); }`;
 
 let dadosRio = null;
-function texRio(T) {
+export function texRio(T) {
   const W = 512, H = 1024;
   if (!dadosRio) {
     const nova = f => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); f(x); return x.getImageData(0, 0, W, H).data; };

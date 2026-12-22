@@ -187,3 +187,22 @@ body.trocados #btnGiro { left: auto; right: 10px; }
 #dica h2 { margin: 0 0 8px; }
 #dica #dicaTxt { font-size: 13px; line-height: 1.4; text-align: left; margin-bottom: 10px; }
 #dica #dicaTxt p { margin: 0 0 7px; }
+
+/* ---------- painel do jogo na arte nova (vista de cima em 3D) ---------- */
+@font-face { font-family: Chakra; font-weight: 700; src: url(estudo/chakra-700.woff2) format('woff2'); font-display: swap; }
+body.hd #hud { --t: #16142a; font-family: Chakra, sans-serif; font-weight: 700; }
+body.hd #pts { font-size: 24px; line-height: 1; letter-spacing: 0; color: #fff4dc; text-shadow: 0 2px 0 var(--t), 2px 0 0 var(--t), -2px 0 0 var(--t), 0 -2px 0 var(--t), 0 3px 6px #16142a88; font-variant-numeric: tabular-nums; }
+body.hd #hudEu { gap: 4px; padding-left: 4px; }
+body.hd #vidas img { width: 24px; height: 24px; margin: -2px -1px -2px -3px; image-rendering: auto; filter: drop-shadow(0 1px 1px #16142a); }
+body.hd #bombas { gap: 3px; } body.hd #bombas i { width: 13px; height: 13px; border: 0; border-radius: 0; background: #ff4a3c; font: 700 9px Chakra; clip-path: polygon(25% 0, 100% 0, 75% 100%, 0 100%); }
+body.hd #arma { display: flex; align-items: center; gap: 3px; font-size: 13px; text-shadow: 0 1px 0 var(--t), 1px 0 0 var(--t), -1px 0 0 var(--t), 0 -1px 0 var(--t); opacity: 1; }
+body.hd #arma u { width: 12px; height: 8px; background: #16142acc; clip-path: polygon(30% 0, 100% 0, 70% 100%, 0 100%); } body.hd #arma u.on { background: currentColor; }
+body.hd #btnSairJogo, body.hd .miniBtn { width: 36px; height: 36px; border: 0; border-radius: 0; background: #16142ad9; color: #fbe3bf; font: 700 16px Chakra; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+body.hd .mate { border: 0; border-left: 4px solid; border-radius: 0; background: #16142ad9; font: 700 11px Chakra; text-shadow: none; }
+body.hd .ef { border: 0; border-radius: 0; font: 700 10px Chakra; padding: 2px 8px; text-shadow: none; clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); }
+body.hd #btnBomba, body.hd #btnGiro { width: 64px; height: 68px; border: 0; border-radius: 0; box-shadow: none; opacity: .88; font-family: Chakra; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+body.hd #btnBomba { background: linear-gradient(160deg, #ff7a5c, #ff4a3c 48%, #c22a3a 49%, #a81f38); } body.hd #btnGiro { background: conic-gradient(#16142acc var(--cd, 0%), transparent 0), linear-gradient(160deg, #6fd0f0, #3aa6dc 48%, #2478b8 49%, #1c62a0); }
+body.hd #btnBomba b, body.hd #btnGiro b { font-size: 28px; text-shadow: 0 2px 0 #16142a88; } body.hd #btnBomba.vazio { opacity: .4; }
+body.hd #btnBomba span { right: 0; left: 0; top: auto; bottom: 8px; margin: auto; width: max-content; background: none; border: 0; padding: 0; font: 700 12px Chakra; color: #fff4dc; } body.hd #btnBomba b { transform: translateY(-5px); }
+body.hd #banner { font: 700 26px Chakra; letter-spacing: 1px; text-shadow: none; color: #fff4dc; padding: 12px 0; border: 0; background: #16142ae6; box-shadow: inset 0 3px 0 #ff7a2a, inset 0 -3px 0 #ff7a2a; }
+body.hd #banner small { font: 700 14px Chakra; color: #ffb878; letter-spacing: 0; } body.hd #banner.alerta { color: #ff6a5a; box-shadow: inset 0 3px 0 #ff4a3c, inset 0 -3px 0 #ff4a3c; } body.hd #contagem { font-family: Chakra; }

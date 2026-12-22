@@ -149,3 +149,13 @@
   vértices e nós `Bocal` (onde sai a chama). `NOVOS` no jogo.js escolhe os arquivos.
 - CUIDADO ao testar dano aqui: sem placa de vídeo o jogo roda a 1-2 quadros/s, o `dt` é limitado e os tiros "ficam pra trás"; pra medir acerto, pule o `ren.render`.
 
+## Vista de cima em 3D (dez/2026, EM TESTE: só com `?visao=2`; `&paisagem=arquipelago|canion|fiorde|cidade|vulcao` começa direto nela)
+
+- `public/js/cima3d.js`: desenha a vista de cima inteira em three.js com a MESMA câmera (camera.js) e as MESMAS alturas/posições (arte.js, `gerarPedacoHD(..., soDados)`), então
+  nenhuma regra muda. Relevo = patamares com parede lapidada tirados do contorno das alturas (`montarTrecho`), paletas em `PAIS`, enfeites que não mudam regra em `enfeitar`,
+  água/lava com distância da margem, sombra do sol, objetos e inimigos carimbados (InstancedMesh), explosões de bolas lapidadas, nuvens que clareiam perto da sua nave.
+- `desenharCima` (jogo.js) monta a lista do quadro e desenha por cima, em 2D, tiros, itens, escudo, faíscas (`public/js/tiros2d.js`). Peças dos chefões vêm do próprio chefes.js (`CF.usar3D` coletando).
+- Modelos: `fonte/naves/inimigos.py` (inimigos e chefões novos `*2.glb`) e `fonte/cenario/mapa.py` (palmeiras, rochas, prédios...), depois `fonte/cenario/empacotar.py` junta tudo em
+  `public/modelos/cima.bin` (as pastas mapa/ e inim/ são só intermediárias, fora do git). Painel novo: `body.hd` no fim do style.css.
+- Falta: vitrine do menu, porta-aviões e pilotos 3D (o Lucas quer os bonequinhos por último); medir FPS em celular de verdade antes de ligar pra todos.
+

@@ -575,7 +575,9 @@ function cidadeHD(u, v, s) {
   return hash2(iu >> 1, iv >> 1, s + 73) > 0.95 ? CID.ar : hash2(iu, iv, s + 74) > 0.985 ? CID.janelinha : pal[0];
 }
 // pedaço de chão em alta: (W + 2M) x CH no plano, desenhado Q vezes maior. x do canvas = (x do plano + M) * Q
-export function gerarPedacoHD(k, semente, tema, W, CH, M, Q) {
+export const alturaDoChao = altura;
+export const sorteio = hash2;
+export function gerarPedacoHD(k, semente, tema, W, CH, M, Q, soDados = false) {
   const T = TEMAS_RGB[tema];
   const LW = W + 2 * M, GW = LW + 3, GH = CH + 3;
   const wy0 = (k + 1) * CH;
@@ -585,10 +587,10 @@ export function gerarPedacoHD(k, semente, tema, W, CH, M, Q) {
     const gx = fx + 1, gy = fy + 1, ix = Math.floor(gx), iy = Math.floor(gy), tx = gx - ix, ty = gy - iy, b = iy * GW + ix;
     return (hs[b] * (1 - tx) + hs[b + 1] * tx) * (1 - ty) + (hs[b + GW] * (1 - tx) + hs[b + GW + 1] * tx) * ty;
   };
-  const cw = Math.round(LW * Q), chh = Math.round(CH * Q);
+  const cw = soDados ? 1 : Math.round(LW * Q), chh = soDados ? 1 : Math.round(CH * Q);
   const [c, x] = tela(cw, chh);
   const id = x.createImageData(cw, chh), D = id.data;
-  for (let py = 0; py < chh; py++) {
+  if (!soDados) for (let py = 0; py < chh; py++) {
     const fy = py / Q, wy = wy0 - fy;
     for (let px = 0; px < cw; px++) {
       const fx = px / Q, u = fx - M, h = H_(fx, fy);
@@ -651,7 +653,7 @@ export function gerarPedacoHD(k, semente, tema, W, CH, M, Q) {
     const i = 20 + Math.floor(hash2(k, q, semente + 21) * (W - 40)), j = 20 + Math.floor(hash2(q, k, semente + 22) * (CH - 40));
     if (hs[(j + 1) * GW + i + M + 1] < T.mar - 0.07 && (tema === 0 || tema === 2 || tema === 3)) spots.push({ x: i, j, tipo: 'barco' });
   }
-  return { c, agua: [], spots, props, wy0, M, Q };
+  return { c, agua: [], spots, props, wy0, M, Q, hs, GW, GH, dados: soDados };
 }
 
 // ---------- nuvens ----------

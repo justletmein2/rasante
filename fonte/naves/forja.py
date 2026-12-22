@@ -18,7 +18,7 @@ class Nave:
     def em(s, p=(0, 0, 0), R=None, k=1):   # daqui pra frente, tudo é feito nesse lugar/ângulo
         s.M = np.eye(4); s.M[:3, :3] = (np.eye(3) if R is None else R) * k; s.M[:3, 3] = p; return s
     def pts(s, v): return np.asarray(v, float) @ s.M[:3, :3].T + s.M[:3, 3]
-    def peca(s, mat, v, f=None, bis=.03, no='corpo', seg=1):   # f=None: casco convexo dos pontos
+    def peca(s, mat, v, f=None, bis=.03, no='corpo', seg=1, cima=False):   # f=None: casco convexo dos pontos
         for lado in ((1, -1) if s.esp else (1,)):
             w = s.pts(v) * V(lado, 1, 1); bm = bmesh.new(); vs = [bm.verts.new(p) for p in w]
             if f is None: bmesh.ops.convex_hull(bm, input=vs); bmesh.ops.delete(bm, geom=[q for q in bm.verts if not q.link_faces], context='VERTS')
@@ -33,6 +33,7 @@ class Nave:
             else: novas = set()
             # faces compridas ganham cortes, pra sombra de contato ter onde morar
             tri = bmesh.ops.triangulate(bm, faces=list(bm.faces)); mapa = tri.get('face_map', {}) if isinstance(tri, dict) else {}
+            if cima: bmesh.ops.reverse_faces(bm, faces=[q for q in bm.faces if q.normal.y < 0])
             bm.normal_update(); T = []
             quina = {id(q) for q in novas if q.is_valid}
             for q in bm.faces: orig = mapa.get(q); q.calc_area() > 1e-7 and T.append(([tuple(l.co) for l in q.verts], tuple(q.normal), 1 if (id(q) in quina or (orig is not None and orig.is_valid and id(orig) in quina)) else 0))
@@ -79,7 +80,7 @@ class Nave:
                 w = d @ n
                 if w < .1: continue
                 h = arv.ray_cast(o, Vector(d), ao_r); t += w; c += w * (1 if h[0] is None else (h[3] / ao_r) * .7)
-            cache[k] = c / t; return c / t
+            cache[k] = c / t if t else 1.0; return cache[k]
         nos = {}
         for no, mat, T in s.P:
             pr = nos.setdefault(no, {}).setdefault(mat, [[], [], []]); m = np.mean([np.mean(t[0], 0) for t in T], 0); r = .93 + .12 * ((abs(np.sin(m @ V(12.9, 78.2, 37.7))) * 43758.5) % 1); br = MAT[mat][3] > 0
@@ -87,7 +88,8 @@ class Nave:
                 p = np.array(p); L = [np.linalg.norm(p[i] - p[(i + 1) % 3]) for i in range(3)]; i = int(np.argmax(L))
                 if L[i] > s.corte and nivel < 7 and not br: mm = (p[i] + p[(i + 1) % 3]) / 2; o = p[(i + 2) % 3]; poe([p[i], mm, o], n, q, nivel + 1); poe([mm, p[(i + 1) % 3], o], n, q, nivel + 1); return
                 for x in p: a = 1 if br or no in s.pivo else .30 + .70 * ao(x, n)**ao_k; pr[0].append(x); pr[1].append(n); pr[2].append([min(1, a * r * (1.0 if not q else 1.0)) * (1 if q or br else .86)] * 3)
-            for p, n, q in T: poe(p, np.array(n), q)
+            for p, n, q in T:
+                if abs(n[0]) + abs(n[1]) + abs(n[2]) > .5: poe(p, np.array(n), q)
         bin_, acc, bv, mats, meshes, nodes = b'', [], [], [], [], []; im = {}
         esc = max(np.abs(np.array(q[0])).max() for g in nos.values() for q in g.values()) / 32000
         def por(a, alvo, tipo, ct, mm=False, passo=0):

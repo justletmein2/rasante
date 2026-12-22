@@ -47,7 +47,7 @@ export function carregar(nome, url) {
       if (/^Pintura/.test(m.name)) { m.userData.base = m.color.clone(); pintura.push(m); }
       if (/^Escudo/.test(m.name)) { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; }
       if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.1) { m.userData.brilho = m.emissiveIntensity || 1; luzes.push(m); } });
-    const novo = nomeados.some(o => /^Bocal/.test(o.name)) || /mae2/.test(url), T_CH = /mae2/.test(url) ? 1.5 : 1;
+    const novo = nomeados.some(o => /^Bocal/.test(o.name)) || /2\.glb/.test(url), T_CH = /mae2/.test(url) ? 1.5 : 1;
     for (const m of pintura) prepararPintura(m, novo);
     if (novo) raiz.traverse(o => { if (o.isMesh && /^(Casco|Rubro|Cinza|Escuro|Placa|Azul|Ouro)/.test(o.material.name) && !o.material.userData.chapa) { o.material.userData.chapa = [o.scale.x === 1 && o.parent ? o.parent.scale.x : o.scale.x, T_CH]; chapear(o.material, ...o.material.userData.chapa); } });
     const tam = new T.Box3().setFromObject(raiz).getSize(new T.Vector3());

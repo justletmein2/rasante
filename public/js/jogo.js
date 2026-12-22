@@ -12,7 +12,9 @@ import * as N3 from './nave3d.js';
 const NOVOS = new URLSearchParams(location.search).get('arte') === '1' ? '' : '2';
 for (const [n, a] of [['naveb', 'nave_b'], ['jatoa', 'jato_a'], ['foguetec', 'foguete_c'], ['discob', 'disco_b'], ['droneb', 'drone_b'], ['monob', 'monomotor_b'], ['morcego', 'morcego']]) N3.carregar(n, `modelos/${a}${NOVOS}.glb`);
 N3.carregar('navec', 'modelos/nave_c.glb'); if (NOVOS) { N3.carregar('kamikaze', 'modelos/kamikaze.glb'); new FontFace('Chakra', 'url(estudo/chakra-700.woff2)').load().then(f => document.fonts.add(f)).catch(() => {}); }
-['fortaleza', 'tufao', 'serp_cabeca', 'serp_gomo', 'mae'].forEach(n => N3.carregar('c_' + n, `modelos/chefes/${n}${n === 'mae' ? NOVOS : ''}.glb`));
+['fortaleza', 'tufao', 'serp_cabeca', 'serp_gomo', 'mae'].forEach(n => N3.carregar('c_' + n, `modelos/chefes/${n}${n === 'mae' || new URLSearchParams(location.search).get('visao') === '2' ? NOVOS : ''}.glb`));
+import * as V3 from './cima3d.js';
+import * as T2 from './tiros2d.js';
 import * as NV from './nuvens.js';
 import * as A from './arte.js';
 import { criarMusica } from './musica.js';
@@ -39,6 +41,11 @@ const VEL = 24;                 // rolagem do chão (px/s)
 const RECORTES = { cidade: { tema: 3, etapa: 3 }, canion: { tema: 1, etapa: 4 }, fiorde: { tema: 2, etapa: 2 } }, RECORTE = RECORTES[PARAMS.get('recorte')] || null;
 // arte nova da perseguição (aprovada pelo Lucas em 22/12/2026): ligada pra todo mundo; ?arte=1 mostra a antiga
 const ARTE2 = PARAMS.get('arte') !== '1';
+// vista de cima em 3D (cima3d.js): em teste, só com ?visao=2
+const VISAO2 = PARAMS.get('visao') === '2', cimaHD = () => VISAO2 && V3.pronta();
+if (VISAO2) V3.preparar();
+// ?visao=2&paisagem=canion : começa direto naquela paisagem (só pra ver a arte)
+const PAISAGEM = VISAO2 ? { arquipelago: 0, canion: 1, fiorde: 2, cidade: 3, vulcao: 4 }[PARAMS.get('paisagem')] ?? null : null;
 const DUR = (rede.LOCAL && +PARAMS.get('dur')) || (RECORTE ? 7 : 96); // segundos até o chefão
 const ETAPAS = 4; // a campanha: uma etapa por chefão, depois vitória
 const ARMAS = ['laranja', 'azul', 'verde'];
@@ -201,8 +208,8 @@ function medirTela(q) {
   cv.style.imageRendering = q > C.CAM.Q ? 'auto' : '';
 }
 function nitidezDaTela() {
-  const q = camLigada() && PS.arte2() ? clamp((cv.clientWidth || W * 2) * Math.min(devicePixelRatio || 1, 3) / W, C.CAM.Q, 3.6) : C.CAM.Q;
-  if (Math.abs(q - QT) > 0.01) { medirTela(q); PS.setNitidez(q); }
+  const q = (camLigada() && PS.arte2()) || cimaHD() ? clamp((cv.clientWidth || W * 2) * Math.min(devicePixelRatio || 1, 3) / W, C.CAM.Q, 3.6) : C.CAM.Q;
+  if (Math.abs(q - QT) > 0.01) { medirTela(q); PS.setNitidez(q); V3.setNitidez(q); }
 }
 function ajustar() {
   const vw = innerWidth, vh = innerHeight;
@@ -388,7 +395,7 @@ function posBase(e, tau) {
 function chaoDe(cena, k) {
   let p = cena.pedacos.get(k);
   if (!p) {
-    p = A.gerarPedacoHD(k, cena.semente, cena.tema, W, CH, MARG, C.CAM.Q);
+    p = A.gerarPedacoHD(k, cena.semente, cena.tema, W, CH, MARG, C.CAM.Q, VISAO2);
     cena.pedacos.set(k, p);
     if (cena.onPedaco) cena.onPedaco(k, p);
     if (cena.pedacos.size > 14) { const menor = Math.min(...cena.pedacos.keys()); cena.pedacos.delete(menor); }
@@ -406,7 +413,8 @@ function desenharChao(cena, S, tempo) {
     const L0 = ant, L1 = C.linhaDoChao(Math.min(H, sy + passo)); ant = L1;
     if (!L0) continue;
     const yA = L0[0], larg = L0[1], wy = S + H - yA;
-    const k = Math.floor(wy / CH), p = chaoDe(cena, k), jj = (k + 1) * CH - wy;
+    const k = Math.floor(wy / CH), p = chaoDe(cena, k); if (p.dados) { p.dados = false; p.c = A.gerarPedacoHD(k, cena.semente, cena.tema, W, CH, MARG, C.CAM.Q).c; }
+    const jj = (k + 1) * CH - wy;
     const dy = Math.max(1 / Q, Math.abs((L1 ? L1[0] : yA) - yA));
     ctx.drawImage(p.c, (W / 2 - larg / 2 + MARG) * Q, jj * Q, larg * Q, Math.min(p.c.height - jj * Q, Math.max(1, dy * Q)), 0, sy, W, passo + 0.06);
   }
@@ -528,7 +536,7 @@ function novaPartida({ semente, inicio, online, ids, etapa = 1, clima = false })
 }
 function comecarEtapa(etapa, inicio) {
   J.etapa = etapa; J.inicio = inicio;
-  J.tema = RECORTE ? RECORTE.tema : A.temaDaEtapa(J.semente, etapa); faixaDe(J.tema); faixaDe('chefe_' + CF.chefeDaEtapa(etapa));
+  J.tema = RECORTE ? RECORTE.tema : PAISAGEM != null && !J.online ? PAISAGEM : A.temaDaEtapa(J.semente, etapa); faixaDe(J.tema); faixaDe('chefe_' + CF.chefeDaEtapa(etapa));
   J.facil = etapa === 1 && !J.clima;
   if (J.online && etapa === 1 && !jaFez('rs_treino')) setTimeout(() => { if (J && J.online) iniciarTreino(true); }, 50);
   J.roteiro = gerarRoteiro(J.semente, etapa, J.ids.length, J.facil);
@@ -1317,6 +1325,7 @@ function desenharJogo(dt) {
   // perseguição: cA = quanto da imagem 3D cobre a tela (0 = visão normal, 1 = só a cena 3D)
   const CK = camLigada() ? J.cam : null, cA = CK ? clamp(CK.k / 0.35, 0, 1) : 0;
   const vivos = ativos(t), p = J.p;
+  if (cA < 1 && cimaHD() && desenharCima(t, S, tempo, dt, vivos)) {} else
   if (cA < 1) {   // mundo 2D (fica de fora quando a cena 3D cobre a tela toda)
   desenharChao(J.cena, S, tempo);
   const nuvs = nuvensDaCena(J.cena, S), [, , yTopo] = faixaVisivel(S);
@@ -1512,9 +1521,9 @@ function desenharJogo(dt) {
         const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.45; ctx.lineWidth = B.forma === 'plasma' ? 2.5 : 1.6;
         ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 0.09, b.y - b.vy * 0.09); ctx.stroke(); ctx.globalAlpha = ga; ctx.globalCompositeOperation = go;
       }
-      const im = spriteBala(b.k || 'orbe'), t = B.tam * (B.forma === 'acido' ? pulso : 1);
+      const hd = cimaHD(), im = hd ? T2.inimigo(B.forma, B.cor) : spriteBala(b.k || 'orbe'), t = B.tam * (B.forma === 'acido' ? pulso : 1) * (hd ? 2.0 : 1);
       ctx.save(); ctx.translate(b.x, b.y);
-      if (B.forma === 'agulha') { ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2); ctx.drawImage(im, -t / 2, -t * 0.9, t, t * 1.8); }
+      if (B.forma === 'agulha') { ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2); hd ? ctx.drawImage(im, -t / 2, -t / 2, t, t) : ctx.drawImage(im, -t / 2, -t * 0.9, t, t * 1.8); }
       else { if (B.forma === 'plasma' || B.forma === 'losango') ctx.rotate(idade * (B.forma === 'plasma' ? 9 : 5)); ctx.drawImage(im, -t / 2, -t / 2, t, t); }
       ctx.restore(); ctx.imageSmoothingEnabled = sm;
     });
@@ -1538,13 +1547,68 @@ function desenharJogo(dt) {
   // barra de vida do chefão
   const chefe = vivos.find(e => e.tipo === 'chefe');
   if (chefe) {
+    if (cimaHD()) {
+      const v = clamp(vidaDe(chefe) / chefe.hp, 0, 1), x0 = 36, x1 = W - 36, y = H - 9, P = (a, b, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(a + 2.5, y); ctx.lineTo(b + 2.5, y); ctx.lineTo(b, y + 4); ctx.lineTo(a, y + 4); ctx.fill(); };
+      ctx.save(); ctx.fillStyle = '#16142a'; ctx.beginPath(); ctx.moveTo(x0 + 1.2, y - 1.2); ctx.lineTo(x1 + 4.6, y - 1.2); ctx.lineTo(x1 + 1, y + 5.2); ctx.lineTo(x0 - 2.4, y + 5.2); ctx.fill(); P(x0, x0 + (x1 - x0) * v, v < 0.5 ? '#ff4a3c' : '#ff7a2a'); ctx.fillStyle = '#ffffff55'; ctx.fillRect(x0 + 2.4, y + 0.3, (x1 - x0) * v, 0.8);
+      ctx.font = '700 8px Chakra, monospace'; ctx.textAlign = 'center'; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.strokeStyle = '#16142a'; const nm = CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(); ctx.strokeText(nm, W / 2, y - 4); ctx.fillStyle = '#fbe3bf'; ctx.fillText(nm, W / 2, y - 4); ctx.restore();
+    } else {
     const v = clamp(vidaDe(chefe) / chefe.hp, 0, 1); ctx.fillStyle = '#14161c'; ctx.fillRect(30, H - 7, W - 60, 4); ctx.fillStyle = '#e8344e'; ctx.fillRect(31, H - 6, (W - 62) * v, 2);
-    ctx.font = '8px Silkscreen, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2 + 0.5, H - 10.5); ctx.fillStyle = '#f3ead8'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2, H - 11);
+    ctx.font = '8px Silkscreen, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2 + 0.5, H - 10.5); ctx.fillStyle = '#f3ead8'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2, H - 11); }
   }
   ctx.restore();
   desenharFenda(t, tempo);
   if (J.fade > 0) { ctx.globalAlpha = J.fade; ctx.fillStyle = '#0b1226'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
 }
+// ---------- vista de cima em 3D: monta a lista do que existe agora, manda desenhar e põe tiros/itens por cima ----------
+const telaFalsa = document.createElement('canvas').getContext('2d');
+function angSuave(e, t) { if (e.tipo === 'chefe' || e.tipo === 'bomb' || e.tipo === 'heli') return 0; const u = t - e.t0, [x1, y1] = pos(e, u), [x2, y2] = pos(e, u + 0.08); return Math.atan2(x1 - x2, y2 - y1); }
+function desenharCima(t, S, tempo, dt, vivos) {
+  const p = J.p, agora = agoraMs(), ALT = C.CAM.ALT, pf = performance.now(), [wyA, wyB, topo] = faixaVisivel(S), voando = [], partes = [];
+  for (const e of vivos) {
+    if (e.x == null || (e.doChefe && J.mortos.has(e.doChefe))) continue; const fl = J.flash[e.id] > pf;
+    if (e.tipo === 'chefe') {
+      const rot = {}; if (!e.chefe || e.chefe === 'fortaleza') { [[-15, -1], [15, -1], [-5, -9], [5, -9]].forEach(([dx, dy], i) => { const [tx, ty] = alvoPara(e.id, i); rot['Torre' + i] = Math.PI / 2 - Math.atan2(ty - e.y - dy, tx - e.x - dx); }); partes.push({ parte: 'fortaleza', x: e.x, y: e.y, o: { flash: fl, rot } }); }
+      else { CF.usar3D((parte, x, y, o) => { partes.push({ parte, x, y, o }); return true; }); CF.desenhar(telaFalsa, e.chefe, e, t - e.t0, tempo, fl, W, H); CF.usar3D(chefe3D); }
+      continue;
+    }
+    if (e.y < topo - 20) continue; const a = angSuave(e, t), a2 = angSuave(e, t + 0.12); let d = Math.atan2(Math.sin(a2 - a), Math.cos(a2 - a)); voando.push({ tipo: e.tipo, x: e.x, y: e.y, ang: a, rola: clamp(d * 3 + Math.sin(a) * 0.25, -0.8, 0.8), flash: fl });
+  }
+  const chao = []; for (const g of J.chao.values()) { if (J.mortos.has(g.id) || g.y == null || g.y < topo || g.y > H + 14) continue; const [tx, ty] = alvoPara(g.id, 0); chao.push({ g, tipo: g.tipo, x: g.x, y: g.y, ang: g.ang, base: A.hash2(Math.floor(g.wx), Math.floor(g.wy), 11) < 0.45, mira: anguloPara(g.x, g.y, tx, ty), flash: J.flash[g.id] > pf }); }
+  for (const c of J.crateras) c.idade = (c.idade || 0) + dt;
+  const naves = []; for (const uid of J.ids) {
+    if (uid === J.eu) { const gir = agora < p.giroAte; naves.push({ uid, eu: true, kit: kitDe(uid), x: p.x, y: p.y, vivo: p.vivo, pisca: !gir && agora < p.inv && Math.floor(tempo * 14) % 2, bank: p.bank, giro: gir ? Math.max(0.001, 1 - (p.giroAte - agora) / (p.giroAte - p.giroIni)) : 0, giroDir: p.giroDir, mn: p.giroTipo, escudo: p.escudo, ala: agora < p.alaAte ? p.ala : null, furia: agora < p.furiaAte }); continue; }
+    const r = J.rem[uid]; if (!r || !r.v) continue; const dr = (LJ.MANOBRAS[r.mn] || LJ.MANOBRAS.giro).dur, gp = r.g && r.giroIni ? clamp((pf - r.giroIni) / dr, 0, 1) : 1; naves.push({ uid, kit: kitDe(uid), x: r.x, y: r.y, vivo: true, bank: r.bank, giro: gp < 1 ? Math.max(0.001, gp) : 0, giroDir: r.giroDir, mn: r.mn, escudo: r.es, ala: r.al ? [{ x: r.x - 16, y: r.y + 6 }, { x: r.x + 16, y: r.y + 6 }] : null, furia: r.fu });
+  }
+  const alvos = chao, zTiro = b => { let z = ALT; for (const g of alvos) { const d = b.y - g.y; if (d > -4 && d < 80 && Math.abs(g.x - b.x) < 15) z = Math.min(z, mistura(g.alt || 2, ALT, clamp(d / 80, 0, 1))); } return z; };
+  const misseis = []; for (const L of [J.balasRem, J.balas]) for (const b of L) if (b.tipo === 'm') misseis.push({ x: b.x, y: b.y, z: ALT, vx: b.vx, vy: b.vy });
+  const ok = V3.desenhar(ctx, { tema: J.cena.tema, semente: J.cena.semente, S, tempo, pedaco: k => chaoDe(J.cena, k), voando, chao, naves, partesChefe: partes, exps: J.part.filter(q => q.tipo === 'exp'), crateras: J.crateras, nuvens: nuvensDaCena(J.cena, S), eu: p.vivo ? p : { x: -999, y: -999 }, misseis });
+  if (!ok) return false;
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
+  const carimba = (im, x, y, z, w, h, ang = 0, a = 1) => { const [sx, sy, e] = C.proj(x, y, z); ctx.save(); ctx.globalAlpha *= a * (y < -10 ? clamp((y + 90) / 70, 0, 1) : 1); ctx.translate(sx, sy); ctx.scale(e, e * FY); if (ang) ctx.rotate(ang); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore(); };
+  // laser do Tufão e outros efeitos do chefão que não são peça 3D
+  for (const e of vivos) if (e.tipo === 'chefe' && e.chefe && e.chefe !== 'fortaleza' && e.x != null) { if (e.chefe !== 'tufao') { CF.usar3D(() => true); noPlano(e.x, e.y, ALT, () => CF.desenhar(ctx, e.chefe, e, t - e.t0, tempo, false, W, H)); CF.usar3D(chefe3D); continue; }
+    const l = CF.tufaoLaser(t - e.t0); if (!l) continue; const [x0, y0, k0] = C.proj(e.x, e.y + 19, ALT), [x1, y1, k1] = C.proj(e.x, H + 60, ALT), feixe = (r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x0 - r * k0, y0); ctx.lineTo(x0 + r * k0, y0); ctx.lineTo(x1 + r * k1, y1); ctx.lineTo(x1 - r * k1, y1); ctx.fill(); };
+    if (l === 1) { if (Math.floor(tempo * 12) % 2) feixe(0.6, '#ff5a4a'); LZ.ponto(ctx, x0, y0, 9 + 3 * Math.sin(tempo * 30), '#ff5a4a', 0.9); }
+    else { const p = 1 + 0.08 * Math.sin(tempo * 50); ctx.globalCompositeOperation = 'lighter'; feixe(11 * p, 'rgba(255,60,50,.22)'); feixe(8 * p, 'rgba(255,70,50,.35)'); ctx.globalCompositeOperation = 'source-over'; feixe(5.5, '#ff4a3c'); feixe(3.6 * p, '#ffb08a'); feixe(1.9, '#ffffff'); LZ.ponto(ctx, x0, y0, 17 * p, '#ff6a4a', 1); } }
+  // itens
+  for (const it of J.itens.values()) { const idade = (agora - it.nasceu) / 1000; if (idade > 11 && Math.floor(tempo * 8) % 2) continue; const I = A.ITENS[corItem(it)], q = 1 + Math.sin(tempo * 5) * 0.05, [sx, sy, e] = C.proj(it.x, it.y + Math.sin(tempo * 3) * 1.5, ALT); ctx.drawImage(T2.item(I), sx - 10 * e * q, sy - 10 * e * q, 20 * e * q, 20 * e * q); }
+  // rastros
+  for (const q of J.part) if (q.tipo === 'rastro') { const a = q.vida / q.max, [sx, sy, e] = C.proj(q.x, q.y, ALT); ctx.globalAlpha = a * (q.r === 'fumaca' ? 0.5 : 0.85); ctx.fillStyle = q.cor; ctx.beginPath(); ctx.arc(sx, sy, (q.r === 'fumaca' ? 1 + (1 - a) * 2.5 : q.r === 'arcoiris' ? 1.6 : 0.8) * e, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  // extras das naves: escudo, alas, fúria
+  for (const n of naves) { if (!n.vivo) continue; const [sx, sy, e] = C.proj(n.x, n.y, ALT), cor = corHex(n.uid);
+    if (n.ala) for (const a of n.ala) { const [ax, ay, k] = C.proj(a.x, a.y, ALT); LZ.ponto(ctx, ax, ay + 3 * k, 4 * k, '#ff9a3c', 0.8); ctx.fillStyle = '#16142a'; ctx.beginPath(); ctx.moveTo(ax, ay - 5 * k); ctx.lineTo(ax + 4.4 * k, ay + 3 * k); ctx.lineTo(ax - 4.4 * k, ay + 3 * k); ctx.fill(); ctx.fillStyle = cor; ctx.beginPath(); ctx.moveTo(ax, ay - 3.4 * k); ctx.lineTo(ax + 3 * k, ay + 2.1 * k); ctx.lineTo(ax - 3 * k, ay + 2.1 * k); ctx.fill(); }
+    if (n.furia) for (let i = 0; i < 4; i++) LZ.ponto(ctx, sx + (A.hash2(i, Math.floor(tempo * 14), 3) - 0.5) * 16 * e, sy + (6 + A.hash2(i, Math.floor(tempo * 14), 5) * 9) * e, 3 * e, i % 2 ? '#ff3d7f' : '#ffb347', 0.8);
+    if (n.escudo || (n.giro && n.mn === 'reflexo')) { const r = (n.mn === 'reflexo' && n.giro ? 18 : 12.5) * e, g = ctx.createRadialGradient(sx, sy, r * 0.55, sx, sy, r); g.addColorStop(0, 'rgba(90,220,255,0)'); g.addColorStop(0.85, 'rgba(90,220,255,.28)'); g.addColorStop(1, 'rgba(190,245,255,.85)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, r * (1 + 0.02 * Math.sin(tempo * 9)), 0, 7); ctx.fill(); }
+  }
+  // tiros nossos
+  const balas = (L, a) => { for (const b of L) { if (b.tipo === 'm') { LZ.ponto(ctx, ...C.proj(b.x - b.vx * 0.02, b.y - b.vy * 0.02, ALT).slice(0, 2), 4.5, '#5dff8a', 0.8 * a); continue; } const z = zTiro(b); if (b.tipo === 'z') carimba(T2.laser(), b.x, b.y, z, 5 + b.larg * 2.3, 36, 0, a); else carimba(T2.leque(), b.x, b.y, z, 6.4, 13.5, Math.atan2(b.vx, -b.vy), a); } };
+  balas(J.balasRem, 0.55); balas(J.balas, 1);
+  // faíscas
+  ctx.globalCompositeOperation = 'lighter'; for (const q of J.part) if (q.tipo === 'p') { const [sx, sy, e] = C.proj(q.x, q.y, ALT), a = clamp(q.vida / q.max * 1.6, 0, 1); ctx.globalAlpha = a; ctx.fillStyle = q.cor; ctx.beginPath(); ctx.arc(sx, sy, (0.5 + a * 0.45) * e, 0, 7); ctx.fill(); }
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = sm; return true;
+}
+const mistura = (a, b, k) => a + (b - a) * k;
 function angInim(e, t) {
   if (e.tipo === 'chefe' || e.tipo === 'bomb' || e.tipo === 'heli') return 0;
   const tau = t - e.t0, [x1, y1] = pos(e, tau), [x2, y2] = pos(e, tau + 0.06);
@@ -1695,7 +1759,11 @@ function desenharVitrine() {
 }
 
 // ---------- painel ----------
-let iconeVida = '';
+const icones = {};
+function iconeDaNave() {
+  const k = meuKit(), ch = k.m3d + k.cor; if (!cimaHD() || !k.m3d || !N3.pronto(k.m3d)) return k.img.toDataURL(); if (icones[ch]) return icones[ch];
+  const c = document.createElement('canvas'); c.width = c.height = 72; N3.desenhar(c.getContext('2d'), k.m3d, 36, 36, 78, { cor: k.cor, cor2: k.cor2, ...k.vis, cam: 20 }); return (icones[ch] = c.toDataURL());
+}
 function atualizarHud(forcar) {
   if (!J) return;
   const p = J.p;
@@ -1703,7 +1771,7 @@ function atualizarHud(forcar) {
   const kv = p.vidas + '|' + p.bombas + '|' + MEU_AVIAO.modelo + MEU_AVIAO.cor;
   if (forcar || $('vidas').dataset.k !== kv) {
     $('vidas').dataset.k = kv;
-    $('vidas').innerHTML = Array.from({ length: Math.max(0, p.vidas - (p.vivo ? 1 : 0)) }, () => `<img src="${meuKit().img.toDataURL()}" alt="">`).join('');
+    $('vidas').innerHTML = Array.from({ length: Math.max(0, p.vidas - (p.vivo ? 1 : 0)) }, () => `<img src="${iconeDaNave()}" alt="">`).join('');
     $('bombas').innerHTML = Array.from({ length: p.bombas }, () => '<i>B</i>').join('');
     $('nBomba').textContent = p.bombas;
     $('btnBomba').classList.toggle('vazio', p.bombas <= 0);
@@ -1713,7 +1781,8 @@ function atualizarHud(forcar) {
   if (ag < p.alaAte) efs.push(`<b class="ef al">ALAS ${Math.ceil((p.alaAte - ag) / 1000)}</b>`);
   if (ag < p.furiaAte) efs.push(`<b class="ef fu">FÚRIA ${Math.ceil((p.furiaAte - ag) / 1000)}</b>`);
   $('efeitos').innerHTML = efs.join('');
-  $('arma').textContent = `${NOME_ARMA[p.arma]} ${'▮'.repeat(p.nivel)}${'▯'.repeat(4 - p.nivel)}`;
+  if (cimaHD()) { document.body.classList.add('hd'); $('arma').innerHTML = `${NOME_ARMA[p.arma]} ${[1, 2, 3, 4].map(i => `<u class="${i <= p.nivel ? 'on' : ''}"></u>`).join('')}`; }
+  else $('arma').textContent = `${NOME_ARMA[p.arma]} ${'▮'.repeat(p.nivel)}${'▯'.repeat(4 - p.nivel)}`;
   $('arma').style.color = A.ITENS[p.arma].claro;
   if (J.online) {
     for (const uid of J.ids) {
@@ -1841,8 +1910,8 @@ let climaSolo = false;
 try { climaSolo = localStorage.getItem('rs_clima') === '1'; } catch {}
 function comecarSolo(treino) {
   M.code = null;
-  novaPartida({ semente: Math.floor(Math.random() * 1e9), inicio: Date.now() + 3200, online: false, clima: RECORTE ? false : climaSolo, ...(RECORTE ? { etapa: RECORTE.etapa } : {}) });
-  if (!RECORTE && (treino || !jaFez('rs_treino'))) iniciarTreino(false);
+  novaPartida({ semente: Math.floor(Math.random() * 1e9), inicio: Date.now() + 3200, online: false, clima: RECORTE ? false : climaSolo, ...(RECORTE ? { etapa: RECORTE.etapa } : PAISAGEM ? { etapa: 2 } : {}) });
+  if (!RECORTE && PAISAGEM == null && (treino || !jaFez('rs_treino'))) iniciarTreino(false);
 }
 // =====================================================================
 //                    TREINO (primeira vez) E DICAS
@@ -2223,7 +2292,7 @@ async function iniciar() {
 iniciar();
 
 // pra testes automáticos
-window.__rs = { esquivar, get HG() { return HG; }, abrirPorta, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
+window.__rs = { V3, esquivar, get HG() { return HG; }, abrirPorta, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
 if (RECORTE) {
   setTimeout(() => toast('RECORTE DE TESTE: toque em Decolar · perseguição ' + (RECORTE.tema === 1 ? 'no cânion' : RECORTE.tema === 2 ? 'no fiorde' : 'na cidade'), 7000), 1500);
   // diagnóstico no canto: versão e se o 3D ligou (se falhar, mostra o motivo)

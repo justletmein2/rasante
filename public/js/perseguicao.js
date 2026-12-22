@@ -261,7 +261,7 @@ function montarCena(d) {
   if (ren) { ren.shadowMap.enabled = arte2() && !!MAPA.sol; ren.shadowMap.type = 1; }
   tintas = [];
   boss = montarChefe(d.tipo);
-  if (arte2()) { if (boss.K) vestir(boss.K.raiz, boss.K.novo || d.tipo === 'mae' ? 0.7 : 1.4); if (boss.gomosK) boss.gomosK.forEach(g => vestir(g.raiz, 1.4)); if (d.tipo === 'serpente') for (const r of [boss.K, ...(boss.gomosK || [])]) if (r) r.raiz.traverse(o => { if (o.isMesh && !o.userData.contorno && !r.luzes.includes(o.material)) o.material.color.multiplyScalar(0.42); }); }
+  if (arte2()) { if (boss.K) vestir(boss.K.raiz, boss.K.novo || d.tipo === 'mae' ? 0.7 : 1.4); if (boss.gomosK) boss.gomosK.forEach(g => vestir(g.raiz, 1.4)); if (d.tipo === 'serpente') for (const r of [boss.K, ...(boss.gomosK || [])]) if (r && !r.novo) r.raiz.traverse(o => { if (o.isMesh && !o.userData.contorno && !r.luzes.includes(o.material)) o.material.color.multiplyScalar(0.42); }); }
   montarPools();
   naves.clear();
   for (const nv of d.naves) navePara(nv.uid, nv.kit);
