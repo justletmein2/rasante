@@ -1028,7 +1028,7 @@ function passoCorrida(t) {
   const uc = u - TR.ENTRA - TR.FASES[F.fase].corre; K.cine = K.on && (u < TR.ENTRA || uc > 0); K.uc = uc;
   if (K.on && u > TR.ENTRA && K.banF !== F.fase) { K.banF = F.fase; banner(`GERADOR ${F.fase + 1} DE 3`, 'arraste pros lados e pra cima/baixo', 2200); }
   if (uc > 0.45 && F.tiroF !== F.fase) { F.tiroF = F.fase; som('giro'); } if (uc > 1.7 && F.boomF !== F.fase) { F.boomF = F.fase; sn('explosao', 1); J.tremer = 0.8; }
-  if (K.on && somLigado) SN.ronco(audio(), 0.34, 0.95 + 0.16 * F.fase + (uc > 3.3 ? 0.3 : 0), 4200);
+  if (K.on && somLigado) SN.ronco(audio(), 0.34, 0.95 + 0.16 * F.fase + (uc > 3.3 ? 0.3 : 0), 4200, kitDe(J.eu).m3d);
   return K.on;
 }
 const sn = (nome, vol = 1, vel = 1) => { if (somLigado && !SN.tocar(audio(), nome, vol, vel)) som(nome === 'explosao' ? 'bomba' : 'giro'); };
@@ -1275,7 +1275,7 @@ function sonsDaCena(tipo, modo, u, feitos) {
   if (!somLigado || J.pausa) { patAnt = CB.patadas.n; return; } const a = audio(); if (!a) return;
   const v = CB.voo(modo, u), lenta = modo === 'aperto' && u > 1.05 && u < 2.33, fora = modo === 'aperto' || modo === 'subida', sobe = modo === 'subida' ? Math.sin(Math.PI * clamp(u / 3, 0, 1)) : 0, desce = modo === 'mergulho' ? clamp((u - 0.4) / 1.5, 0, 1) : 0;
   const some = modo === 'aperto' && u > 2.6 ? clamp((u - 2.6) / 0.6, 0, 1) : 0;   // a nave passou pela câmera e foi embora
-  SN.ronco(a, (fora ? 0.44 : 0.36 + 0.10 * desce) * (lenta ? 0.7 : 1) * (1 - 0.35 * Math.min(1, v.nev)) * (1 - 0.85 * some), lenta ? 0.55 : 0.9 + 0.5 * desce + 0.45 * sobe + (modo === 'aperto' ? 0.35 * (1 - some) : 0), lenta ? 900 : fora ? 5200 : 1300 + 1800 * desce);
+  SN.ronco(a, (fora ? 0.44 : 0.36 + 0.10 * desce) * (lenta ? 0.7 : 1) * (1 - 0.35 * Math.min(1, v.nev)) * (1 - 0.85 * some), lenta ? 0.55 : 0.9 + 0.5 * desce + 0.45 * sobe + (modo === 'aperto' ? 0.35 * (1 - some) : 0), lenta ? 1100 : fora ? 6000 : 2600 + 2400 * desce, kitDe(J.eu).m3d);
   SN.deixas(a, feitos, tipo, modo, u);
   if (CB.patadas.n !== patAnt) { patAnt = CB.patadas.n; SN.tocar(a, 'chaveiro', 0.35, 0.95 + Math.random() * 0.25); }
 }
