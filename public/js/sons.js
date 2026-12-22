@@ -5,7 +5,7 @@ const NOMES = ['motor', 'tchunf1', 'tchunf2', 'swoosh', 'nuvem', 'mergulho', 'pu
 // motor de fundo de cada nave: a turbina, b zumbido de energia, c ronco grave de foguete, d motor de arcade. [arquivo, afinação]
 const MOTOR = { jatoa: ['a', 1], naveb: ['a', 1], morcego: ['a', 1], discob: ['b', 1], droneb: ['b', 1.4], foguetec: ['c', 1], monob: ['d', 1] };
 export const motorDa = nave => MOTOR[nave] || MOTOR.jatoa;
-export const VOLUME = 1.0;   // volume geral das cenas
+export const VOLUME = 0.68;   // volume geral das cenas
 // [segundo dentro do trecho, som, volume, velocidade]
 export const DEIXAS = {
   fala: [],
