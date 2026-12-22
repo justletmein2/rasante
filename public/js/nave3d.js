@@ -6,6 +6,8 @@ const TAM = 224;              // pixels do quadradinho onde a nave é renderizad
 const VISTA = 5.2;            // meia-largura da vista (unidades do modelo)
 
 // diagnóstico (o recorte de teste mostra na tela): por que o 3D não ligou
+// peça de vários materiais vira grupo + filhos com o mesmo nome: só o grupo gira
+const raizDe = (o, re) => re.test(o.name) && !(o.parent && re.test(o.parent.name));
 export const diag = { erro: null, perdido: false };
 async function iniciar() {
   if (carregando) return carregando;
@@ -39,15 +41,17 @@ export function carregar(nome, url) {
     if (!/^torre/.test(nome)) raiz.position.sub(centro);   // 'torre*' gira em volta da origem do modelo (o pivô do canhão)
     const pivo = new T.Group(); pivo.add(raiz);
     const giros = [], nomeados = [];
-    raiz.traverse(o => { if (/^Giro/.test(o.name)) giros.push(o); if (o.name) nomeados.push(o); });
-    raiz.traverse(o => { if (/^Rotor/.test(o.name)) rotores.push(o); if (/^Prop/.test(o.name)) { o.userData.prop = true; rotores.push(o); } });
+    raiz.traverse(o => { if (raizDe(o, /^Giro/)) giros.push(o); if (o.name) nomeados.push(o); });
+    raiz.traverse(o => { if (raizDe(o, /^Rotor/)) rotores.push(o); if (raizDe(o, /^Prop/)) { o.userData.prop = true; rotores.push(o); } });
     raiz.traverse(o => { if (!o.isMesh) return; const m = o.material;
       if (/^Pintura/.test(m.name)) { m.userData.base = m.color.clone(); pintura.push(m); }
       if (/^Escudo/.test(m.name)) { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; }
       if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.1) { m.userData.brilho = m.emissiveIntensity || 1; luzes.push(m); } });
-    for (const m of pintura) prepararPintura(m);
+    const novo = nomeados.some(o => /^Bocal/.test(o.name)) || /mae2/.test(url), T_CH = /mae2/.test(url) ? 1.5 : 1;
+    for (const m of pintura) prepararPintura(m, novo);
+    if (novo) raiz.traverse(o => { if (o.isMesh && /^(Casco|Rubro|Cinza|Escuro|Placa|Azul|Ouro)/.test(o.material.name) && !o.material.userData.chapa) { o.material.userData.chapa = [o.scale.x === 1 && o.parent ? o.parent.scale.x : o.scale.x, T_CH]; chapear(o.material, ...o.material.userData.chapa); } });
     const tam = new T.Box3().setFromObject(raiz).getSize(new T.Vector3());
-    modelos[nome] = { larg: tam.x, raiz: pivo, pintura, luzes, rotores, giros, nomeados, ancoras: ancorasDe(raiz), extras: {} };
+    modelos[nome] = { larg: tam.x, raiz: pivo, pintura, luzes, rotores, giros, nomeados, ancoras: ancorasDe(raiz), extras: {}, novo };
   }, undefined, () => { modelos[nome] = false; }));
 }
 // ---------- extras do hangar: peça, emblema e pintura nas naves 3D ----------
@@ -109,24 +113,35 @@ function emblema(M, tipo) {
   for (const lado of [1, -1]) { const o = new T.Mesh(new T.PlaneGeometry(s, s), mat); o.rotation.x = -Math.PI / 2; o.position.set(A.emblema[0] * lado, A.emblema[1], A.emblema[2]); g.add(o); }
   return (M.extras[ch] = g);
 }
+// chapas: emendas finas e cada chapa num tom, calculadas na posição da peça (modelos novos, os que têm 'Bocal')
+const CHAPAS = `
+float hc(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5453);}
+vec2 chapa(vec3 q, vec3 n, float t){ vec3 a=abs(n); vec2 u=a.y>.6?q.xz:(a.x>a.z?q.zy:q.xy); vec2 g=vec2(1.25,.92)*t; float l=floor(u.y/g.y); u.x+=hc(vec2(l,3.))*g.x; vec2 c=floor(u/g), f=(u/g-c)*g; vec2 e=min(f,g-f); float d=min(e.x,e.y), w=max(fwidth(u.x),fwidth(u.y)); float r=(1.-smoothstep(.014*t,.014*t+w*1.3,d))*clamp(.05*t/w,0.,1.); return vec2(r,.90+.18*hc(c+l)); }
+`;
+function chapear(m, esc, t) {
+  m.onBeforeCompile = sh => { sh.uniforms.uEsc = { value: esc };
+    sh.vertexShader = 'uniform float uEsc; varying vec3 vQ, vNL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ = position * uEsc; vNL = normal;');
+    sh.fragmentShader = 'varying vec3 vQ, vNL;\n' + CHAPAS + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{ vec2 k = chapa(vQ, vNL, ${t.toFixed(2)}); diffuseColor.rgb *= k.y * (1. - .5 * k.x); }`); };
+  m.customProgramCacheKey = () => 'chapa' + t.toFixed(2);
+}
 // pintura: desenho calculado na própria posição de cada ponto da nave (não precisa de mapa de textura)
 const PADROES = { lisa: 0, listras: 1, xadrez: 2, camuflagem: 3, chamas: 4, estrelas: 5 };
-function prepararPintura(m) {
+function prepararPintura(m, novo) {
   const u = m.userData.u = { uPad: { value: 0 }, uCor2: { value: new T.Color(0xffffff) }, uInv: { value: new T.Matrix4() }, uMeia: { value: 3 }, uPiso: { value: 0 } };
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = 'uniform mat4 uInv;\nvarying vec3 vPL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPL = (uInv * modelMatrix * vec4(position, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform int uPad; uniform vec3 uCor2; uniform float uMeia; uniform float uPiso;\nvarying vec3 vPL;\nfloat hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      { vec3 q = vPL / uMeia * 3.0; vec3 c = diffuseColor.rgb;
+    sh.vertexShader = (novo ? 'varying vec3 vNL;\n' : '') + 'uniform mat4 uInv;\nvarying vec3 vPL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPL = (uInv * modelMatrix * vec4(position, 1.0)).xyz;' + (novo ? ' vNL = normal;' : ''));
+    sh.fragmentShader = (novo ? 'varying vec3 vNL;\n' + CHAPAS : '') + 'uniform int uPad; uniform vec3 uCor2; uniform float uMeia; uniform float uPiso;\nvarying vec3 vPL;\nfloat hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 q = vPL / uMeia * 3.0; vec3 c = diffuseColor.rgb; ${novo ? 'c /= max(vColor.rgb, vec3(.02));' : ''}
         if (uPad == 1) { float a = abs(q.x); if (a < 0.38 || (a > 0.62 && a < 0.82)) c = uCor2; }
         else if (uPad == 2) { if (mod(floor(q.x * 1.6) + floor(q.z * 1.6), 2.0) < 1.0) c = vec3(0.92); else c = vec3(0.08); }
         else if (uPad == 3) { float n = sin(q.x * 2.3 + sin(q.z * 1.7)) + sin(q.z * 2.9 + q.x * 1.1) + 0.6 * sin((q.x + q.z) * 4.1);
           c = n > 0.9 ? vec3(0.17,0.24,0.12) : n > -0.2 ? vec3(0.33,0.42,0.2) : n > -1.0 ? vec3(0.45,0.38,0.22) : vec3(0.22,0.2,0.14); }
         else if (uPad == 4) { float f = q.z + 0.45 * sin(q.x * 5.0) + 0.2 * sin(q.x * 11.0); if (f > 0.4) c = mix(vec3(1.0,0.85,0.2), vec3(0.95,0.18,0.05), clamp((f - 0.4) * 0.9, 0.0, 1.0)); }
         else if (uPad == 5) { c = vec3(0.07,0.1,0.28); vec2 cel = floor(q.xz * 3.0); if (hh(cel) > 0.82 && length(fract(q.xz * 3.0) - 0.5) < 0.16) c = vec3(1.0,0.97,0.8); }
-        diffuseColor.rgb = c; }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uPiso;');
+        ${novo ? 'vec2 k = chapa(vPL, vNL, 1.0); c *= k.y * (1. - .45 * k.x) * vColor.rgb;' : ''} diffuseColor.rgb = c; }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uPiso;');
   };
-  m.customProgramCacheKey = () => 'pintura3d';
+  m.customProgramCacheKey = () => 'pintura3d' + (novo ? 'n' : '');
 }
 export const pronto = nome => !!modelos[nome];
 export const largura = nome => modelos[nome] ? modelos[nome].larg : 0;   // largura do modelo (unidades)
@@ -174,16 +189,17 @@ export function clonar(nome) {
   const raiz = M.raiz.clone(true), pintura = [], luzes = [], rotores = [], giros = [], nomeados = [], foscos = [];
   raiz.traverse(o => {
     if (o.name) nomeados.push(o);
-    if (/^Giro/.test(o.name)) giros.push(o);
-    if (/^Rotor/.test(o.name)) rotores.push(o);
-    if (/^Prop/.test(o.name)) { o.userData.prop = true; rotores.push(o); }
+    if (raizDe(o, /^Giro/)) giros.push(o);
+    if (raizDe(o, /^Rotor/)) rotores.push(o);
+    if (raizDe(o, /^Prop/)) { o.userData.prop = true; rotores.push(o); }
     if (!o.isMesh) return;
     const velho = o.material, m = velho.clone(); o.material = m;
-    if (/^Pintura/.test(m.name)) { m.userData = {}; prepararPintura(m); pintura.push(m); }
+    if (/^Pintura/.test(m.name)) { m.userData = {}; prepararPintura(m, M.novo); pintura.push(m); }
+    else if (m.userData.chapa) chapear(m, ...m.userData.chapa);
     if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.1) { m.userData.brilho = m.emissiveIntensity || 1; luzes.push(m); }
     else if (m.emissive && !/^Pintura/.test(m.name)) foscos.push(m);
   });
-  return { raiz, pintura, luzes, rotores, giros, nomeados, larg: M.larg, meia: M.ancoras.meia, ancoras: M.ancoras, foscos };
+  return { raiz, pintura, luzes, rotores, giros, nomeados, larg: M.larg, meia: M.ancoras.meia, ancoras: M.ancoras, foscos, novo: M.novo, bocais: nomeados.filter(o => /^Bocal/.test(o.name)) };
 }
 // atualiza cor/pintura/hélices de um clone (chamar antes de renderizar)
 export function ajustarClone(K, o = {}) {

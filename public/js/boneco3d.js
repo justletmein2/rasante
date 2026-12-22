@@ -4,10 +4,10 @@ import { cor, contornar, FRAG0 } from './art3d.js';
 // material: [cor padrão, jeito de reagir à luz, quanto a superfície é lisa (0 = facetas, 1 = lisa)]
 const FOSCO = 0, PELE = 1, COURO = 2, METAL = 3, VIDRO = 4, PELO = 5, OLHO = 6, ACESO = 7;
 export const MATERIAIS = {
-  pele: ['#f0ae84', PELE, 0.80], corado: ['#ee8a72', PELE, 1], boca: ['#7a3436', PELE, 1], lingua: ['#ee7f8c', PELE, 1], cabelo: ['#6b3a26', PELO, 0.30], olho: ['#1d1626', OLHO, 1], olhoV: ['#d92e4d', OLHO, 1], brilho: ['#ffffff', ACESO, 1],
+  pele: ['#f0ae84', PELE, 0.80], corado: ['#ee8a72', PELE, 1], boca: ['#7a3436', PELE, 1], bocaEsc: ['#4a1c2a', FOSCO, 1], lingua: ['#f0697e', PELE, 0.8], linguaEsc: ['#b83d56', PELE, 1], cabelo: ['#6b3a26', PELO, 0.30], olho: ['#1d1626', OLHO, 1], olhoV: ['#d92e4d', OLHO, 1], brilho: ['#ffffff', ACESO, 1],
   couro: ['#8a4d2f', COURO, 0.35], couroClaro: ['#b87347', COURO, 0.45], couroEsc: ['#53301f', COURO, 0.40], sola: ['#33262a', FOSCO, 0.2], aro: ['#e2862c', METAL, 0.55], lente: ['#63c3dc', VIDRO, 1], metal: ['#d9c7a4', METAL, 0.5],
-  macacao: ['#ea6b26', FOSCO, 0.30], bolso: ['#c9551d', FOSCO, 0.2], arnes: ['#2d3558', FOSCO, 0.30], cachecol: ['#fbf3e4', FOSCO, 0.40], lenco: ['#d8402f', FOSCO, 0.40], emblema: ['#ffd35c', METAL, 0.8], pelo: ['#fdf8ef', PELO, 0.35], peloSombra: ['#eadfd2', PELO, 0.35], focinho: ['#2a2029', OLHO, 1],
-  roxo: ['#7d5aa8', PELE, 0.50], roxoClaro: ['#a98acb', PELE, 0.60], roxoEsc: ['#4e3474', PELE, 0.40], rosa: ['#ee8fa6', PELE, 0.60], presa: ['#fff7e6', FOSCO, 1], asa: ['#432d63', COURO, 0.15], forro: ['#b3243f', FOSCO, 0.15], rubi: ['#ff3d5c', VIDRO, 0.2],
+  macacao: ['#ea6b26', FOSCO, 0.30], bolso: ['#c9551d', FOSCO, 0.2], arnes: ['#2d3558', FOSCO, 0.30], cachecol: ['#fbf3e4', FOSCO, 0.40], lenco: ['#d8402f', FOSCO, 0.40], emblema: ['#ffd35c', METAL, 0.8], pelo: ['#fdf8ef', PELO, 0.62], peloSombra: ['#eadfd2', PELO, 0.35], focinho: ['#2a2029', OLHO, 1],
+  roxo: ['#7d5aa8', PELE, 0.50], roxoClaro: ['#a98acb', PELE, 0.60], roxoEsc: ['#4e3474', PELE, 0.40], rosa: ['#ee8fa6', PELE, 0.60], rosaEsc: ['#c25f80', PELE, 0.8], presa: ['#fff7e6', FOSCO, 1], asa: ['#432d63', COURO, 0.15], forro: ['#b3243f', FOSCO, 0.15], rubi: ['#ff3d5c', VIDRO, 0.2],
 };
 const VERT = `attribute vec3 cor; attribute vec4 aux; varying vec3 vC,vP,vN; varying vec4 vA; varying vec3 vO;
 #include <common>

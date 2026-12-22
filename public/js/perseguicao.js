@@ -14,6 +14,7 @@ import * as CI from './cidade3d.js';
 import * as CA from './canion3d.js';
 import * as LZ from './luzes.js';
 import * as M3 from './mundo3d.js';
+import * as GA from './garganta.js';
 import { contornar } from './art3d.js';
 
 // ---------- números ajustáveis ----------
@@ -140,9 +141,9 @@ export const erro = () => erroPS || (perdido ? 'contexto 3D perdido' : null);
 export const pronto = () => ok && !perdido;
 export const falhou = () => perdido;
 
-function criarRenderer() {
+function criarRenderer(liso) {
   const c = document.createElement('canvas');
-  ren = new T.WebGLRenderer({ canvas: c, antialias: false, alpha: false, powerPreference: 'high-performance' });
+  ren = new T.WebGLRenderer({ canvas: c, antialias: !!liso, alpha: false, powerPreference: 'high-performance' });
   ren.setPixelRatio(1); ren.outputColorSpace = T.SRGBColorSpace; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.0;
   c.addEventListener('webglcontextlost', e => { e.preventDefault(); perdido = true; ok = false; });
   c.addEventListener('webglcontextrestored', () => { perdido = false; ok = !!cena; });
@@ -185,7 +186,7 @@ export async function preparar(d) {
   try {
     T = await N3.three();
     if (!T) return false;
-    if (!ren) criarRenderer();
+    if (!ren) criarRenderer(d.arte2);
     if (perdido) return false;
     dimensionar();
     D = d;
@@ -244,7 +245,7 @@ function montarCena(d) {
       cena.add(new T.HemisphereLight(d.arte2 ? 0xa8b8dc : 0x8aa0d8, d.arte2 ? 0x8a5a38 : 0x4a4660, d.arte2 ? 1.9 : 3.6));   // paredes escuras (nada de fachada iluminada); as janelas acesas dão vida
       const lua = new T.DirectionalLight(0xc4d2f4, d.arte2 ? 1.5 : 2.2); lua.position.set(-40, 120, 60); cena.add(lua); cena.add(lua.target);
     }
-    MAPA = d.arte2 && d.tema !== 3 ? M3.criar(T, cena, (d.semente + d.etapa * 31) >>> 0, C.CAM.ALT - CIDADE.CHAO, minha, d.tema === 2 ? 'fiorde' : 'canion', ren) : (d.tema === 3 ? CI : CA).criar(T, cena, (d.semente + d.etapa * 31) >>> 0, C.CAM.ALT - CIDADE.CHAO, minha, d.tema === 3 ? !!d.arte2 : d.tema === 2 ? 'fiorde' : 'canion');
+    MAPA = d.arte2 && d.tema === 1 && GA.pronta() ? GA.criar(T, cena, (d.semente + d.etapa * 31) >>> 0, C.CAM.ALT - CIDADE.CHAO, minha) : d.arte2 && d.tema !== 3 ? M3.criar(T, cena, (d.semente + d.etapa * 31) >>> 0, C.CAM.ALT - CIDADE.CHAO, minha, d.tema === 2 ? 'fiorde' : 'canion', ren) : (d.tema === 3 ? CI : CA).criar(T, cena, (d.semente + d.etapa * 31) >>> 0, C.CAM.ALT - CIDADE.CHAO, minha, d.tema === 3 ? !!d.arte2 : d.tema === 2 ? 'fiorde' : 'canion');
     CX = MAPA.cam ? { ...CIDADE, ...MAPA.cam } : CIDADE;
     luzChefe = new T.PointLight(COR_CHEFE[d.tipo] || 0x40e0ff, MAPA.luzChefe || 420, 90, 2); cena.add(luzChefe);
     cen = null;
@@ -260,7 +261,7 @@ function montarCena(d) {
   if (ren) { ren.shadowMap.enabled = arte2() && !!MAPA.sol; ren.shadowMap.type = 1; }
   tintas = [];
   boss = montarChefe(d.tipo);
-  if (arte2()) { if (boss.K) vestir(boss.K.raiz, 1.4); if (boss.gomosK) boss.gomosK.forEach(g => vestir(g.raiz, 1.4)); if (d.tipo === 'serpente') for (const r of [boss.K, ...(boss.gomosK || [])]) if (r) r.raiz.traverse(o => { if (o.isMesh && !o.userData.contorno && !r.luzes.includes(o.material)) o.material.color.multiplyScalar(0.42); }); }
+  if (arte2()) { if (boss.K) vestir(boss.K.raiz, boss.K.novo || d.tipo === 'mae' ? 0.7 : 1.4); if (boss.gomosK) boss.gomosK.forEach(g => vestir(g.raiz, 1.4)); if (d.tipo === 'serpente') for (const r of [boss.K, ...(boss.gomosK || [])]) if (r) r.raiz.traverse(o => { if (o.isMesh && !o.userData.contorno && !r.luzes.includes(o.material)) o.material.color.multiplyScalar(0.42); }); }
   montarPools();
   naves.clear();
   for (const nv of d.naves) navePara(nv.uid, nv.kit);
@@ -442,7 +443,8 @@ function porCima(y, tc, frente) {
   for (const o of MAPA.obst) { if (o.s < s - 90) continue; if (o.s > s + 90) break; b = Math.max(b, suave(1.25 - Math.abs(o.s - s) / 72)); }
   return lerp(y, Math.max(y, ALT + 18), b);
 }
-function chefeAqui(tipo, tc, ZS) { const c = vooChefe(tipo, tc, ZS); c[1] = porCima(c[1], tc, ZS - c[2]); return c; }
+function chefeAqui(tipo, tc, ZS) { const c = vooChefe(tipo, tc, ZS); c[1] = porCima(c[1], tc, ZS - c[2]); const a = altoChefe(); if (a) c[1] = Math.max(c[1], ALT + 5 + (c[1] - ALT - 5) * 0.75) + a; return c; }
+const altoChefe = () => (MAPA && MAPA.hd && CX.CHEFE_ALT) || 0;
 // gomo j da Serpente (0 = cabeça): faz a mesma onda com atraso, mais à frente no corredor
 function gomoAqui(j, tc, ZS) {
   const c = vooChefe('serpente', tc - j * 0.17, ZS); c[2] -= j * espGomo(); c[1] = porCima(c[1], tc, ZS - c[2]); return c;
@@ -565,7 +567,7 @@ export function atirar(lista, ox, oy, h, meu) {
     // mantém o MESMO desenho da arma de antes da perseguição: o espaço entre as balas (em proporção à nave)
     // e o ângulo do leque (a mesma abertura do tiro no plano, não "achatada" pela escala)
     const ang = b.vx / Math.max(1, Math.abs(b.vy)), afast = NAVE_ / 15;
-    const T3 = { x: X0 + (b.x - ox) * afast, y: Y0 + (b.tipo === 'm' ? 0.6 : 0), z: E.ZS - 3 + (b.y - oy) * 0.3, vx: ang * -vz * (b.tipo === 'm' ? 0.6 : 1), vy: 0, vz, tipo: b.tipo, dmg: b.dmg, larg: b.larg || 0, fura: b.fura ? new Set() : null, guia: !!b.guia || b.tipo === 'm', vida: b.vida != null ? b.vida : 1.6, meu };
+    const T3 = { x: X0 + (b.x - ox) * afast, y: Y0 + (b.tipo === 'm' ? 0.6 : 0), z: E.ZS - 3 + (b.y - oy) * 0.3, vx: ang * -vz * (b.tipo === 'm' ? 0.6 : 1), vy: altoChefe() * -vz / distChefe(), vz, tipo: b.tipo, dmg: b.dmg, larg: b.larg || 0, fura: b.fura ? new Set() : null, guia: !!b.guia || b.tipo === 'm', vida: b.vida != null ? b.vida : 1.6, meu };
     if (MAPA && REMAP) {   // na cidade o tiro vai RETO no mundo (só o teleguiado faz curva): na esquina ele passa e explode nos prédios
       const w = REMAP(T3.x, T3.y, T3.z), sy = Math.sin(w[3]), cy = Math.cos(w[3]), f = -T3.vz;
       Object.assign(T3, { mundo: true, wx: w[0], wy: T3.y, wz: w[2], wvx: -sy * f + cy * T3.vx, wvz: -cy * f - sy * T3.vx, sG: s0 + (E.ZS - T3.z) });
@@ -641,7 +643,7 @@ export function atualizar(dt, S, cb) {
       b.wx += b.wvx * dt; b.wz += b.wvz * dt; b.wy += b.vy * dt;
       // onde ele está no "corredor" (pra conferir acerto no chefão e nos prédios)
       let mel = b.sG, md = 1e9;
-      for (let q = b.sG - 4; q <= b.sG + 14; q += 0.5) { const f = MAPA.fr(q), d = (b.wx - f[0]) ** 2 + (b.wz - f[1]) ** 2; if (d < md) { md = d; mel = q; } }
+      for (let q = b.sG - 4, fim = b.sG + 8 + Math.hypot(b.wvx, b.wvz) * dt * 1.2; q <= fim; q += 0.5) { const f = MAPA.fr(q), d = (b.wx - f[0]) ** 2 + (b.wz - f[1]) ** 2; if (d < md) { md = d; mel = q; } }
       const f = MAPA.fr(mel); b.sG = mel;
       b.x = (b.wx - f[0]) * -f[3] + (b.wz - f[1]) * f[2]; b.y = b.wy; b.z = ZS - (mel - sNow);
       const lim = MAPA.parede ? MAPA.parede(mel, b.y) : MAPA.meia(mel) + CI.CID.CALC;
@@ -733,8 +735,10 @@ export function desenharLuzes(ctx, S, alpha) {
     n.raiz.updateMatrixWorld(true);
     const esq = em(-A.asa[0], A.asa[1], A.asa[2]), dir = em(A.asa[0], A.asa[1], A.asa[2]), cima = em(0, A.cima, 0), cauda = em(0, A.cauda[1] * 0.5, A.cauda[2] + 0.5);
     if (!esq || !dir || !cima || !cauda) return;
-    if (arte2()) for (const u of [-0.17, 0.17]) { const p0 = em(u * n.larg, A.cauda[1] * 0.5, A.cauda[2] - 0.1), p1 = em(u * n.larg, A.cauda[1] * 0.5, A.cauda[2] + n.larg * (0.95 + 0.12 * Math.sin(S.tempo * 37 + u * 9))); if (p0 && p1) LZ.chama(ctx, p0, p1, Math.max(1, p0[2] * 0.42)); }
-    LZ.nave(ctx, { esq, dir, cima, cauda }, clamp(cima[2] * 1.7, 4, 12), S.tempo, i);
+    if (n.K && n.K.novo && n.K.bocais.length) for (const b of n.K.bocais) {   // uma chama por bocal, do tamanho dele
+      const w = b.getWorldPosition(v), x0 = w.x, y0 = w.y, z0 = w.z; b.getWorldScale(v); const r = v.x, p0 = telaDe(x0, y0, z0); v.set(0, 0, n.larg * (0.34 + r * 0.75) * (1 + 0.10 * Math.sin(S.tempo * 41 + b.id))); const q1 = v.clone().transformDirection(n.raiz.matrixWorld).multiplyScalar(v.z * n.raiz.scale.x), p1 = telaDe(x0 + q1.x, y0 + q1.y, z0 + q1.z); if (p0 && p1) LZ.chama(ctx, p0, p1, Math.max(0.8, p0[2] * r * 0.85));
+    } else if (arte2() && !(n.K && n.K.novo)) for (const u of [-0.17, 0.17]) { const p0 = em(u * n.larg, A.cauda[1] * 0.5, A.cauda[2] - 0.1), p1 = em(u * n.larg, A.cauda[1] * 0.5, A.cauda[2] + n.larg * (0.95 + 0.12 * Math.sin(S.tempo * 37 + u * 9))); if (p0 && p1) LZ.chama(ctx, p0, p1, Math.max(1, p0[2] * 0.42)); }
+    LZ.nave(ctx, { esq, dir, cima, cauda }, clamp(cima[2] * 1.7, 4, 12) * (MAPA && MAPA.hd ? 0.62 : 1), S.tempo, i);
     if (varios && S.k > 0.9) {   // em grupo: seta em cima da sua, nome em cima dos amigos
       const x = cima[0], y = Math.min(cima[1], esq[1], dir[1]) - 9;
       if (a.eu) { const pulo = Math.sin(S.tempo * 6); ctx.fillStyle = '#14161c'; ctx.beginPath(); ctx.moveTo(x - 6, y - 7 + pulo); ctx.lineTo(x + 6, y - 7 + pulo); ctx.lineTo(x, y + 1 + pulo); ctx.fill(); ctx.fillStyle = '#ffe14a'; ctx.beginPath(); ctx.moveTo(x - 4, y - 6 + pulo); ctx.lineTo(x + 4, y - 6 + pulo); ctx.lineTo(x, y - 1 + pulo); ctx.fill(); }
@@ -767,7 +771,8 @@ function posicionar(S, dist) {
   let alvoC;
   if (MAPA) {   // câmera atrás da nave, virando com atraso suave nas esquinas (a nave fica sempre no quadro)
     const agoraC = performance.now(), dtc = camYaw.t ? Math.min(0.1, (agoraC - camYaw.t) / 1000) : 1; camYaw.t = agoraC;
-    const w0 = REMAP(pC.x, ALT, ZS), alvoYaw = w0[3];
+    const w0 = REMAP(pC.x, ALT, ZS); let alvoYaw = w0[3];
+    if (MAPA.hd) { const f = REMAP(0, ALT, ZS - 58), g = Math.atan2(w0[0] - f[0], w0[2] - f[2]); alvoYaw += Math.atan2(Math.sin(g - alvoYaw), Math.cos(g - alvoYaw)) * 0.8; }   // olha pra onde o rio vai (e o chefão fica mais tempo no quadro)
     if (camYaw.v == null) camYaw.v = alvoYaw;
     let dy = alvoYaw - camYaw.v; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); camYaw.v += dy * Math.min(1, dtc * 5);
     const sy = Math.sin(camYaw.v), cy = Math.cos(camYaw.v), tras = CA_.CAM_DIST, frente = 16, queda = Math.tan(ang) * (tras + frente);
@@ -821,7 +826,7 @@ function posicionar(S, dist) {
     if (!a.vivo || a.pisca) continue;
     const Xc = mapX(a.x), Yc = altura(a.h), Xn = a.x - W / 2, Zn = a.y;
     const x = lerp(Xn, Xc, k), y = lerp(ALT, Yc, k), z = lerp(Zn, ZS - (a.eu ? 0 : 6 + 5 * nAmigo++), k);   // amigos um pouco à frente: a sua nave nunca fica tapada
-    const escN = 21.6 * (n.tam3d || 1) / 10.4, escC = NAVE_ / n.larg;
+    const escN = 21.6 * (n.tam3d || 1) / 10.4, escC = NAVE_ / n.larg * (MAPA && MAPA.hd ? 1.22 : 1);
     let roll = (a.bank || 0) * 1.3, pitch = 0;
     if (a.giro && (!a.mn || a.mn === 'giro')) roll = a.giro * Math.PI * 2 * (a.giroDir || 1);
     if (a.giro && a.mn === 'looping') pitch = -a.giro * Math.PI * 2;
@@ -847,11 +852,12 @@ function posicionar(S, dist) {
         yaw += Math.atan2(cx - x1, esp) * k; pit = -Math.atan2(cy - y1, esp) * k;
       }
       let roll = Math.sin(tc * 0.7) * 0.08 * k;
+      if (altoChefe() && boss.tipo === 'mae') pit -= 0.13 * k;
       if (boss.tipo !== 'serpente') { const I = inclChefe(boss.tipo, tc, ZS); pit += I.pit * k; yaw += I.yaw * k; roll = I.roll * k + Math.sin(tc * 1.7) * 0.03 * k; }
       o.rotation.set(pit, yaw, roll); fixar(o);
       if (luzChefe) luzChefe.position.set(o.position.x, o.position.y + 6, o.position.z);
       if (arte2() && MAPA.U) { MAPA.U.uChefe.value.set(o.position.x, o.position.y - 3, o.position.z, 48); const q = P.cor.setHex(COR_CHEFE[boss.tipo]); MAPA.U.uChefeCor.value.set(q.r, q.g, q.b).multiplyScalar(0.8); }
-      if (boss.K) N3.ajustarClone(boss.K, { tempo: S.tempo, giro: boss.tipo === 'mae' ? -ch.tau * 0.8 : 0, ocultar: boss.tipo === 'mae' ? (ch.aberta ? ['Escudo', 'Tampa'] : ['Nucleo']) : undefined });
+      if (boss.K) N3.ajustarClone(boss.K, { piso: MAPA && MAPA.hd ? 0.22 : null, tempo: S.tempo, giro: boss.tipo === 'mae' ? -ch.tau * 0.8 : 0, ocultar: boss.tipo === 'mae' ? (ch.aberta ? ['Escudo', 'Tampa'] : ['Nucleo']) : undefined });
       if (boss.gomosK) {
         const es = boss.escN * lerp(1, CFG.CHEFE, k), esp = espGomo();
         boss.gomosK.forEach((G, j0) => {
@@ -871,12 +877,16 @@ function posicionar(S, dist) {
     } else { if (boss.gomos) fechar(boss.gomos, 0); if (boss.gomosK) boss.gomosK.forEach(G => { G.raiz.visible = false; }); }
   }
   // ajudantes (helicópteros, kamikazes): mesmo lugar do plano do jogo, na altura do seu avião
-  let na = 0;
+  let na = 0, na3 = 0; if (!P.kam) P.kam = []; P.kam.forEach(K => { K.raiz.visible = false; });
   const yAj = altura(eu.h * 0.85);
   for (const a of S.ajudantes) {
     if (na >= 30) break;
     const Xc = mapX(a.x), Zc = mapZ(a.y), Xn = a.x - W / 2, x = lerp(Xn, bend(Xc, Zc), k), y = lerp(ALT, yAj, k), z = lerp(a.y, Zc, k);
     const s = lerp(1.6, 1, k), heli = a.tipo === 'heli';
+    if (!heli && MAPA && MAPA.hd && N3.pronto('kamikaze') && na3 < 10) {   // modelo novo
+      let K = P.kam[na3]; if (!K) { K = P.kam[na3] = N3.clonar('kamikaze'); vestir(K.raiz, 1); cena.add(K.raiz); } na3++;
+      const o = K.raiz; o.visible = true; o.position.set(x, y, z); o.rotation.set(0, Math.PI, Math.sin(S.tempo * 3 + na3) * 0.35); o.scale.setScalar(1.15 * s); fixar(o); N3.ajustarClone(K, { tempo: S.tempo + na3, piso: 0.15 }); a._3 = [x, y, z]; continue;
+    }
     por(P.ajCorpo, na, x, y, z, 1.6 * s, 1.3 * s, 4.4 * s, heli ? 0x4a5446 : 0x8a2a2a);
     por(P.ajAsa, na, x, y + (heli ? 0.9 * s : 0), z + (heli ? 0 : 0.6), (heli ? 6.5 : 5.2) * s, 0.2 * s, (heli ? 6.5 : 1.4) * s, heli ? 0x9aa3b4 : 0x5a1a1a, heli ? P.q.setFromAxisAngle(P.v.set(0, 1, 0), S.tempo * 20) : null);
     por(P.ajLuz, na, x, y + 0.3, z + 2.3 * s, 0.45, 0.45, 0.45, Math.floor(S.tempo * 6) % 2 ? 0xff3b6b : 0xffd27a);
@@ -935,7 +945,11 @@ function posicionar(S, dist) {
     }
   }
   let nh = no;
-  if (arte2() && ch && !ch.morto && boss && boss.K && boss.tipo === 'mae') for (let j = 0; j < 7; j++) { const a = j * Math.PI / 3 + S.tempo * 0.3, q = j === 6 ? 0 : 13 * CFG.CHEFE, o = boss.K.raiz.position; placa(P.halo, nh++, o.x + Math.cos(a) * q, o.y - (j === 6 ? 5.5 : 4), o.z + Math.sin(a) * q, (j === 6 ? 9 : 4.6) * (0.92 + 0.08 * Math.sin(S.tempo * 9 + j)), 0xa050ff); }   // propulsores roxos embaixo
+  if (arte2() && ch && !ch.morto && boss && boss.K && boss.tipo === 'mae') {   // propulsores roxos embaixo: miolo claro e jato que desce
+    const o = boss.K.raiz, e = o.scale.x, w = P.vJ || (P.vJ = new T.Vector3()); o.updateMatrixWorld();
+    for (let j = 0; j < 7; j++) { const a = (j * 60 + 30) * Math.PI / 180, q = j === 6 ? 0 : 3.35, pul = 0.92 + 0.08 * Math.sin(S.tempo * 9 + j), r = (j === 6 ? 1.5 : 0.8) * e * pul; w.set(Math.sin(a) * q, j === 6 ? -1.0 : -0.75, Math.cos(a) * q); o.localToWorld(w);
+      placa(P.halo, nh++, w.x, w.y, w.z, r * 0.85, 0x8a48e0); if (nh < 99) por(P.halo, nh++, w.x, w.y - r * 1.25, w.z, r * 0.5, r * 1.7, 1, 0x6a34c0, cam.quaternion, true); }
+  }
   fechar(P.orbe, no); fechar(P.halo, nh); fechar(P.barra, nb); fechar(P.barraHalo, nb); fechar(P.aviso, nv); fechar(P.avisoBarra, nvb);
   // tiros (os seus e os dos amigos)
   let nt = 0; nHalo = 0;
@@ -970,7 +984,7 @@ function brilhaTiro(b, x, y, z, vx, vz) {
 const vP = { v: null };
 export function desenhar(ctx, S, alpha) {
   if (!ok || perdido || !cena) return false;
-  medirQuadro(); dimensionar();
+  medirQuadro(); dimensionar(); if (MAPA && MAPA.folgar) MAPA.folgar(qual < 1);
   const dist = E ? (S.t - E.tIni) * velAtual() : 0;
   tmpA.pos = null;
   posicionar(S, dist);
@@ -1005,14 +1019,19 @@ function avisoArco(ctx, S, alpha) {
   const o = MAPA.obst.find(q => q.s > s0 - 2); if (!o) return;
   const falta = (o.s - s0) / velAtual(); if (falta > 1.7 || falta < -0.05) return;
   const sobe = o.tipo === 'baixo', ok = sobe ? S.eu.h >= CA.ARCO.H_LIMITE : S.eu.h <= -CA.ARCO.H_LIMITE;
-  const pisca = Math.floor(performance.now() / 120) % 2 === 0, y = H * 0.2, cx = W / 2;
+  const pisca = Math.floor(performance.now() / 120) % 2 === 0, y = H * (arte2() ? 0.115 : 0.2), cx = W / 2;
   ctx.save(); ctx.globalAlpha = alpha;
   ctx.fillStyle = ok ? 'rgba(20,120,60,0.85)' : (pisca ? 'rgba(200,30,40,0.9)' : 'rgba(120,10,20,0.9)');
+  if (arte2()) {
+    const bw = 124, bh = 24, x0 = cx - bw / 2, y0 = y - bh / 2, inc = 7, cs = ok ? '#2fa56a' : '#ff7a2a', f = d => { ctx.beginPath(); ctx.moveTo(x0 + inc - d, y0 - d); ctx.lineTo(x0 + bw + d, y0 - d); ctx.lineTo(x0 + bw - inc + d, y0 + bh + d); ctx.lineTo(x0 - d, y0 + bh + d); ctx.closePath(); ctx.fill(); };
+    ctx.fillStyle = cs; f(1.6); ctx.fillStyle = pisca && !ok ? '#ff7a2a' : '#16142a'; f(0); ctx.fillStyle = pisca && !ok ? '#16142a' : '#fbe3bf'; ctx.font = '700 15px Chakra, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ok ? 'SEGURA AÍ' : sobe ? 'SOBE' : 'DESCE', cx, y + 1);
+    if (!ok) for (const l of [-1, 1]) for (let j = 0; j < 2; j++) { const X = cx + l * 42, Y = y + (sobe ? -1 : 1) * (j * 5 - 4), d = sobe ? -1 : 1; ctx.beginPath(); ctx.moveTo(X - 5, Y); ctx.lineTo(X, Y + d * 5); ctx.lineTo(X + 5, Y); ctx.lineTo(X + 5, Y - d * 2.5); ctx.lineTo(X, Y + d * 2.5); ctx.lineTo(X - 5, Y - d * 2.5); ctx.fill(); }
+  } else {
   const bw = Math.min(W * 0.7, 150), bh = 30;
   ctx.fillRect(cx - bw / 2, y - bh / 2, bw, bh);
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(cx - bw / 2 + 1, y - bh / 2 + 1, bw - 2, bh - 2);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 16px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(ok ? 'ISSO! SEGURA' : (sobe ? '▲ SOBE! ▲' : '▼ DESCE! ▼'), cx, y);
+  ctx.fillText(ok ? 'ISSO! SEGURA' : (sobe ? '▲ SOBE! ▲' : '▼ DESCE! ▼'), cx, y); }
   // seta grande do lado do avião
   if (!ok && ultTela) { const [px, py] = ultTela, d = sobe ? -1 : 1, a = 0.5 + 0.5 * Math.sin(performance.now() / 70);
     ctx.globalAlpha = alpha * (0.6 + a * 0.4); ctx.fillStyle = '#ffe14a'; ctx.beginPath();

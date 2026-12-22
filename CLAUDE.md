@@ -138,3 +138,14 @@
   (peças por grupo: cabeça, olhos, orelhas, rabo, asas, braços, cachecol; e por material, pra trocar cor).
   `public/js/boneco3d.js` monta, pinta (mesma luz/contorno do `art3d.js`) e anima. `criarBoneco(..., cores)` recebe `{ material: '#hex' }`.
 - Prontos: pessoa, maltes, morcego. Página de amostra: `public/estudo/pilotos/`. Faltam os outros tipos e ligar no hangar, na fenda e no porta-aviões.
+
+## Cânion HD e naves novas (dez/2026, só nos links `?recorte=` / `?arte=2`)
+
+- `public/js/garganta.js`: cânion no nível da referência. Rochas esculpidas por `fonte/cenario/canion.py` (→ `public/modelos/canion.json`, versão de perto e de longe)
+  e carimbadas com InstancedMesh; sombra feita com a versão leve (malhas `sombra`, count 0 fora do mapa de sombra); rio com textura de pinceladas (`texRio`).
+  Mesmo trajeto/arcos do canion3d.js. `MAPA.hd` liga: chefão mais alto (`CHEFE_ALT`; os tiros sobem na mesma proporção), câmera olhando pra onde o rio vai, nave 22% maior.
+  O ar claro na distância existe de propósito (está na referência do Lucas), mesmo ele não gostando de névoa em geral. Se o JSON não carregar, cai no mundo3d.js.
+- Naves e Nave-Mãe: `fonte/naves/forja.py` (ferramentas) + `modelos.py` (as 7 naves, `mae`, `kamikaze`). Saem como `*2.glb` com sombra de contato gravada na cor dos
+  vértices e nós `Bocal` (onde sai a chama). No jogo normal continuam os .glb antigos até o Lucas aprovar (`NOVOS` no jogo.js).
+- CUIDADO ao testar dano aqui: sem placa de vídeo o jogo roda a 1-2 quadros/s, o `dt` é limitado e os tiros "ficam pra trás"; pra medir acerto, pule o `ren.render`.
+

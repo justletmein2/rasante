@@ -8,8 +8,11 @@
 import * as rede from './rede.js';
 import * as C from './camera.js';
 import * as N3 from './nave3d.js';
-N3.carregar('naveb', 'modelos/nave_b.glb'); N3.carregar('jatoa', 'modelos/jato_a.glb'); N3.carregar('foguetec', 'modelos/foguete_c.glb'); N3.carregar('discob', 'modelos/disco_b.glb'); N3.carregar('droneb', 'modelos/drone_b.glb'); N3.carregar('monob', 'modelos/monomotor_b.glb'); N3.carregar('morcego', 'modelos/morcego.glb'); N3.carregar('navec', 'modelos/nave_c.glb');
-['fortaleza', 'tufao', 'serp_cabeca', 'serp_gomo', 'mae'].forEach(n => N3.carregar('c_' + n, `modelos/chefes/${n}.glb`));
+// modelos novos (fonte/naves) só nos links de teste, até o Lucas aprovar: os arquivos terminam em 2
+const NOVOS = (q => q.get('arte') === '2' || (q.has('recorte') && q.get('arte') !== '1'))(new URLSearchParams(location.search)) ? '2' : '';
+for (const [n, a] of [['naveb', 'nave_b'], ['jatoa', 'jato_a'], ['foguetec', 'foguete_c'], ['discob', 'disco_b'], ['droneb', 'drone_b'], ['monob', 'monomotor_b'], ['morcego', 'morcego']]) N3.carregar(n, `modelos/${a}${NOVOS}.glb`);
+N3.carregar('navec', 'modelos/nave_c.glb'); if (NOVOS) { N3.carregar('kamikaze', 'modelos/kamikaze.glb'); new FontFace('Chakra', 'url(estudo/chakra-700.woff2)').load().then(f => document.fonts.add(f)).catch(() => {}); }
+['fortaleza', 'tufao', 'serp_cabeca', 'serp_gomo', 'mae'].forEach(n => N3.carregar('c_' + n, `modelos/chefes/${n}${n === 'mae' ? NOVOS : ''}.glb`));
 import * as NV from './nuvens.js';
 import * as A from './arte.js';
 import { criarMusica } from './musica.js';

@@ -104,6 +104,17 @@ def fita(B, g, mat, pts, larg, lado, e=.028):   # tira de pano ondulada: pontos 
     # vértices soltos por face, pra dobra ficar marcada
     fs = fs if vol > 0 else fs[:, ::-1]; B.malha(g, mat, v[fs.reshape(-1)], np.arange(len(fs) * 3).reshape(-1, 3), False)
 
+def folha(poly, c, R, esp, curva=0.0, arr=.03):   # placa com o contorno de um polígono (plano local x,y), encurvada pra frente nas beiradas
+    P = np.array(poly, float); c = V(*c); Q = np.roll(P, -1, 0)
+    def f(p):
+        q = (p - c) @ R; x, y = q[..., 0], q[..., 1]; d = np.full(x.shape, 1e9); dentro = np.zeros(x.shape, bool)
+        for a, b in zip(P, Q):
+            e = b - a; t = np.clip(((x - a[0]) * e[0] + (y - a[1]) * e[1]) / (e @ e), 0, 1); d = np.minimum(d, np.hypot(x - a[0] - t * e[0], y - a[1] - t * e[1]))
+            m = (a[1] > y) != (b[1] > y); dentro ^= m & (x < (b[0] - a[0]) * (y - a[1]) / ((b[1] - a[1]) or 1e-9) + a[0])
+        d = np.where(dentro, -d, d) + arr; z = np.abs(q[..., 2] - curva * x * x) - esp + arr
+        return (np.minimum(np.maximum(d, z), 0) + np.hypot(np.maximum(d, 0), np.maximum(z, 0)) - arr) * .8
+    h = np.abs(P).max(0); return F(f, *caixa_rot(c, (h[0] + .02, h[1] + .02, esp + abs(curva) * h[0]**2 + .02), R))
+
 # ---------- peças em comum: gorro de couro com óculos na testa ----------
 def gorro(B, c, r, furo, oculos, abas=True, corte=None):
     c = V(*c); r = V(*r); casco = ell(c, r); casca = sub(casco, furo, 0.05)
@@ -161,21 +172,21 @@ def maltes():
     # pelo comprido: as mechas são fundidas numa massa só, pra parecer penteado e não um monte de lascas
     m = [corpo]
     for s in (-1, 1):
-        for i, z in enumerate(np.linspace(-1.02, .52, 10)): w = .44 - .12 * max(0, abs(z + .22) - .55); m.append(mecha((s * w * .80, 1.25, z), (s * (w + .13), .50 + r(.10), z - .05 + r(.06)), .165, .6))
+        for i, z in enumerate(np.linspace(-1.02, .52, 10)): w = .44 - .12 * max(0, abs(z + .22) - .55); m.append(mecha((s * w * .80, 1.25, z), (s * (w + .13), .50 + r(.05), z - .05 + r(.06)), .165, .6))
     for x in np.linspace(-.34, .34, 5): m.append(mecha((x * .8, 1.22, .62), (x * 1.05, .56 + r() + abs(x) * .25, .84 - abs(x) * .3), .17, .6)); m.append(mecha((x * .8, 1.25, -.98), (x * 1.15, .58 + r(), -1.24 + abs(x) * .3), .17, .6))
-    B.p('corpo', 'pelo', uni(*m, k=.045), 1700, 92)
+    B.p('corpo', 'pelo', uni(*m, k=.10), 1500, 92)
     for s in (-1, 1):
         for z, dz in ((.42, .08), (-.76, -.02)):
             pt = [cap((s * .29, .92, z), (s * .30, .36, z + dz), .20, .19), ell((s * .30, .16, z + dz + .09), (.215, .165, .26))]
             for a in np.linspace(0, 320, 9): c_, s_ = np.cos(np.radians(a)), np.sin(np.radians(a)); pt.append(mecha((s * .29 + c_ * .10, .84, z + s_ * .10), (s * .30 + c_ * .235, .17 + r(.07), z + dz + .02 + s_ * .235), .125, .6))
-            B.p('corpo', 'pelo', uni(*pt, k=.04), 460, 60)
+            B.p('corpo', 'pelo', uni(*pt, k=.09), 420, 60)
             for e in (-.065, .065): B.p('corpo', 'sola', cap((s * .30 + e, .10, z + dz + .325), (s * .30 + e * .9, .19, z + dz + .30), .013), 16, 12, False)
     # rabo em pluma, enrolado por cima das costas
     cau = [V(0, 1.24, -.92), V(0, 1.55, -1.10), V(.03, 1.86, -1.04), V(.08, 1.98, -.80), V(.12, 1.86, -.54)]; ct = [cap(cau[i], cau[i + 1], [.17, .20, .22, .22][i], [.20, .22, .22, .13][i]) for i in range(4)]
     for t in np.linspace(.9, 4, 9):
         k = min(3, int(t)); p = cau[k] + (cau[k + 1] - cau[k]) * (t - k); g = (t - .9) / 3.1
         for q in (-1, 0, 1): ct.append(mecha(p + V(q * .06, .04, 0), p + V(q * .30, .12 - .62 * g + r(.06), -.34 + .62 * g), .15, .65))
-    B.p('cauda', 'pelo', uni(*ct, k=.05), 900, 72)
+    B.p('cauda', 'pelo', uni(*ct, k=.10), 800, 72)
     # cabeça
     cab = uni(ell((0, 1.95, .80), (.62, .57, .56)), ell((0, 1.78, .98), (.52, .42, .46)), k=.15); foc = uni(ell((-.13, 1.71, 1.42), (.20, .15, .17)), ell((.13, 1.71, 1.42), (.20, .15, .17)), ell((0, 1.80, 1.38), (.13, .12, .17)), k=.07); rosto = uni(cab, foc, k=.05)
     h = [rosto]
@@ -183,12 +194,14 @@ def maltes():
         for i in range(4): x = .05 + i * .10; h.append(mecha((s * x, 1.80 - i * .01, 1.47 - i * .05), (s * (.10 + i * .155), 1.42 + i * .035, 1.47 - i * .10), .125, .6))   # bigode
         for i in range(4): h.append(mecha((s * (.36 + i * .05), 1.92, 1.12 - i * .13), (s * (.47 + i * .045), 1.40 + r(.05), 1.12 - i * .14), .15, .6))                       # bochechas
     for x in (-.13, 0, .13): h.append(mecha((x * .7, 1.62, 1.34), (x, 1.27 + abs(x) * .4, 1.36), .12, .6))   # barbicha
-    B.p('cabeca', 'pelo', uni(*h, k=.035), 1900, 96)
+    B.p('cabeca', 'pelo', uni(*h, k=.075), 1700, 96)
     zf = frente(foc, 0, 1.80); B.p('cabeca', 'focinho', uni(ell((0, 1.850, zf + .015), (.105, .072, .07)), ell((0, 1.80, zf + .02), (.05, .05, .05)), k=.04), 140, 30, False); B.p('cabeca', 'brilho', ell((-.03, 1.888, zf + .068), (.034, .015, .014)), 20, 12, False)
-    B.p('cabeca', 'lingua', ell((0, 1.545, 1.515), (.062, .085, .030), rot(24, 0, 0)), 60, 20, False)
+    zb = frente(uni(*h, k=.075), 0, 1.50); Rl = rot(-20, 0, 0); cl = V(0, 1.485, zb + .030)   # boquinha aberta e língua de fora: larga, ponta redonda, risco no meio
+    B.p('cabeca', 'bocaEsc', ell((0, 1.595, frente(uni(*h, k=.075), 0, 1.60) - .005), (.150, .080, .05)), 100, 30, False)
+    B.p('cabeca', 'lingua', uni(folha([(-.085, .13), (.085, .13), (.10, -.02), (.07, -.12), (0, -.155), (-.07, -.12), (-.10, -.02)], cl, Rl, .028, -1.2, .02)), 150, 40, False); B.p('cabeca', 'linguaEsc', cap(cl + Rl @ V(0, .10, .028), cl + Rl @ V(0, -.07, .028), .011, .006), 30, 20, False)
     for s in (-1, 1):
         z = frente(rosto, s * .25, 1.955); B.p('olhos', 'olho', ell((s * .25, 1.955, z + .005), (.108, .122, .065), rot(-4, s * 22, 0)), 170, 36, False); B.p('olhos', 'brilho', ell((s * .25 - .034, 2.002, z + .066), (.038, .042, .018)), 40, 16, False); B.p('olhos', 'brilho', ell((s * .25 + .038, 1.912, z + .060), (.018, .02, .012)), 20, 12, False)
-        g = 'orelhaE' if s < 0 else 'orelhaD'; B.p(g, 'pelo', uni(*[mecha((s * (.58 + dx * .4), 2.12, .74 + dz * .6), (s * (.74 + dx), 2.12 - l, .78 + dz), .19, .6) for dx, dz, l in [(0, .19, .84), (.07, .07, .98), (.07, -.07, 1.0), (.02, -.21, .84)]], k=.045), 520, 66)
+        g = 'orelhaE' if s < 0 else 'orelhaD'; B.p(g, 'pelo', uni(*[mecha((s * (.58 + dx * .4), 2.12, .74 + dz * .6), (s * (.74 + dx), 2.12 - l, .78 + dz), .19, .6) for dx, dz, l in [(0, .19, .84), (.07, .07, .98), (.07, -.07, 1.0), (.02, -.21, .84)]], k=.10), 460, 66)
     furo = uni(ell((0, 1.80, 1.55), (.62, .50, .72)), cx((0, 1.30, 1.2), (.64, .42, .80), .2), k=.1); corte = cx((0, 1.40, .7), (2, .46, 2), .05)
     gorro(B, (0, 2.04, .74), (.73, .67, .66), furo, dict(c=(0, 2.48, 1.23), incl=-38, dx=.285, r=.208, tira=-18), corte=corte)
     # cachecol e coletinho
@@ -209,7 +222,12 @@ def morcego():
         B.p('olhos', 'olhoV', ell((s * .27, 2.17, .555), (.125, .125, .06), rot(-4, s * 24, s * -8)), 150, 34, False); B.p('olhos', 'olho', ell((s * .262, 2.165, .605), (.058, .080, .03), rot(0, s * 20, 0)), 60, 20, False); B.p('olhos', 'brilho', ell((s * .27 - .035, 2.215, .632), (.032, .034, .016)), 30, 14, False)
         B.p('cabeca', 'roxoEsc', cap((s * .13, 2.295, .60), (s * .41, 2.375, .475), .040, .026), 50, 26, False)
         # orelhonas
-        g = 'orelhaE' if s < 0 else 'orelhaD'; R = rot(-4, s * 18, s * -17); c = V(s * .60, 3.02, -.04); fora = ell(c, (.30, .60, .13), R); fora = uni(fora, ell(c + R @ V(0, .42, 0), (.13, .32, .08), R), ell(V(s * .44, 2.58, -.02), (.22, .22, .17)), k=.08); conc = ell(c + R @ V(-s * .01, -.02, .13), (.21, .50, .10), R); B.p(g, 'roxo', sub(fora, conc, .03), 300, 52); B.p(g, 'rosa', inter(infl(conc, .012), infl(fora, -.035)), 150, 46)
+        g = 'orelhaE' if s < 0 else 'orelhaD'; R = rot(-6, s * 20, s * -20); c = V(s * .60, 2.86, -.04)
+        # orelha de morcego: base larga, borda de fora recortada em ondas, ponta fina virada pra fora
+        O = [(-.22, -.42), (-.33, -.12), (-.31, .18), (-.17, .48), (.10, .82), (.13, .56), (.27, .42), (.27, .20), (.42, .06), (.38, -.16), (.46, -.32), (.24, -.44)]; O = [(s * x, y) for x, y in O]; I = [(x * .70 + s * .015, y * .74 - .02) for x, y in O]
+        B.p(g, 'roxo', uni(folha(O, c, R, .055, .42), ell(V(s * .50, 2.50, -.04), (.25, .16, .17)), k=.07), 420, 72); B.p(g, 'rosa', folha(I, c + R @ V(0, 0, .055), R, .03, .42, .015), 200, 60)
+        for x, y, x0 in ((-.17, .26, -.06), (.06, .50, .0), (.25, .06, .08)): B.p(g, 'rosaEsc', cap(c + R @ V(s * x0, -.32, .10), c + R @ V(s * x, y, .10 + .42 * x * x), .022, .010), 40, 30, False)
+        B.p(g, 'roxoClaro', mecha(c + R @ V(s * .0, -.40, .15), c + R @ V(s * .03, -.04, .17), .085, .4), 60, 26)
     furo = uni(ell((0, 1.98, .80), (.62, .42, .72)), cx((0, 1.50, .5), (.7, .36, .8), .2), k=.1); corte = cx((0, 1.55, 0), (2, .46, 2), .05)
     gorro(B, (0, 2.27, -.04), (.79, .70, .70), furo, dict(c=(0, 2.61, .62), incl=-32, dx=.30, r=.222, tira=-18), corte=corte)
     # corpo gordinho
