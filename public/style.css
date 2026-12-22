@@ -206,3 +206,8 @@ body.hd #btnBomba b, body.hd #btnGiro b { font-size: 28px; text-shadow: 0 2px 0 
 body.hd #btnBomba span { right: 0; left: 0; top: auto; bottom: 8px; margin: auto; width: max-content; background: none; border: 0; padding: 0; font: 700 12px Chakra; color: #fff4dc; } body.hd #btnBomba b { transform: translateY(-5px); }
 body.hd #banner { font: 700 26px Chakra; letter-spacing: 1px; text-shadow: none; color: #fff4dc; padding: 12px 0; border: 0; background: #16142ae6; box-shadow: inset 0 3px 0 #ff7a2a, inset 0 -3px 0 #ff7a2a; }
 body.hd #banner small { font: 700 14px Chakra; color: #ffb878; letter-spacing: 0; } body.hd #banner.alerta { color: #ff6a5a; box-shadow: inset 0 3px 0 #ff4a3c, inset 0 -3px 0 #ff4a3c; } body.hd #contagem { font-family: Chakra; }
+/* cenas do cockpit: some com o painel do jogo e mostra só o "pular" */
+body.cena #hudTopo, body.cena #btnBomba, body.cena #btnGiro, body.cena #banner, body.cena #contagem { visibility: hidden; }
+#btnPular { position: absolute; right: 12px; top: calc(5% + 12px); min-height: 40px; padding: 0 18px; border: 0; background: #16142acc; color: #fbe3bf; font: 700 15px Chakra, var(--px), sans-serif; pointer-events: auto; cursor: pointer; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+.item .amostra { width: 46px; height: 40px; border-radius: 4px; border: 2px solid #14161c; flex: none; background: #2a3a66; } .item img.mimo { image-rendering: auto; background: #2a3a66; width: 52px; height: 52px; }
+.item .lados { display: flex; gap: 6px; flex: none; } .item .lados .btn { min-width: 52px; min-height: 40px; padding: 8px; }

@@ -7,22 +7,24 @@ export const CATEGORIAS = [
   { id: 'defesa', nome: 'Defesa' },
   { id: 'manobra', nome: 'Manobras' },
   { id: 'visual', nome: 'Visual' },
+  { id: 'cockpit', nome: 'Cockpit' },
 ];
+const ESTETICO = new Set(['visual', 'cockpit']);   // o que é só aparência nunca se perde quando a temporada muda
 
 // niveis: preço de cada nível. equip: grupo em que só um fica equipado.
 export const ITENS = [
-  { id: 'calibre', cat: 'ataque', nome: 'Calibre reforçado', desc: '+20% de dano por nível', niveis: [800, 1800, 3500] },
-  { id: 'cadencia', cat: 'ataque', nome: 'Gatilho rápido', desc: 'Atira 12% mais rápido por nível', niveis: [900, 2000, 4000] },
+  { id: 'calibre', cat: 'ataque', nome: 'Calibre reforçado', desc: '+12% de dano por nível', niveis: [800, 1800, 3500] },
+  { id: 'cadencia', cat: 'ataque', nome: 'Gatilho rápido', desc: 'Atira 8% mais rápido por nível', niveis: [900, 2000, 4000] },
   { id: 'lateral', cat: 'ataque', nome: 'Canhões laterais', desc: 'Dois tiros extras, abertos pros lados', niveis: [2500] },
-  { id: 'traseiro', cat: 'ataque', nome: 'Tiro traseiro', desc: 'Acerta quem vem por trás', niveis: [1500] },
+  { id: 'traseiro', cat: 'ataque', nome: 'Onda de choque', desc: 'A cada 10 inimigos que você derruba, o próximo apaga os tiros em volta dele', niveis: [1500] },
   { id: 'apoio', cat: 'ataque', nome: 'Mísseis de apoio', desc: 'Míssil teleguiado automático (nível 2: dois)', niveis: [2200, 4500] },
-  { id: 'arsenal', cat: 'ataque', nome: 'Arsenal', desc: 'Começa cada etapa com a arma no nível 2', niveis: [3000] },
+  { id: 'arsenal', cat: 'ataque', nome: 'Arsenal', desc: 'Morrer não tira nível da sua arma', niveis: [3000] },
 
   { id: 'paiol', cat: 'defesa', nome: 'Paiol', desc: '+1 bomba no começo de cada etapa', niveis: [1200, 2500] },
   { id: 'blindagem', cat: 'defesa', nome: 'Blindagem', desc: 'Começa cada etapa com escudo', niveis: [3000] },
   { id: 'reserva', cat: 'defesa', nome: 'Tanque reserva', desc: '+1 vida no começo da campanha', niveis: [4000] },
   { id: 'ima', cat: 'defesa', nome: 'Ímã de itens', desc: 'Puxa os itens pra perto do avião', niveis: [1200] },
-  { id: 'mecanico', cat: 'defesa', nome: 'Mecânico', desc: 'A manobra recarrega 20% mais rápido por nível', niveis: [1000, 2200] },
+  { id: 'mecanico', cat: 'defesa', nome: 'Mecânico', desc: 'A manobra recarrega 10% mais rápido por nível', niveis: [1000, 2200] },
 
   { id: 'm_giro', cat: 'manobra', equip: 'manobra', nome: 'Giro', desc: 'Gira pro lado e fica intocável', niveis: [0] },
   { id: 'm_turbo', cat: 'manobra', equip: 'manobra', nome: 'Turbo', desc: 'Dispara longe na direção em que está indo, atravessando os tiros', niveis: [1500] },
@@ -54,31 +56,41 @@ export const ITENS = [
   { id: 'x_canhoes', cat: 'visual', equip: 'peca', nome: 'Canos de canhão', desc: 'Canos compridos nas asas', niveis: [900] },
   { id: 'x_antena', cat: 'visual', equip: 'peca', nome: 'Antena no nariz', desc: 'Sonda de reabastecimento', niveis: [500] },
   { id: 'x_aletas', cat: 'visual', equip: 'peca', nome: 'Aletas na cauda', desc: 'Duas aletas extras', niveis: [700] },
+
+  // cockpit: aparece nas cenas da perseguição, com a câmera no piloto
+  ...[['marrom', 'Couro marrom', 0], ['preto', 'Couro preto', 400], ['vermelho', 'Couro vermelho', 500], ['azul', 'Couro azul', 500], ['creme', 'Couro creme', 700], ['rosa', 'Couro rosa', 700]].map(([k, nome, p]) => ({ id: 'c_' + k, cat: 'cockpit', equip: 'couro', nome, desc: '', niveis: [p] })),
+  ...[['cinza', 'Painel cinza', 0], ['madeira', 'Painel de madeira', 600], ['carbono', 'Fibra de carbono', 700], ['branco', 'Painel branco', 500], ['roxo', 'Painel roxo', 600], ['dourado', 'Painel dourado', 1500]].map(([k, nome, p]) => ({ id: 'n_' + k, cat: 'cockpit', equip: 'painel', nome, desc: '', niveis: [p] })),
+  ...[['ambar', 'Luzes âmbar', 0], ['azul', 'Luzes azuis', 400], ['verde', 'Luzes verdes', 400], ['rosa', 'Luzes rosa', 400], ['arcoiris', 'Luzes de festa', 900]].map(([k, nome, p]) => ({ id: 'l_' + k, cat: 'cockpit', equip: 'luz', nome, desc: '', niveis: [p] })),
+  // penduricalho: comprou uma vez, pendura na esquerda ou na direita
+  ...[['dados', 'Dados de pelúcia', 0], ['pinheiro', 'Pinheirinho cheiroso', 300], ['coracao', 'Coração', 400], ['patinha', 'Patinha', 400], ['estrela', 'Estrela', 400], ['bola', 'Bola de futebol', 500], ['ovni', 'Disco voador', 700], ['disco', 'Globo de discoteca', 900]].map(([k, nome, p]) => ({ id: 'k_' + k, cat: 'cockpit', slots: ['pend1', 'pend2'], nome, desc: '', niveis: [p] })),
+  ...[['pato', 'Patinho', 0], ['cacto', 'Cacto', 400], ['foguete', 'Foguetinho', 500], ['abacaxi', 'Abacaxi de óculos', 600], ['cachorro', 'Cachorrinho que balança a cabeça', 800]].map(([k, nome, p]) => ({ id: 'b_' + k, cat: 'cockpit', slots: ['mimo'], nome, desc: '', niveis: [p] })),
 ];
 export const porId = Object.fromEntries(ITENS.map(i => [i.id, i]));
 export const GRUPOS_VISUAIS = [['pintura', 'Pintura'], ['rastro', 'Rastro'], ['emblema', 'Emblema'], ['peca', 'Peça']];
+export const GRUPOS_COCKPIT = [['couro', 'Estofado'], ['painel', 'Painel'], ['luz', 'Luzes']];
+const cabeEm = (it, g) => !!it && (it.equip === g || !!(it.slots && it.slots.includes(g)));
 
 // TEMPORADA: quando o jogo é refeito, todo mundo recomeça as melhorias. Hangar salvo numa temporada antiga perde créditos, ataque,
 // defesa e manobras; o visual (pinturas, rastros, emblemas, peças) fica. Só mexe no Rasante. Pra recomeçar de novo: some 1.
 export const TEMPORADA = 2;
 export const VAZIO = () => ({
   v: TEMPORADA, cr: 0, total: 0,
-  tem: { m_giro: 1, p_lisa: 1, r_nenhum: 1, e_nenhum: 1, x_nenhum: 1 },
-  eq: { manobra: 'm_giro', pintura: 'p_lisa', rastro: 'r_nenhum', emblema: 'e_nenhum', peca: 'x_nenhum' },
+  tem: { m_giro: 1, p_lisa: 1, r_nenhum: 1, e_nenhum: 1, x_nenhum: 1, c_marrom: 1, n_cinza: 1, l_ambar: 1, k_dados: 1, b_pato: 1 },
+  eq: { manobra: 'm_giro', pintura: 'p_lisa', rastro: 'r_nenhum', emblema: 'e_nenhum', peca: 'x_nenhum', couro: 'c_marrom', painel: 'n_cinza', luz: 'l_ambar', pend1: 'k_dados', pend2: '', mimo: 'b_pato' },
 });
 export function normalizar(h) {
   const v = VAZIO();
   if (!h || typeof h !== 'object') return v;
   const antiga = (+h.v || 1) < TEMPORADA, num = x => (antiga ? 0 : Math.max(0, Math.floor(+x || 0)));
   const out = { v: TEMPORADA, cr: num(h.cr), total: num(h.total), tem: { ...v.tem }, eq: { ...v.eq } };
-  for (const [k, n] of Object.entries(h.tem || {})) if (porId[k] && !(antiga && porId[k].cat !== 'visual')) out.tem[k] = Math.max(out.tem[k] || 0, Math.min(porId[k].niveis.length, Math.max(0, Math.floor(+n || 0))));
-  for (const [g, id] of Object.entries(h.eq || {})) if (porId[id] && porId[id].equip === g && out.tem[id]) out.eq[g] = id;
+  for (const [k, n] of Object.entries(h.tem || {})) if (porId[k] && !(antiga && !ESTETICO.has(porId[k].cat))) out.tem[k] = Math.max(out.tem[k] || 0, Math.min(porId[k].niveis.length, Math.max(0, Math.floor(+n || 0))));
+  for (const [g, id] of Object.entries(h.eq || {})) if (cabeEm(porId[id], g) && out.tem[id]) out.eq[g] = id; else if (id === '' && ['pend1', 'pend2', 'mimo'].includes(g)) out.eq[g] = '';
   return out;
 }
 // junta o que está no aparelho com o que está no perfil: vale quem jogou mais, e nenhum visual já conquistado se perde
 export function juntar(a, b) {
   const m = b.total >= a.total ? b : a, o = m === a ? b : a, r = { ...m, tem: { ...m.tem }, eq: { ...m.eq } };
-  for (const [k, n] of Object.entries(o.tem)) if (porId[k].cat === 'visual' && n > (r.tem[k] || 0)) r.tem[k] = n;
+  for (const [k, n] of Object.entries(o.tem)) if (ESTETICO.has(porId[k].cat) && n > (r.tem[k] || 0)) r.tem[k] = n;
   return r;
 }
 export const nivel = (h, id) => (h.tem[id] || 0);
@@ -89,30 +101,33 @@ export function comprar(h, id) {
   h.cr -= p; h.tem[id] = nivel(h, id) + 1;
   const it = porId[id];
   if (it.equip) h.eq[it.equip] = id; // comprou, já equipa
+  if (it.slots) h.eq[it.slots.find(s => !h.eq[s]) || it.slots[0]] = id;
   return true;
 }
+// penduricalho: põe naquele lado; se já está lá, tira
+export function pendurar(h, id, slot) { const it = porId[id]; if (!cabeEm(it, slot) || !nivel(h, id)) return false; h.eq[slot] = h.eq[slot] === id ? '' : id; return true; }
 export function equipar(h, id) { const it = porId[id]; if (!it || !it.equip || !nivel(h, id)) return false; h.eq[it.equip] = id; return true; }
 
 // o que os upgrades fazem no jogo
 export function bonus(h) {
   const n = id => nivel(h, id);
   return {
-    dano: 1 + 0.2 * n('calibre'),
-    cadencia: 1 + 0.12 * n('cadencia'),
+    dano: 1 + 0.12 * n('calibre'),
+    cadencia: 1 + 0.08 * n('cadencia'),
     lateral: n('lateral') > 0,
-    traseiro: n('traseiro') > 0,
+    onda: n('traseiro') > 0,
     apoio: n('apoio'),
     arsenal: n('arsenal') > 0,
     bombasExtra: n('paiol'),
     blindagem: n('blindagem') > 0,
     vidaExtra: n('reserva'),
     ima: n('ima') > 0,
-    recarga: 1 - 0.2 * n('mecanico'),
+    recarga: 1 - 0.1 * n('mecanico'),
     manobra: (h.eq.manobra || 'm_giro').slice(2),
   };
 }
 // a aparência que vai pros outros jogadores
-export const visual = h => ({ pintura: h.eq.pintura.slice(2), rastro: h.eq.rastro.slice(2), emblema: h.eq.emblema.slice(2), peca: h.eq.peca.slice(2) });
+export const visual = h => ({ pintura: h.eq.pintura.slice(2), rastro: h.eq.rastro.slice(2), emblema: h.eq.emblema.slice(2), peca: h.eq.peca.slice(2), ...Object.fromEntries(['couro', 'painel', 'luz', 'pend1', 'pend2', 'mimo'].map(g => [g, (h.eq[g] || '').slice(2) || 'nenhum'])) });
 
 // manobras: duração, recarga e se dá pra atirar durante
 export const MANOBRAS = {

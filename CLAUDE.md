@@ -95,7 +95,7 @@
   (`porta.js` desenha a cena 320x200; a loja fica no jogo.js, seção "porta-aviões"). Em grupo: o anfitrião grava
   `meta.porta = etapa`; cada um marca `players/{uid}/pronto = etapa`; o anfitrião decola (`meta.etapa+1`, `porta: 0`).
 - `public/js/loja.js`: créditos (1 a cada 10 pontos, guardados ao fim de cada etapa e no fim do jogo) e desbloqueios
-  permanentes: ataque (calibre, gatilho, laterais, traseiro, mísseis de apoio, arsenal), defesa (paiol, blindagem,
+  permanentes: ataque (calibre +12%, gatilho +8%, laterais, onda de choque [id `traseiro`], mísseis de apoio, arsenal = morrer não tira nível da arma), defesa (paiol, blindagem,
   tanque reserva, ímã, mecânico), manobras equipáveis (giro, turbo, looping, salto quântico, escudo-reflexo) e visual
   (pintura, rastro, emblema, peça). Salvo em localStorage `rs_hangar` e no perfil (`cacapalavras/profiles/{uid}/rasante`).
 - `public/js/pilotos.js`: piloto em pixel art pra cada tipo de boneco, com as cores do boneco. O Lucas pediu: bichos
@@ -132,12 +132,13 @@
 - Aviões vermelhos ("portadores") soltam os itens. Chefão a cada 96 s; vida dos inimigos cresce com
   o número de jogadores e com a etapa. Em grupo, quem perde todas as vidas volta na etapa seguinte com 2.
 
-## Pilotos em 3D (dez/2026, AMOSTRA; ainda não estão no jogo)
+## Pilotos em 3D (dez/2026; no jogo dentro do cockpit)
 
 - `fonte/bonecos/esculpir.py` (python3 com bpy + scikit-image) esculpe os bonecos e grava `public/modelos/pilotos/<nome>.json`
   (peças por grupo: cabeça, olhos, orelhas, rabo, asas, braços, cachecol; e por material, pra trocar cor).
   `public/js/boneco3d.js` monta, pinta (mesma luz/contorno do `art3d.js`) e anima. `criarBoneco(..., cores)` recebe `{ material: '#hex' }`.
-- Prontos: pessoa, maltes, morcego. Página de amostra: `public/estudo/pilotos/`. Faltam os outros tipos e ligar no hangar, na fenda e no porta-aviões.
+- Prontos: os 8 tipos (Carmelinha com orelhas em pé e pontudas, "de elfa", pedido do Lucas), mais as versões SENTADAS `*_s` pro cockpit. `doLook(look)` em boneco3d.js dá arquivo, cores e modelo
+  (alien e robô têm variações em grupos `m_*`). Amostra: `public/estudo/pilotos/`. O porta-aviões ainda usa os pilotos em pixel.
 
 ## Cânion HD e naves novas (dez/2026, no ar pra todos; `?arte=1` mostra os antigos)
 
@@ -167,3 +168,14 @@
   vermelho corrige a mira no 1º segundo (canhões/tanques, Fortaleza), azul-escuro ondula (helicópteros, Tufão). Cores escolhidas pra não parecer com cenário nem com luz de poste.
 - NUNCA escrever no jogo o ponto fraco dos chefões (nem no alerta, nem nas falas dos pilotos): o Lucas quer que a pessoa descubra sozinha ou pela letra da música.
 - `TEMPORADA` (loja.js): some 1 pra todo mundo recomeçar créditos, ataque, defesa e manobras do Rasante; o visual comprado fica. Cada aparelho aplica ao abrir (cópia em `rs_hangar_antes`).
+
+## Cenas do cockpit (dez/2026, pedido do Lucas: câmera tipo Top Gun Maverick)
+
+- `public/js/cabine.js` (renderizador próprio): ENTRADA = fala -> gira, manobra e mergulha com a câmera presa no piloto -> perseguição. SAÍDA = passagem apertada vista de fora -> "Uau! Foi por pouco!" + fala
+  -> GoPro na asa subindo até as nuvens -> jogo normal. Tudo é conta do tempo (`trecho`, `pose`, `fala`); durações em `duracao(n)` (n = pilotos), usadas também pela perseguição (`PS.setTempos`). Em grupo a tela divide.
+- Fundo = um shader só (`FUNDO_F`): céu, nuvens, mapa da fase borrado e paredes, a partir da altitude e da inclinação. Penduricalhos, bonequinho do painel e cabeça = física de verdade (`fisica`).
+- Bichos SENTADINHOS na almofada rosa com cinto (foto de referência do Lucas); uma mão no manche (`segurar`); o gato dá patadas no penduricalho quando ele balança (`patada`).
+- `cenaAgora(t)`/`desenharCena` no jogo.js: durante a cena ninguém atira nem se machuca; botão Pular só sozinho. Se o chefão cai no meio da perseguição a saída é curta (`K.curta`). Sem 3D cai na fenda antiga.
+- Hangar, aba Cockpit: estofado, painel, luzes, penduricalhos (`k_*`, 2 lados) e mimo do painel (`b_*`). Modelos: `cabine()` e `mimos()` no esculpir.py. Coordenadas dos modelos têm que caber em +-5,4 (int16).
+- Esquiva na perseguição usa a manobra do hangar (salto vira subir/descer; escudo-reflexo devolve o ataque no chefão).
+- Ver as cenas soltas: `estudo/cabine.html?p=gato&tema=1&nave=jatoa` (tema 0-4; vários pilotos separados por vírgula).

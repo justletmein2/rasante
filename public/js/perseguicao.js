@@ -64,11 +64,15 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const tiroK = () => (MAPA && !MAPA.obst && D && D.tipo === 'serpente') ? 0.85 : 1;
 export const ESPERA_SAIDA = 0.45;   // a fenda com o piloto abre antes da câmera começar a voltar
 const velAtual = () => MAPA ? CX.VEL : CFG.VEL;
-export function janela(t, tIni, tFim) {
-  const T = CFG.TRANSICAO;
-  if (t < tIni) return 0;
-  const kIn = suave((t - tIni) / T), kOut = tFim == null ? 0 : suave((t - tFim - ESPERA_SAIDA) / T);
-  return kIn * (1 - kOut);
+// duração das cenas do cockpit na entrada e na saída (vem do cabine.js; depende de quantos pilotos falam, igual em todo celular)
+let TMP = { entra: 5, sai: 10 };
+export const setTempos = o => { TMP = o; }; export const tempos = () => TMP;
+export const CURTA = 1.75;   // saída sem cena (o chefão caiu no meio da perseguição)
+// a troca de câmera acontece escondida atrás da cena: liga logo no começo da entrada e desliga no finzinho da saída
+export function janela(t, tIni, tFim, curta) {
+  if (t < tIni + 0.35) return 0;
+  if (tFim == null) return 1;
+  return curta ? 1 - suave((t - tFim - 0.2) / 1.5) : t < tFim + TMP.sai - 0.45 ? 1 : 0;
 }
 
 // ---------- ataques do chefão (conta em cima do relógio + semente: igual em todo celular) ----------
@@ -107,7 +111,7 @@ function padrao(tipo, i, semente, etapa) {
   }
   return O;
 }
-const baseAtaques = tIni => tIni + CFG.TRANSICAO + 0.3 + CFG.AVISO;
+const baseAtaques = tIni => tIni + TMP.entra + 0.3 + CFG.AVISO;
 // ataques que existem agora (do aviso até passarem dos aviões)
 function ataquesEm(tipo, semente, etapa, tIni, tFim, t) {
   const b = baseAtaques(tIni), L = [];
@@ -682,7 +686,7 @@ export function atualizar(dt, S, cb) {
       if (!limpos.has(A.i)) { limpos.add(A.i); const pos = posAtaque(A, Math.min(t, A.tC), ZS, tc); for (const q of pos) estouro(q.x, q.y, q.z, 0.6, '#fff3c4'); }
       continue;
     }
-    if (!(tp < A.tC && t >= A.tC) || acertou || !eu.vivo || eu.inv) continue;
+    if (!(tp < A.tC && t >= A.tC) || acertou || !eu.vivo || (eu.inv && !eu.reflexo)) continue;
     for (const q of A.partes) {
       const u = q.u, v = q.v;
       if (q.f === 'o') { if (Math.hypot(mx - u * lat, my - (ALT + v * ALTV_)) < R_ORBE_ * (q.raio || 1) + R_NAVE_) { acertou = true; break; } }
@@ -699,7 +703,9 @@ export function atualizar(dt, S, cb) {
       if (bate && eu.vivo && !eu.inv && !acertou) { acertou = true; quebrarRocha(mx * 0.5, my, ZS, cb, true); }
     }
   }
-  if (acertou) { estouro(mx, my, ZS, 1.2, '#ff6a1a'); cb.acertouMe(); }
+  // escudo-reflexo: o ataque que ia acertar volta no chefão
+  if (acertou && eu.reflexo) { estouro(mx, my, ZS - 3, 0.9, '#7fe3ff'); if (S.chefe && S.chefe.e && !S.chefe.morto) cb.danificar(S.chefe.e, 6); }
+  else if (acertou && !eu.inv) { estouro(mx, my, ZS, 1.2, '#ff6a1a'); cb.acertouMe(); }
   // efeitos
   for (let i = fx.length - 1; i >= 0; i--) { const q = fx[i]; q.vida -= dt; if (q.vida <= 0) { fx.splice(i, 1); continue; } if (q.t === 'p') { if (q.g) q.vy -= q.g * dt; if (q.arrasto) { const k = Math.max(0, 1 - q.arrasto * dt); q.vx *= k; q.vz *= k; q.vy = Math.max(q.vy, -4); } q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; } }
 }
@@ -828,11 +834,15 @@ function posicionar(S, dist) {
     const escN = 21.6 * (n.tam3d || 1) / 10.4, escC = NAVE_ / n.larg * (MAPA && MAPA.hd ? 1.22 : 1);
     let roll = (a.bank || 0) * 1.3, pitch = 0;
     if (a.giro && (!a.mn || a.mn === 'giro')) roll = a.giro * Math.PI * 2 * (a.giroDir || 1);
+    let esZ = 1, esX = 1; const arco = a.giro ? Math.sin(a.giro * Math.PI) : 0;
     if (a.giro && a.mn === 'looping') pitch = -a.giro * Math.PI * 2;
+    else if (a.giro && a.mn === 'turbo') { esZ = 1 + 0.55 * arco; esX = 1 - 0.18 * arco; pitch = -0.18 * arco; if (Math.random() < 0.8) addFx({ t: 'p', x: x + (Math.random() - 0.5) * 3, y: y + (Math.random() - 0.5), z: z + 4, vx: 0, vy: 0, vz: 70, vida: 0.28, max: 0.28, cor: Math.random() < 0.5 ? '#ffd27a' : '#7fe3ff', tam: 0.35 }); }
+    else if (a.giro && a.mn === 'salto') { const s0 = a.giro < 0.35 ? 1 - a.giro / 0.35 : Math.min(1, (a.giro - 0.35) / 0.3); esX = 0.05 + 0.95 * s0; esZ = 1 + (1 - s0) * 1.2; if (Math.random() < 0.7) addFx({ t: 'p', x: x + (Math.random() - 0.5) * 5, y: y + (Math.random() - 0.5) * 3, z, vx: 0, vy: 0, vz: 20, vida: 0.3, max: 0.3, cor: '#7fe3ff', tam: 0.4 }); }
     if (MAPA) roll += clamp(-MAPA.curvatura(s0 + ZS - z) * 14, -0.9, 0.9) * k;
     n.raiz.visible = true; n.raiz.position.set(x, y, z); n.raiz.rotation.set(pitch, 0, -roll); n.raiz.scale.setScalar(lerp(escN, escC, k)); fixar(n.raiz);
     if (n.K) N3.ajustarClone(n.K, { ...((a.kit || {}).vis || {}), cor: (a.kit || {}).cor, cor2: (a.kit || {}).cor2, tempo: S.tempo, piso: D && D.tema === 3 ? (arte2() ? 0.16 : 0.38) : 0.12 });
-    if (a.escudo) { n.escudo.visible = true; n.escudo.position.set(x, y, z); n.escudo.scale.setScalar(lerp(12, NAVE_ * 0.75, k)); fixar(n.escudo, false); }
+    if (esX !== 1 || esZ !== 1) { n.raiz.scale.x *= esX; n.raiz.scale.z *= esZ; }
+    const refl = a.giro && a.mn === 'reflexo'; if (a.escudo || refl) { n.escudo.visible = true; n.escudo.position.set(x, y, z); n.escudo.scale.setScalar(lerp(12, NAVE_ * 0.75, k) * (refl ? 1.15 + 0.25 * arco : 1)); fixar(n.escudo, false); }
     luzNaves.push({ n, a });
     if (a.eu) tmpA.pos = [n.raiz.position.x, n.raiz.position.y, n.raiz.position.z];
   }
