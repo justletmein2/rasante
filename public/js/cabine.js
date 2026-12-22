@@ -128,13 +128,14 @@ function segurar(p, G) {
   mc.updateMatrix(); p.cx.updateMatrix(); hA.set(-0.05, 0.74, 0.02).applyMatrix4(mc.matrix).applyMatrix4(hM.copy(p.cx.matrix).invert()).sub(br.position); hB.set(...d); const L0 = hB.length(), L = hA.length(); br.quaternion.setFromUnitVectors(hB.normalize(), hA.normalize()); br.scale.setScalar(cl(L / L0, 0.8, p.tipo === 'morcego' ? 1.75 : 1.4));
 }
 // o gato não se aguenta: quando um penduricalho balança, ele se estica e dá umas patadinhas (e a patada empurra o penduricalho de verdade)
+export const patadas = { n: 0 };   // conta as patadas, pro jogo tocar o barulhinho
 const DIR0 = [[-0.30, -0.78, 0.28], [0.30, -0.78, 0.28]]; let vT = null, vD = null;
 function patada(p, t) {
   if (!p.pend.length) return; if (!p.gat) p.gat = { t0: -9, q: null, k: 0, ult: -1 }; const A_ = p.gat, G = p.b.grupos;
   if (!A_.q && t - A_.t0 > 3.0) for (const q of p.pend) if (q.v.length() > 1.5) { A_.q = q; A_.t0 = t; A_.ult = -1; break; }
   const u = t - A_.t0, D_ = 1.75, k = A_.q ? ss(0, 0.22, u) * (1 - ss(D_ - 0.35, D_, u)) : 0; if (A_.q && u >= D_) { A_.q = null; A_.t0 = t; } if (k <= 0) return;
   const lado = A_.q.o.position.x < 0 ? 0 : 1, s = lado ? 1 : -1, br = G[lado ? 'bracoD' : 'bracoE'], fase = (u - 0.18) * 3.4, n = Math.floor(fase), f = fase - n, bate = u > 0.18 && u < D_ - 0.3 ? Math.sin(cl(f / 0.55, 0, 1) * Math.PI) : 0;
-  if (bate > 0.9 && n !== A_.ult) { A_.ult = n; A_.q.v.x += s * 4.6 * (n % 2 ? -1 : 1); A_.q.v.z -= 2.2; A_.q.vg += 9; }
+  if (bate > 0.9 && n !== A_.ult) { A_.ult = n; patadas.n++; A_.q.v.x += s * 4.6 * (n % 2 ? -1 : 1); A_.q.v.z -= 2.2; A_.q.vg += 9; }
   vT = vT || Vv(0, 0, 0); vD = vD || Vv(0, 0, 0); const px = A_.q.p; vT.set(s * (0.38 + bate * 0.10) + px.x * 0.25, 1.22 + bate * 0.30 + (px.y + 1) * 0.3, 0.72 + bate * 0.34).normalize(); vD.set(...DIR0[lado]).normalize(); br.quaternion.slerp(new T.Quaternion().setFromUnitVectors(vD, vT), k); br.scale.setScalar(1 + 0.30 * k + bate * 0.10 * k);
   p.cx.position.z += 0.34 * k; p.cx.rotation.x += 0.10 * k; p.cx.rotation.z -= s * 0.07 * k; G.cabeca.rotation.y += s * 0.42 * k; G.cabeca.rotation.x += -0.26 * k + bate * 0.05; for (const g of ['olhos', 'olhos2']) if (G[g]) G[g].scale.multiplyScalar(1 + 0.14 * k);
 }
@@ -212,6 +213,7 @@ function pintarAsa(u, t, w, h) {
 // tipo 'entra' | 'sai'; a = segundos desde o começo da cena. Devolve quem está falando ({ i, txt 0..1 }) pro jogo escrever a fala
 export function fala(tipo, a) { const n = D.pilotos.length; if (tipo === 'entra') { if (a > FALA1 + (n - 1) * POR_FALA) return null; const i = Math.min(n - 1, Math.max(0, Math.floor((a - (FALA1 - POR_FALA)) / POR_FALA))); return { i, a: i ? a - (FALA1 - POR_FALA) - i * POR_FALA : a }; }
   const b = a - APERTO, tot = FALA2 + (n - 1) * POR_FALA; if (b < 0 || b > tot) return null; if (b < 1.15) return { i: 0, a: b, uau: true }; const c = b - 1.15, i = Math.min(n - 1, Math.floor(Math.max(0, c - (FALA2 - 1.15 - POR_FALA)) / POR_FALA)); return { i, a: i ? c - (FALA2 - 1.15 - POR_FALA) - i * POR_FALA : c }; }
+export const voo = (modo, u) => { const p = pose(modo, u); return { alt: p.alt, tr: p.tr, nev: p.nev }; };   // pro som do motor
 export const trecho = (tipo, a) => { const n = D ? D.pilotos.length : 1, ex = (n - 1) * POR_FALA; if (tipo === 'entra') return a < FALA1 + ex ? ['fala', a] : ['mergulho', a - FALA1 - ex]; if (a < APERTO) return ['aperto', a]; if (a < APERTO + FALA2 + ex) return ['alivio', Math.max(0, a - APERTO - (a - APERTO > 1 ? Math.min(ex, a - APERTO - 1) : 0))]; return ['subida', a - APERTO - FALA2 - ex]; };
 export function desenhar(ctx, tipo, a, tempo, W, H, nit, alpha = 1) {
   if (!pronta() || !pilotos.length) return false; const w = Math.round(W * nit), h = Math.round(H * nit); if (ren.domElement.width !== w || ren.domElement.height !== h) ren.setSize(w, h, false);

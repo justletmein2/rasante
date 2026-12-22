@@ -9,6 +9,7 @@ import * as rede from './rede.js';
 import * as C from './camera.js';
 import * as N3 from './nave3d.js';
 import * as CB from './cabine.js';
+import * as SN from './sons.js';
 // modelos novos (fonte/naves), aprovados: os arquivos terminam em 2; ?arte=1 mostra os antigos
 const NOVOS = new URLSearchParams(location.search).get('arte') === '1' ? '' : '2';
 for (const [n, a] of [['naveb', 'nave_b'], ['jatoa', 'jato_a'], ['foguetec', 'foguete_c'], ['discob', 'disco_b'], ['droneb', 'drone_b'], ['monob', 'monomotor_b'], ['morcego', 'morcego']]) N3.carregar(n, `modelos/${a}${NOVOS}.glb`);
@@ -922,7 +923,7 @@ function passoCamera(t) {
   // prepara a cena 3D no alerta do chefão, pra não engasgar na hora
   if (!K.prep && t > ch.t0 - 4.5 && t < tIni) {
     K.prep = true; K.n = J.ids.length; PS.setTempos(CB.duracao(K.n));
-    CB.preparar({ tema: J.tema, fora: true, chao: mapaFundo(ch.t0), eu: Math.max(0, J.ids.indexOf(J.eu)), pilotos: J.ids.map(uid => ({ look: uid === J.eu ? PERFIL.look : (M.players[uid] || {}).look, vis: visDe(uid), kit: { ...kitDe(uid) } })) }).then(ok => { K.cab = ok; }, e => { console.warn('cabine', e); });
+    SN.carregar(audio()); CB.preparar({ tema: J.tema, fora: true, chao: mapaFundo(ch.t0), eu: Math.max(0, J.ids.indexOf(J.eu)), pilotos: J.ids.map(uid => ({ look: uid === J.eu ? PERFIL.look : (M.players[uid] || {}).look, vis: visDe(uid), kit: { ...kitDe(uid) } })) }).then(ok => { K.cab = ok; }, e => { console.warn('cabine', e); });
     PS.preparar({ arte2: ARTE2, tema: J.tema, tipo: ch.chefe || 'fortaleza', semente: J.semente, etapa: J.etapa, naves: J.ids.map(uid => ({ uid, kit: kitDe(uid) })) })
       .then(ok => { if (J && J.cam === K) K.pronto = ok; });
   }
@@ -1070,7 +1071,8 @@ const cobre = C => Math.min(1, C.a / 0.20, (C.dur - C.a) / 0.28);   // quanto a 
 function desenharCena(C_, tempo, alfa) {
   const { tipo, a } = C_, K = J.cam, ch = chefeDoRoteiro(); if (!CB.desenhar(ctx, tipo, a, tempo, W, H, Math.min(QT, 2.6), alfa)) return;
   const [modo, u] = CB.trecho(tipo, a), s = K.sons || (K.sons = {}), toca = (k, som_, f) => { if (!s[tipo + k]) { s[tipo + k] = 1; som(som_, f); } };
-  if (modo === 'mergulho') toca('m', 'mergulho'); else if (modo === 'aperto') { toca('a', 'mergulho', 0.7); if (u > 1.05) toca('r', 'raspa'); if (u > 2.4) toca('b', 'boom', 1.4); } else if (modo === 'subida') toca('s', 'subida');
+  if (SN.pronto()) sonsDaCena(tipo, modo, u, s);
+  else if (modo === 'mergulho') toca('m', 'mergulho'); else if (modo === 'aperto') { toca('a', 'mergulho', 0.7); if (u > 1.05) toca('r', 'raspa'); if (u > 2.4) toca('b', 'boom', 1.4); } else if (modo === 'subida') toca('s', 'subida');
   // faixas pretas de cinema
   const fx = H * 0.045 * Math.min(1, a / 0.4, (C_.dur - a) / 0.3); ctx.save(); ctx.globalAlpha = alfa; ctx.fillStyle = '#07060f'; ctx.fillRect(0, 0, W, fx); ctx.fillRect(0, H - fx, W, fx);
   const f = CB.fala(tipo, a), pil = pilotosDaFenda(), n = pil.length;
@@ -1085,10 +1087,20 @@ function desenharCena(C_, tempo, alfa) {
   }
   ctx.restore();
 }
+// sons gravados: o motor acompanha o voo (dentro da cabine é abafado; na câmera lenta ele desacelera junto) e o resto tem hora marcada em sons.js
+let patAnt = 0;
+function sonsDaCena(tipo, modo, u, feitos) {
+  if (!somLigado || J.pausa) { patAnt = CB.patadas.n; return; } const a = audio(); if (!a) return;
+  const v = CB.voo(modo, u), lenta = modo === 'aperto' && u > 1.05 && u < 2.33, fora = modo === 'aperto' || modo === 'subida', sobe = modo === 'subida' ? Math.sin(Math.PI * clamp(u / 3, 0, 1)) : 0, desce = modo === 'mergulho' ? clamp((u - 0.4) / 1.5, 0, 1) : 0;
+  const some = modo === 'aperto' && u > 2.6 ? clamp((u - 2.6) / 0.6, 0, 1) : 0;   // a nave passou pela câmera e foi embora
+  SN.ronco(a, (fora ? 0.44 : 0.36 + 0.10 * desce) * (lenta ? 0.7 : 1) * (1 - 0.35 * Math.min(1, v.nev)) * (1 - 0.85 * some), lenta ? 0.55 : 0.9 + 0.5 * desce + 0.45 * sobe + (modo === 'aperto' ? 0.35 * (1 - some) : 0), lenta ? 900 : fora ? 5200 : 1300 + 1800 * desce);
+  SN.deixas(a, feitos, tipo, modo, u);
+  if (CB.patadas.n !== patAnt) { patAnt = CB.patadas.n; SN.tocar(a, 'chaveiro', 0.35, 0.95 + Math.random() * 0.25); }
+}
 // pular a cena (só sozinho): adianta o relógio da etapa até o fim dela
-$('btnPular').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!J || J.online || J.pausa) return; const C_ = cenaAgora(tempoEtapa()); if (C_ && C_.dur - C_.a > 0.5) J.inicio -= (C_.dur - C_.a - 0.30) * 1000; });
+$('btnPular').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!J || J.online || J.pausa) return; const C_ = cenaAgora(tempoEtapa()); if (C_ && C_.dur - C_.a > 0.5) SN.parar(AC, true); if (C_ && C_.dur - C_.a > 0.5) J.inicio -= (C_.dur - C_.a - 0.30) * 1000; });
 let cenaNaTela = false;
-function marcarCena(on) { if (on === cenaNaTela) return; cenaNaTela = on; document.body.classList.toggle('cena', on); $('btnPular').hidden = !on || !J || J.online; }
+function marcarCena(on) { if (on === cenaNaTela) return; cenaNaTela = on; document.body.classList.toggle('cena', on); $('btnPular').hidden = !on || !J || J.online; if (!on) SN.parar(AC, false); }
 
 // o que a cena 3D precisa saber neste instante
 function cenaPS(t, tempo) {
@@ -1926,6 +1938,7 @@ async function ganharXP(n) {
   } catch {}
 }
 function sairDaPartida() {
+  SN.parar(AC, true);
   tocarMusica(false);
   if (J && J.online) { rede.enviarEstado(M.code, { x: 0, y: 0, v: 0, vi: 0, pts: J.p.pts, a: 0, n: 1, bo: 0, k: J.p.kills }).catch(() => {}); }
   J = null;
@@ -2343,7 +2356,7 @@ $('btnEntrar').onclick = () => entrar($('codigo').value);
 $('codigo').addEventListener('keydown', e => { if (e.key === 'Enter') entrar($('codigo').value); });
 $('btnComo').onclick = () => mostrar('telaComo');
 $('btnComoOk').onclick = () => mostrar('telaInicio');
-$('btnSom').onclick = () => { somLigado = !somLigado; try { localStorage.setItem('rs_som', somLigado ? '1' : '0'); } catch {} $('btnSom').textContent = 'Efeitos: ' + (somLigado ? 'sim' : 'não'); };
+$('btnSom').onclick = () => { somLigado = !somLigado; if (!somLigado) SN.parar(AC, true); try { localStorage.setItem('rs_som', somLigado ? '1' : '0'); } catch {} $('btnSom').textContent = 'Efeitos: ' + (somLigado ? 'sim' : 'não'); };
 $('btnMusica').onclick = () => alternarMusica();
 // trocar os botões de esquiva e bomba de lado (salvo no aparelho)
 function aplicarLados() {

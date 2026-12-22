@@ -1,0 +1,11 @@
+Sons das cenas do cockpit do Rasante.
+Todos os originais são de domínio público (CC0 1.0): uso livre, sem obrigação de crédito. Agradecimento a quem fez:
+
+- Kenney (kenney.nl) - Sci-Fi Sounds 1.0: motores, propulsores, pulsos, impactos e explosões
+- rubberduck - 100 CC0 metal and wood SFX - https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+- qubodup - Swish: bamboo stick weapon swhoshes - https://opengameart.org/content/swish-bamboo-stick-weapon-swhoshes
+- bart - 18 random video game sound effects - https://opengameart.org/content/18-random-video-game-sound-effects
+- bart - 31 pings and metal filing sounds - https://opengameart.org/content/31-pings-and-metal-filing-sounds
+- Almitory - Air Woosh Move - https://opengameart.org/content/air-woosh-move
+
+As misturas finais foram feitas por fonte/sons/montar.py.

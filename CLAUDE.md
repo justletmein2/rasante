@@ -179,3 +179,5 @@
 - Hangar, aba Cockpit: almofada, estofado, painel, luzes, penduricalhos (`k_*`, 2 lados) e mimo do painel (`b_*`). Modelos: `cabine()` e `mimos()` no esculpir.py. Coordenadas dos modelos têm que caber em +-5,4 (int16).
 - Esquiva na perseguição usa a manobra do hangar (salto vira subir/descer; escudo-reflexo devolve o ataque no chefão).
 - Ver as cenas soltas: `estudo/cabine.html?p=gato&tema=1&nave=jatoa` (tema 0-4; vários pilotos separados por vírgula).
+- SONS das cenas: `public/js/sons.js` (hora marcada em `DEIXAS`, volume geral em `VOLUME`; motor em laço `ronco`, que muda com o voo e se apaga sozinho) e `sonsDaCena` no jogo.js. Arquivos em `public/sons/`
+  (todos CC0, fontes no `CREDITOS.txt`), misturados por `fonte/sons/montar.py`. Se não carregarem, tocam os sons sintetizados antigos. Respeitam o botão Efeitos.
