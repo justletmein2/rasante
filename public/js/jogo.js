@@ -723,7 +723,7 @@ function spriteBala(k) {
 }
 
 function dispararInimigo(e, x, y, k, t) {
-  let v = 60 * (1 + 0.08 * (J.etapa - 1)) * (J.facil ? 0.8 : 1) * (J.clima ? 1.12 : 1);
+  let v = 60 * (1 + 0.08 * (J.etapa - 1)) * (J.facil ? 0.8 : 1) * (J.clima ? 1.25 : 1.18);
   // chefão: tiros mais rápidos e, abaixo da metade da vida, entra "com raiva"
   const raiva = e.tipo === 'chefe' && vidaDe(e) < e.hp * (J.clima ? 0.75 : 0.5);
   if (e.tipo === 'chefe') v *= (J.facil ? 1.05 : 1.2) * (raiva ? 1.1 : 1);
