@@ -85,7 +85,7 @@
 - ARTE NOVA da perseguição (dez/2026, pelas 3 referências do Lucas): `art3d.js` (motor comum: blocos lapidados `pedra` com quina iluminada, sombra de
   verdade do sol, textura de pincelada `texTinta`, shader por tipo de superfície, contorno de tinta `contornar`), `mundo3d.js` (Cânion e Fiorde; usa o MESMO
   trajeto/arcos do canion3d.js, então a jogabilidade não muda; montagem aos pedaços por quadro, acelera se atrasar) e `cidade3d.js` com `novo=true`
-  (fachada com janelas desenhadas no shader, neon em tubo, rua molhada, postes âmbar). Só liga nos links `?recorte=` (ou `?arte=2`); `?arte=1` mostra a antiga.
+  (fachada com janelas desenhadas no shader, neon em tubo, rua molhada, postes âmbar). APROVADA e no ar pra todos desde 22/12/2026; `?arte=1` mostra a antiga.
   Cores desses shaders são escritas direto como aparecem na tela. Na arte nova a tela fica mais nítida (`nitidezDaTela`, até 3,6 pixels por unidade).
   O pacote do three sai de `fonte/three-entry.js` (esbuild, three 0.187). Teste local: `__rs.PS.travarQualidade(1)`.
 - `public/estudo/` (fonte em `estudo-fonte/estudo.js`, empacotar com esbuild + three): ESTUDO DE ARTE fora do jogo, pra o Lucas escolher
@@ -139,13 +139,13 @@
   `public/js/boneco3d.js` monta, pinta (mesma luz/contorno do `art3d.js`) e anima. `criarBoneco(..., cores)` recebe `{ material: '#hex' }`.
 - Prontos: pessoa, maltes, morcego. Página de amostra: `public/estudo/pilotos/`. Faltam os outros tipos e ligar no hangar, na fenda e no porta-aviões.
 
-## Cânion HD e naves novas (dez/2026, só nos links `?recorte=` / `?arte=2`)
+## Cânion HD e naves novas (dez/2026, no ar pra todos; `?arte=1` mostra os antigos)
 
 - `public/js/garganta.js`: cânion no nível da referência. Rochas esculpidas por `fonte/cenario/canion.py` (→ `public/modelos/canion.json`, versão de perto e de longe)
   e carimbadas com InstancedMesh; sombra feita com a versão leve (malhas `sombra`, count 0 fora do mapa de sombra); rio com textura de pinceladas (`texRio`).
   Mesmo trajeto/arcos do canion3d.js. `MAPA.hd` liga: chefão mais alto (`CHEFE_ALT`; os tiros sobem na mesma proporção), câmera olhando pra onde o rio vai, nave 22% maior.
   O ar claro na distância existe de propósito (está na referência do Lucas), mesmo ele não gostando de névoa em geral. Se o JSON não carregar, cai no mundo3d.js.
 - Naves e Nave-Mãe: `fonte/naves/forja.py` (ferramentas) + `modelos.py` (as 7 naves, `mae`, `kamikaze`). Saem como `*2.glb` com sombra de contato gravada na cor dos
-  vértices e nós `Bocal` (onde sai a chama). No jogo normal continuam os .glb antigos até o Lucas aprovar (`NOVOS` no jogo.js).
+  vértices e nós `Bocal` (onde sai a chama). `NOVOS` no jogo.js escolhe os arquivos.
 - CUIDADO ao testar dano aqui: sem placa de vídeo o jogo roda a 1-2 quadros/s, o `dt` é limitado e os tiros "ficam pra trás"; pra medir acerto, pule o `ren.render`.
 

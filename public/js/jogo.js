@@ -8,8 +8,8 @@
 import * as rede from './rede.js';
 import * as C from './camera.js';
 import * as N3 from './nave3d.js';
-// modelos novos (fonte/naves) só nos links de teste, até o Lucas aprovar: os arquivos terminam em 2
-const NOVOS = (q => q.get('arte') === '2' || (q.has('recorte') && q.get('arte') !== '1'))(new URLSearchParams(location.search)) ? '2' : '';
+// modelos novos (fonte/naves), aprovados: os arquivos terminam em 2; ?arte=1 mostra os antigos
+const NOVOS = new URLSearchParams(location.search).get('arte') === '1' ? '' : '2';
 for (const [n, a] of [['naveb', 'nave_b'], ['jatoa', 'jato_a'], ['foguetec', 'foguete_c'], ['discob', 'disco_b'], ['droneb', 'drone_b'], ['monob', 'monomotor_b'], ['morcego', 'morcego']]) N3.carregar(n, `modelos/${a}${NOVOS}.glb`);
 N3.carregar('navec', 'modelos/nave_c.glb'); if (NOVOS) { N3.carregar('kamikaze', 'modelos/kamikaze.glb'); new FontFace('Chakra', 'url(estudo/chakra-700.woff2)').load().then(f => document.fonts.add(f)).catch(() => {}); }
 ['fortaleza', 'tufao', 'serp_cabeca', 'serp_gomo', 'mae'].forEach(n => N3.carregar('c_' + n, `modelos/chefes/${n}${n === 'mae' ? NOVOS : ''}.glb`));
@@ -37,8 +37,8 @@ const VEL = 24;                 // rolagem do chão (px/s)
 // recorte de teste (?recorte=cidade): começa direto na etapa da Serpente, na cidade, com o chefão chegando rápido
 // ?recorte=cidade (Serpente na cidade) ou ?recorte=canion (Nave-Mãe no cânion)
 const RECORTES = { cidade: { tema: 3, etapa: 3 }, canion: { tema: 1, etapa: 4 }, fiorde: { tema: 2, etapa: 2 } }, RECORTE = RECORTES[PARAMS.get('recorte')] || null;
-// arte nova da perseguição (referências): só nos links de teste até o Lucas aprovar; ?arte=1 mostra a antiga
-const ARTE2 = PARAMS.get('arte') === '2' || (!!RECORTE && PARAMS.get('arte') !== '1');
+// arte nova da perseguição (aprovada pelo Lucas em 22/12/2026): ligada pra todo mundo; ?arte=1 mostra a antiga
+const ARTE2 = PARAMS.get('arte') !== '1';
 const DUR = (rede.LOCAL && +PARAMS.get('dur')) || (RECORTE ? 7 : 96); // segundos até o chefão
 const ETAPAS = 4; // a campanha: uma etapa por chefão, depois vitória
 const ARMAS = ['laranja', 'azul', 'verde'];
