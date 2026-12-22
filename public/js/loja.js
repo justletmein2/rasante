@@ -1,8 +1,10 @@
 // Loja do porta-aviões: o que dá pra comprar com os créditos (pontos ÷ 10) e o que fica equipado.
 // Tudo comprado é permanente e fica salvo no aparelho e no perfil (vale em qualquer celular logado).
 
+import { normalizarItens } from './campanha.js';
 export const CATEGORIAS = [
   { id: 'nave', nome: 'Nave' },
+  { id: 'itens', nome: 'Itens' },
   { id: 'ataque', nome: 'Ataque' },
   { id: 'defesa', nome: 'Defesa' },
   { id: 'manobra', nome: 'Manobras' },
@@ -75,7 +77,7 @@ const cabeEm = (it, g) => !!it && (it.equip === g || !!(it.slots && it.slots.inc
 // defesa e manobras; o visual (pinturas, rastros, emblemas, peças) fica. Só mexe no Rasante. Pra recomeçar de novo: some 1.
 export const TEMPORADA = 2;
 export const VAZIO = () => ({
-  v: TEMPORADA, cr: 0, total: 0,
+  v: TEMPORADA, cr: 0, total: 0, itens: {},
   tem: { m_giro: 1, p_lisa: 1, r_nenhum: 1, e_nenhum: 1, x_nenhum: 1, a_vermelha: 1, c_marrom: 1, n_cinza: 1, l_ambar: 1, k_dados: 1, b_pato: 1 },
   eq: { manobra: 'm_giro', pintura: 'p_lisa', rastro: 'r_nenhum', emblema: 'e_nenhum', peca: 'x_nenhum', almofada: 'a_vermelha', couro: 'c_marrom', painel: 'n_cinza', luz: 'l_ambar', pend1: 'k_dados', pend2: '', mimo: 'b_pato' },
 });
@@ -83,14 +85,14 @@ export function normalizar(h) {
   const v = VAZIO();
   if (!h || typeof h !== 'object') return v;
   const antiga = (+h.v || 1) < TEMPORADA, num = x => (antiga ? 0 : Math.max(0, Math.floor(+x || 0)));
-  const out = { v: TEMPORADA, cr: num(h.cr), total: num(h.total), tem: { ...v.tem }, eq: { ...v.eq } };
+  const out = { v: TEMPORADA, cr: num(h.cr), total: num(h.total), itens: normalizarItens(h.itens), tem: { ...v.tem }, eq: { ...v.eq } };
   for (const [k, n] of Object.entries(h.tem || {})) if (porId[k] && !(antiga && !ESTETICO.has(porId[k].cat))) out.tem[k] = Math.max(out.tem[k] || 0, Math.min(porId[k].niveis.length, Math.max(0, Math.floor(+n || 0))));
   for (const [g, id] of Object.entries(h.eq || {})) if (cabeEm(porId[id], g) && out.tem[id]) out.eq[g] = id; else if (id === '' && ['pend1', 'pend2', 'mimo'].includes(g)) out.eq[g] = '';
   return out;
 }
 // junta o que está no aparelho com o que está no perfil: vale quem jogou mais, e nenhum visual já conquistado se perde
 export function juntar(a, b) {
-  const m = b.total >= a.total ? b : a, o = m === a ? b : a, r = { ...m, tem: { ...m.tem }, eq: { ...m.eq } };
+  const m = b.total >= a.total ? b : a, o = m === a ? b : a, r = { ...m, tem: { ...m.tem }, eq: { ...m.eq }, itens: { ...m.itens } }; if (o.itens && o.itens.livre) r.itens.livre = 1;
   for (const [k, n] of Object.entries(o.tem)) if (ESTETICO.has(porId[k].cat) && n > (r.tem[k] || 0)) r.tem[k] = n;
   return r;
 }

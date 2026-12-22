@@ -1,18 +1,20 @@
 import * as A from './arte.js';
+import * as FN from './final.js';
 // Chefões do Rasante. Um por etapa, em rodízio: Fortaleza → Tufão → Serpente de Aço → Nave-Mãe.
 // Tudo aqui é conta em cima de "tau" (segundos desde que o chefão apareceu), então todo celular
 // vê o chefão no mesmo lugar, atirando no mesmo ritmo.
 // A Fortaleza (o bombardeiro de 4 motores) continua desenhada no jogo.js; aqui ficam os outros três.
 
-export const CHEFES = ['fortaleza', 'tufao', 'serpente', 'mae'];
-export const NOME = { fortaleza: 'Fortaleza Voadora', tufao: 'Tufão', serpente: 'Serpente de Aço', mae: 'Nave-Mãe' };
+export const CHEFES = ['fortaleza', 'tufao', 'serpente', 'mae', 'final'];
+export const NOME = { fortaleza: 'Fortaleza Voadora', tufao: 'Tufão', serpente: 'Serpente de Aço', mae: 'Nave-Mãe', final: 'A Verdadeira Nave-Mãe' };
 export const DICA = {   // SEM entregar ponto fraco (pedido do Lucas): quem joga descobre sozinho ou ouvindo a música do chefão
   fortaleza: 'ela não veio sozinha de canhões',
   tufao: 'segura firme, piloto',
   serpente: 'alguma coisa enorme se mexe nas nuvens',
   mae: 'o céu escureceu de repente',
+  final: 'era ela o tempo todo',
 };
-export const HP = { fortaleza: 540, tufao: 580, serpente: 620, mae: 500 };
+export const HP = { fortaleza: 540, tufao: 580, serpente: 620, mae: 500, final: 1500 };
 export const chefeDaEtapa = etapa => CHEFES[(etapa - 1) % CHEFES.length];
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -70,7 +72,9 @@ function fasesTufao(q) { // ciclo de 9 s: 5,5 s andando e atirando, depois para,
   const qe = c * 6.5 + (ph < 5.5 ? ph : ph < 8 ? 5.5 : ph - 2.5);
   return { ph, qe };
 }
+let casco = 1; export const setCasco = v => { casco = v; };   // quanto o casco do último chefão sofre agora (o jogo decide)
 export function pos(tipo, tau, W, H) {
+  if (tipo === 'final') return FN.pos(tau, W);
   if (tipo === 'tufao') {
     if (tau < 3) return [W / 2, entrar(tau, 3, 70)];
     const { qe } = fasesTufao(tau - 3);
@@ -134,6 +138,7 @@ export function disparo(tipo, k, tau, x, y, alvo, bala, v, W, H, raiva = false) 
 // ---------- dano: devolve o multiplicador (0 = bateu no escudo/blindagem) ou null (errou) ----------
 export function acerto(tipo, e, bx, by, tau, W, H) {
   const dx = bx - e.x, dy = by - e.y;
+  if (tipo === 'final') return FN.noCasco(dx, dy) ? casco : null;
   if (tipo === 'tufao') {
     if (Math.abs(dx) < 7 && Math.abs(dy) < 21) return 1;
     if (Math.abs(dx) < 13 && dy > -5 && dy < 3) return 1;
@@ -155,6 +160,7 @@ export function acerto(tipo, e, bx, by, tau, W, H) {
 // trombar no chefão (ou no laser) mata
 export function toca(tipo, e, px, py, tau, W, H) {
   const dx = px - e.x, dy = py - e.y;
+  if (tipo === 'final') return FN.noCasco(dx, dy, 0.8);
   if (tipo === 'tufao') {
     if (Math.abs(dx) < 8 && Math.abs(dy) < 20) return true;
     if (tufaoLaser(tau) === 2 && Math.abs(dx) < 6 && dy > 18) return true;

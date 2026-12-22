@@ -7,6 +7,7 @@ import * as A from './arte.js';
 import * as LZ from './luzes.js';
 import { hh, cor, mix, mixC, cl, ss, palco, FRAG0 } from './art3d.js';
 import * as CID from './cidadecima.js';
+import * as ESP from './espaco3d.js';
 import { texRio } from './garganta.js';
 
 const CH = 128, M = 80, ST = 4;
@@ -36,6 +37,9 @@ const PAIS = [
     agua: ['#ffd45a', '#f07a1c', '#c8401a', '#5a2030'], espuma: '#2c1622', rio: 2.2,
     faixas: [[1.3, VULC, '#453c4c', '#514656', VULC, '#2e2632', '#3a303e'], [6, VULC, '#574d5e', '#64596a', VULC, '#382e3e', '#443848'], [12, VULC, '#6b6072', '#786c7e', VULC, '#3e3444', '#4c4050'], [18, VULC, '#54485a', '#605264', VULC, '#362c3a', '#423646']] },
 ];
+
+PAIS[5] = ESP.LUZ;   // fase do espaço: sem relevo, o fundo é o espaco3d.js
+let esp = null;
 
 // ---------- shaders ----------
 const VERT = `attribute vec4 cor4; attribute vec4 aux; varying vec3 vP,vN,vC,vI; varying vec4 vA; varying float vT;
@@ -165,7 +169,7 @@ function montar(d) {
   matPoca = minha(new T.MeshBasicMaterial({ map: manchinha(g => { g.addColorStop(0, '#8a8a8a'); g.addColorStop(0.3, '#4c4c4c'); g.addColorStop(0.65, '#161616'); g.addColorStop(1, '#000'); }), blending: T.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }));
   // explosões: bolas de fumaça lapidadas
   puffs = new T.InstancedMesh(minha(new T.IcosahedronGeometry(1, 1)), P.material('varying vec3 vN,vI; void main(){ mat3 iM=mat3(instanceMatrix); vN=normalize(iM*normal); vI=instanceColor; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }', 'uniform vec3 uSolDir; varying vec3 vN,vI; vec3 joelho(vec3 c){ vec3 e=max(c-.78,0.); return min(c,.78)+e/(1.+e*2.2); } void main(){ vec3 n=normalize(vN); float l=smoothstep(-.4,.8,dot(n,uSolDir)), br=smoothstep(1.2,2.2,vI.r+vI.g); vec3 c=mix(vI*mix(vec3(.62,.52,.70),vec3(1.1),l),vI*1.05,br); gl_FragColor=vec4(joelho(c),1.); }'), 900); puffs.instanceMatrix.setUsage(T.DynamicDrawUsage); puffs.setColorAt(0, new T.Color(1, 1, 1)); puffs.frustumCulled = false; cena.add(puffs);
-  cena.background = new T.Color(pal.luz.ar);
+  cena.background = new T.Color(pal.luz.ar); esp = pal.espaco ? ESP.criar(T, cena, minha, P.tinta, matVoo) : null;
 }
 
 // ---------- relevo: patamares com parede lapidada (contorno tirado das alturas do jogo) ----------
@@ -173,7 +177,7 @@ const und = (u, w) => Math.sin(u * 0.21 + w * 0.13) * 0.22 + Math.sin(u * 0.07 -
 function limiares() { const t = A.TEMAS[D.tema]; if (D.tema === 3) return [t.mar]; return [t.mar, t.bandas[1][0], t.bandas[2][0], t.bandas[3][0]]; }
 function Buf() { const p = [], n = [], c = [], a = []; return { p, n, c, a, tri(A_, B_, C_, col, tipo, ao, rnd, q, fora) { let ux = B_[0] - A_[0], uy = B_[1] - A_[1], uz = B_[2] - A_[2], vx = C_[0] - A_[0], vy = C_[1] - A_[1], vz = C_[2] - A_[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz); if (l < 1e-6) return; nx /= l; ny /= l; nz /= l; if (nx * fora[0] + ny * fora[1] + nz * fora[2] < 0) { [B_, C_] = [C_, B_]; ao = [ao[0], ao[2], ao[1]]; nx = -nx; ny = -ny; nz = -nz; } p.push(...A_, ...B_, ...C_); for (let i = 0; i < 3; i++) { n.push(nx * 127, ny * 127, nz * 127, 0); c.push(col[0] * 255, col[1] * 255, col[2] * 255, tipo * 20); a.push(ao[i] * 255, rnd * 255, q * 255, 0); } }, malha(mat) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.InterleavedBufferAttribute(new T.InterleavedBuffer(new Int8Array(n), 4), 3, 0, true)); g.setAttribute('cor4', new T.BufferAttribute(new Uint8Array(c), 4, true)); g.setAttribute('aux', new T.BufferAttribute(new Uint8Array(a), 4, true)); g.computeBoundingSphere(); const m = new T.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m; } }; }
 const CIMA = [0, 1, 0];
-export function alturaEm(ped, u, j) {   // altura do tampo num ponto do pedaço (pra pôr tanque, palmeira...)
+export function alturaEm(ped, u, j) { if (esp) return 0;   // altura do tampo num ponto do pedaço (pra pôr tanque, palmeira...)
   if (!ped.hs) return 0; const h = ped.hs[(Math.round(j) + 1) * ped.GW + Math.round(u) + M + 1], L = limiares(); let b = -1; for (let i = 0; i < L.length; i++) if (h >= L[i]) b = i; return b < 0 ? 0 : (PAIS[D.tema].faixas[b] || [0])[0];
 }
 function montarTrecho(k, ped) {
@@ -226,8 +230,8 @@ function navePara(uid, kit) {
   const ch = (kit && kit.m3d) || 'jatoa'; let n = naves.get(uid); if (n && n.ch === ch) return n; if (n) cena.remove(n.K.raiz); const K = N3.clonar(ch) || N3.clonar('jatoa'); if (!K) return null; vestir(K.raiz, 1.5); cena.add(K.raiz); n = { K, ch, larg: K.larg || 7, tam: (kit && kit.tam3d) || 1 }; naves.set(uid, n); return n;
 }
 function vestir(raiz) { raiz.traverse(o => { if (o.isMesh && !o.userData.contorno) { const m = o.material; if (m.metalness != null && !m.transparent) { m.metalness *= 0.25; m.roughness = Math.max(0.5, m.roughness); } } }); }
-const MCH = { fortaleza: ['c_fortaleza', 54], tufao: ['c_tufao', 40], cabeca: ['c_serp_cabeca', 25], gomo: ['c_serp_gomo', 17], mae: ['c_mae', 64] }, CORCH = { fortaleza: [1, 0.6, 0.2], tufao: [0.2, 0.9, 1], cabeca: [0.2, 0.9, 1], mae: [0.75, 0.35, 1] };
-const LARG = { caca: 16.5, port: 17.5, kami: 11, heli: 15, bomb: 30, tanq: 9.4, canhao: 13, torre: 5.6, barco: 6.4, missil: 2.4 }, LMOD = { caca: 7.7, port: 7.3, kami: 5.1, heli: 5.6, bomb: 12.7, tanq: 2.7, canhao: 4.4, torre: 1.9, barco: 2.3, missil: 1 };
+const MCH = { fortaleza: ['c_fortaleza', 54], tufao: ['c_tufao', 40], cabeca: ['c_serp_cabeca', 25], gomo: ['c_serp_gomo', 17], mae: ['c_mae', 64], final: ['c_final', 188] }, CORCH = { fortaleza: [1, 0.6, 0.2], tufao: [0.2, 0.9, 1], cabeca: [0.2, 0.9, 1], mae: [0.75, 0.35, 1], final: [1, 0.45, 0.25] };
+const LARG = { caca: 16.5, port: 17.5, kami: 11, heli: 15, bomb: 30, sonda: 18, tanq: 9.4, canhao: 13, torre: 5.6, barco: 6.4, missil: 2.4 }, LMOD = { caca: 7.7, port: 7.3, kami: 5.1, heli: 5.6, bomb: 12.7, sonda: 5.4, tanq: 2.7, canhao: 4.4, torre: 1.9, barco: 2.3, missil: 1 };
 const rampa = (u, r) => { const L = [[1.6, 1.5, 1.1], [1.5, 1.05, 0.35], [1.30, 0.62, 0.16], [1.0, 0.36, 0.12], [0.50, 0.30, 0.27], [0.44, 0.38, 0.40]], f = cl(u * 1.15 + (r - 0.5) * 0.3, 0, 0.999) * (L.length - 1), i = Math.floor(f); return mixC(L[i], L[i + 1], f - i); };
 
 // poças de luz dos postes, deitadas na rua (uma malha só por trecho)
@@ -263,7 +267,7 @@ export function desenhar(ctx, E, alpha = 1) {
   { const zc = zDe((H + topo) / 2 + 6), px = 530 / 2048, d = P.dir, B = tmp.v.clone().crossVectors(CIMAv(), d).normalize(), A_ = tmp.v.clone().crossVectors(d, B), q = tmp.v.clone().set(0, 8, zc), a = q.dot(B), b = q.dot(A_), c = q.dot(d); q.copy(B).multiplyScalar(Math.round(a / px) * px).addScaledVector(A_, Math.round(b / px) * px).addScaledVector(d, c); P.sol.target.position.copy(q); P.sol.position.copy(q).addScaledVector(d, 330); }
   // trechos do mapa
   const k0 = Math.floor((S - 24) / CH), k1 = Math.floor((S + H - topo + 14) / CH); let mudou = false, feitos = 0;
-  for (let k = k0; k <= k1 + 1; k++) if (!trechos.has(k)) { if (k > k1 - 1 && feitos) continue; trechos.set(k, montarTrecho(k, E.pedaco(k))); mudou = true; feitos++; }
+  for (let k = k0; k <= k1 + 1; k++) if (!esp && !trechos.has(k)) { if (k > k1 - 1 && feitos) continue; trechos.set(k, montarTrecho(k, E.pedaco(k))); mudou = true; feitos++; }
   for (const [k, q] of trechos) if (k < k0 || k > k1 + 3) { cena.remove(q.g); q.g.traverse(o => o.geometry && o.geometry.dispose()); trechos.delete(k); mudou = true; }
   if (mudou || Math.abs(S - sCar) > 26) { sCar = S;
     const usados = new Set(); for (const n in carimbos) if (!carimbos[n].userData.vivo) zerar(carimbos[n]);
@@ -272,10 +276,13 @@ export function desenhar(ctx, E, alpha = 1) {
   }
   // ---- o que se mexe ----
   const din = (n, parte, cap, voo) => { const m = carimbo(n, parte, cap, voo, true); if (m && !m.userData.vivo) m.userData.vivo = true; return m; }; for (const n in carimbos) if (carimbos[n].userData.vivo) zerar(carimbos[n]); zerar(matSombra); zerar(brilhos); zerar(puffs);
-  const Y = Math.PI, nm = { kami: 'kamikaze' }, chaoY = (x, y) => { const wy = S + H - y, k = Math.floor(wy / CH), q = E.pedaco(k); return q && q.hs ? alturaEm(q, cl(x, -M + 2, W + M - 2), cl(q.wy0 - wy, 0, CH - 1)) : 0; };
-  const mancha = (x, y, r) => por(matSombra, x + 17 - W / 2, 0.6 + chaoY(x + 17, y + 20), zDe(y + 20), 0, 0, 0, r * 0.8, 1, r * 0.8, 1, 1, 1);
+  const Y = Math.PI, nm = { kami: 'kamikaze' }, chaoY = (x, y) => { if (esp) return 0; const wy = S + H - y, k = Math.floor(wy / CH), q = E.pedaco(k); return q && q.hs ? alturaEm(q, cl(x, -M + 2, W + M - 2), cl(q.wy0 - wy, 0, CH - 1)) : 0; };
+  const mancha = (x, y, r) => esp ? 0 : por(matSombra, x + 17 - W / 2, 0.6 + chaoY(x + 17, y + 20), zDe(y + 20), 0, 0, 0, r * 0.8, 1, r * 0.8, 1, 1, 1);
   const luz = (x, y, z, r, c) => { if (brilhos.count < 460) { tmp.p.set(x, y, z); tmp.s.set(r, r, r); brilhos.setMatrixAt(brilhos.count, tmp.m.compose(tmp.p, cam.quaternion, tmp.s)); brilhos.setColorAt(brilhos.count, tmp.c.setRGB(...c)); brilhos.count++; } };
-  for (const e of E.voando) { const n = nm[e.tipo] || e.tipo, s = LARG[e.tipo] / LMOD[e.tipo], f = e.flash ? 1.7 : 1, x = e.x - W / 2, z = zDe(e.y), m = din(n, 'corpo', 40, true), yw = Y - e.ang, r = e.rola || 0; por(m, x, ALT, z, 0, yw, r, s, s, s, f, f, f); mancha(e.x, e.y, LARG[e.tipo] * 0.42);
+  if (esp) { E.esp = esp.atualizar({ fr: E.fr, t, zc: zDe(H * 0.45), ALT, W, H, bocaFinal: E.boca ? { x: E.boca.x - W / 2, z: zDe(E.boca.y), r: E.boca.r } : null }); esp.rochas.forEach(zerar);
+    for (const e of E.voando) if (e.tipo === 'aste' || e.tipo === 'gelo') { const g = e.tipo === 'gelo', q = Math.floor(e.sem * 4) % 4, v = 0.4 + e.sem * 0.9, f = e.flash ? 1.8 : g ? 1.25 : 0.82 + e.sem * 0.3, s = e.r * (g ? 1.0 : 1.05); por(esp.rochas[q], e.x - W / 2, ALT - 1, zDe(e.y), t * v + e.sem * 9, t * v * 0.7 + e.sem * 5, e.sem * 6, s * (1 + e.sem * 0.12), s, s, ...(g ? [f * 1.02, f * 1.28, f * 1.42] : [f, f * 0.98, f * 0.96])); }
+    esp.rochas.forEach(fechar); }
+  for (const e of E.voando) { if (e.tipo === 'aste' || e.tipo === 'gelo') continue; const n = nm[e.tipo] || e.tipo, s = LARG[e.tipo] / LMOD[e.tipo], f = e.flash ? 1.7 : 1, x = e.x - W / 2, z = zDe(e.y), m = din(n, 'corpo', 40, true), yw = Y - e.ang, r = e.rola || 0; por(m, x, ALT, z, 0, yw, r, s, s, s, f, f, f); mancha(e.x, e.y, LARG[e.tipo] * 0.42);
     const pc = pacote[n]; if (pc && pc.partes.Rotor0) { const pv = pc.partes.Rotor0.pivo, c = Math.cos(yw), q = Math.sin(yw); por(din(n, 'Rotor0', 40, true), x + (pv[0] * c + pv[2] * q) * s, ALT + pv[1] * s, z + (-pv[0] * q + pv[2] * c) * s, 0, t * 26 + e.x, 0, s, s, s, f, f, f); }
     if (pc && pc.bocais) for (const b of pc.bocais) { const c = Math.cos(yw), q = Math.sin(yw), X = b[0] * s, Z = (b[2] + 0.25) * s; luz(x + X * c + Z * q, ALT + b[1] * s, z - X * q + Z * c, b[3] * s * (2.0 + 0.4 * Math.sin(t * 40 + X)), e.tipo === 'bomb' || e.tipo === 'kami' ? [0.55, 0.25, 0.9] : [0.95, 0.42, 0.16]); } }
   for (const g of E.chao) { const y = chaoY(g.x, g.y), x = g.x - W / 2, z = zDe(g.y), f = g.flash ? 1.7 : 1; g.alt = y;
@@ -302,7 +309,7 @@ export function desenhar(ctx, E, alpha = 1) {
   // chefão: as partes vêm do próprio jogo (posição, giro, torres, escudo)
   for (const c of chefes.values()) c.raiz.visible = false; U.uChefe.value.w = 1; const conta = {};
   for (const q of E.partesChefe) { const [nome, larg] = MCH[q.parte] || []; if (!nome) continue; const i = conta[q.parte] = (conta[q.parte] || 0) + 1, id = q.parte + i; let K = chefes.get(id); if (!K) { K = N3.clonar(nome); if (!K) continue; vestir(K.raiz, 1.2); cena.add(K.raiz); chefes.set(id, K); }
-    const o = K.raiz, op = q.o || {}; o.visible = true; const cai = q.cai || 0; if (cai >= 1) { o.visible = false; continue; } o.position.set(q.x - W / 2, ALT * (1 - cai * cai * 0.97) - (q.parte === 'gomo' ? 1 : 0), zDe(q.y)); o.scale.setScalar(larg / (K.larg || 10)); o.rotation.set(0, q.parte === 'mae' ? 0 : q.parte === 'fortaleza' || q.parte === 'tufao' ? Math.PI : Math.PI - (op.ang || 0), 0); if (cai) { o.rotation.x = cai * cai * 1.1; o.rotation.z = Math.sin(id.length) * cai * 0.9; for (let i = 0; i < (q.parte === 'gomo' ? 3 : 14); i++) { const h_ = hh(i, id.charCodeAt(0), 4), g = larg * 0.4; por(puffs, q.x - W / 2 + (h_ - 0.5) * g * 2, o.position.y + 3 + h_ * 9 * (0.4 + ((t * 1.7 + h_ * 7) % 1)), zDe(q.y) + (hh(i, 2, 5) - 0.5) * g * 2, i, i, 0, (1.2 + h_ * 2.6) * (1 - cai * 0.3), undefined, undefined, ...rampa(((t * 1.7 + h_ * 7) % 1), h_)); } } N3.ajustarClone(K, { tempo: t, giro: op.giro, piso: op.flash ? 1.1 : pal.noite ? 0.42 : 0.16, ocultar: q.parte === 'mae' ? (op.aberta ? ['Escudo', 'Tampa'] : ['Nucleo']) : undefined }); if (op.rot) for (const m of K.nomeados) if (m.name in op.rot && !(m.parent && m.parent.name === m.name)) m.rotation.y = op.rot[m.name];
+    const o = K.raiz, op = q.o || {}; o.visible = true; const cai = q.cai || 0; if (cai >= 1) { o.visible = false; continue; } o.position.set(q.x - W / 2, ALT * (1 - cai * cai * 0.97) - (q.parte === 'gomo' ? 1 : 0), zDe(q.y)); o.scale.setScalar(larg / (K.larg || 10)); o.rotation.set(0, q.parte === 'mae' || q.parte === 'final' ? 0 : q.parte === 'fortaleza' || q.parte === 'tufao' ? Math.PI : Math.PI - (op.ang || 0), 0); if (cai) { o.rotation.x = cai * cai * 1.1; o.rotation.z = Math.sin(id.length) * cai * 0.9; for (let i = 0; i < (q.parte === 'gomo' ? 3 : 14); i++) { const h_ = hh(i, id.charCodeAt(0), 4), g = larg * 0.4; por(puffs, q.x - W / 2 + (h_ - 0.5) * g * 2, o.position.y + 3 + h_ * 9 * (0.4 + ((t * 1.7 + h_ * 7) % 1)), zDe(q.y) + (hh(i, 2, 5) - 0.5) * g * 2, i, i, 0, (1.2 + h_ * 2.6) * (1 - cai * 0.3), undefined, undefined, ...rampa(((t * 1.7 + h_ * 7) % 1), h_)); } } N3.ajustarClone(K, { tempo: t, giro: op.giro, piso: op.flash ? 1.1 : pal.noite ? 0.42 : 0.16, ocultar: q.parte === 'mae' ? (op.aberta ? ['Escudo', 'Tampa'] : ['Nucleo']) : op.ocultar }); if (op.k != null) { o.scale.multiplyScalar(op.k); o.rotation.x += op.incl || 0; o.rotation.z += op.rola || 0; o.position.y += op.dy || 0; } if (op.fumo) for (const [fx, fz, fk] of op.fumo) for (let i = 0; i < 6; i++) { const u = (t * 0.8 + i / 6 + fx) % 1; por(puffs, q.x - W / 2 + fx + u * 3, o.position.y + 5 + u * 13, zDe(q.y) + fz - u * 5, i, u * 3, 0, (1.4 + u * 3.6) * fk, undefined, undefined, ...rampa(0.2 + u * 0.8, hh(i, 4, 4))); } if (op.rot) for (const m of K.nomeados) if (m.name in op.rot && !(m.parent && m.parent.name === m.name)) m.rotation.y = op.rot[m.name];
     if (q.parte !== 'gomo') { mancha(q.x, q.y, larg * 0.42); U.uChefe.value.set(q.x - W / 2, ALT - 4, zDe(q.y), 70); U.uChefeCor.value.set(...CORCH[q.parte]).multiplyScalar(0.4); } else mancha(q.x, q.y, 6); }
   for (const n in carimbos) if (carimbos[n].userData.vivo) fechar(carimbos[n]); [matSombra, brilhos, puffs].forEach(fechar);
 

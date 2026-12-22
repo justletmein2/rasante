@@ -1,6 +1,6 @@
 // Sons gravados das cenas do cockpit (arquivos em public/sons, montados por fonte/sons/montar.py com sons livres CC0).
 // Cada som tem hora marcada dentro da cena (DEIXAS); o motor é um laço que muda de tom e volume a cada quadro.
-const NOMES = ['motor', 'tchunf1', 'tchunf2', 'swoosh', 'nuvem', 'mergulho', 'puxada', 'raspa', 'escapa', 'entravao', 'arranca', 'chaveiro'];
+const NOMES = ['motor', 'tchunf1', 'tchunf2', 'swoosh', 'nuvem', 'mergulho', 'puxada', 'raspa', 'escapa', 'entravao', 'arranca', 'chaveiro', 'carrega', 'raio', 'explosao'];
 export const VOLUME = 0.55;   // volume geral das cenas
 // [segundo dentro do trecho, som, volume, velocidade]
 export const DEIXAS = {

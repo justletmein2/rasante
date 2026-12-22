@@ -91,7 +91,7 @@
 - `public/estudo/` (fonte em `estudo-fonte/estudo.js`, empacotar com esbuild + three): ESTUDO DE ARTE fora do jogo, pra o Lucas escolher
   o rumo visual: o mesmo cânion em "Realista" e "Refinado" (regra única de luz, paleta fechada, HUD com a fonte Chakra Petch).
 - Testes: `__rs.pular(n)` vai pra etapa n, `__rs.dar('escudo')` dá item, `__rs.matarChefe()` derruba o chefão (só teste local).
-- Campanha: 4 etapas (1 por chefão) e depois "MISSÃO CUMPRIDA". Entre as etapas o jogador vai pro porta-aviões
+- Campanha: veja "Campanha em duas voltas" no fim deste arquivo (5 etapas, 2 voltas). Entre as etapas o jogador vai pro porta-aviões
   (`porta.js` desenha a cena 320x200; a loja fica no jogo.js, seção "porta-aviões"). Em grupo: o anfitrião grava
   `meta.porta = etapa`; cada um marca `players/{uid}/pronto = etapa`; o anfitrião decola (`meta.etapa+1`, `porta: 0`).
 - `public/js/loja.js`: créditos (1 a cada 10 pontos, guardados ao fim de cada etapa e no fim do jogo) e desbloqueios
@@ -181,3 +181,16 @@
 - Ver as cenas soltas: `estudo/cabine.html?p=gato&tema=1&nave=jatoa` (tema 0-4; vários pilotos separados por vírgula).
 - SONS das cenas: `public/js/sons.js` (hora marcada em `DEIXAS`, volume geral em `VOLUME`; motor em laço `ronco`, que muda com o voo e se apaga sozinho) e `sonsDaCena` no jogo.js. Arquivos em `public/sons/`
   (todos CC0, fontes no `CREDITOS.txt`), misturados por `fonte/sons/montar.py`. Se não carregarem, tocam os sons sintetizados antigos. Respeitam o botão Efeitos.
+
+## Campanha em duas voltas e fase do espaço (22/12/2026, pedido do Lucas)
+
+- `public/js/campanha.js`: 5 etapas no tempo normal -> a Nave-Mãe de verdade FOGE -> história -> as mesmas 5 com clima extremo -> ela é destruída -> fim. Não existe mais botão de clima no menu/sala.
+  Cada chefão dá um item (`PASSES`: `n1..n5`, `x1..x4`), gasto no hangar do menu (aba Itens) pra começar na fase seguinte; o último dá a Bússola do Universo (`livre`, infinita: chefão, paisagem e clima à escolha).
+  Itens em `HG.itens`. `COMECO` (jogo.js) = escolha atual; em sala vale a de quem criou. Online: `meta.{etapa, clima, tema}`.
+- Vitória: `vencerChefe`/`atualizarVitoria`. A música do chefão pula pro final (`FINAL` em campanha.js: [segundo do pulo, duração]) e a volta pro hangar cai no último acorde. Trocou a música? Atualize `FINAL`.
+  Arquivos: `musica/chefe_{fortaleza,tufao,serpente,mae,final}.mp3` e `musica/galaxia.mp3` (fase 5). Escolhas do Lucas: Fortaleza 35290c01, Tufão 82474571, Serpente 1b97033a, Nave-Mãe 70221d5e.
+- Etapa 5 (tema 5, 138 s até o chefão): `roteiroEspaco` (jogo.js), `espaco3d.js` (céu, Júpiter, anéis, túnel, galáxia; trechos em `TRECHO`), desenhada SEMPRE pelo cima3d.js. Asteroides e gelo = inimigos `aste`/`gelo` (mov `deriva`). Clima próprio: `solar`.
+- Chefão final: `final.js` (fases, canhões de raio, barra de vida em pedaços, posição) + `J.fin` + `passoCorrida` (jogo.js). Canhões = `J.armas` (voltam a cada fase; com eles de pé o casco leva 35%). 3 corridas em `trincheira3d.js`
+  (pilares em retângulos u/v, torres, gerador, câmeras da ceninha; velocidades em `FASES`), rodando dentro do perseguicao.js (tipo `trincheira`). Online o comandante grava `meta.fin = {r, c, p, ini, d0}`.
+- Modelos: `fonte/naves/final.py` (chefão `chefes/final2.glb` e `sonda`, depois rodar empacotar.py).
+- Teste: `?local=1&imortal=1&etapa=5&clima=1`.

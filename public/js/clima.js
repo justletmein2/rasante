@@ -11,8 +11,11 @@ export const CLIMAS = {
   areia: { nome: 'TEMPESTADE DE AREIA', dica: 'ventania forte e quase nada de visão' },
   nevasca: { nome: 'NEVASCA', dica: 'o avião escorrega no gelo' },
   cinzas: { nome: 'CHUVA DE CINZAS', dica: 'brasas no ar e quase nada de visão' },
+  solar: { nome: 'TEMPESTADE SOLAR', dica: 'fuja dos círculos: ali vai cair uma descarga!' },
 };
+export const comRaios = tipo => tipo === 'tempestade' || tipo === 'solar';
 export function climaDaEtapa(semente, etapa, tema) {
+  if (tema === 5) return 'solar';
   const proprio = ['tempestade', 'areia', 'nevasca', 'tempestade', 'cinzas'][tema] || 'tempestade';
   return hash(semente, etapa * 31) < 0.3 ? 'neblina' : proprio;
 }
@@ -22,7 +25,7 @@ export function forca(t) {
 }
 // vento em qualquer direção (x, y): a cada ~9-14 s sopra pra outro lado (sorteado pela semente, igual em todos os celulares),
 // com a virada suave (o vento amaina antes de mudar) e rajadas por cima. Só depende do relógio da etapa.
-const FORCA = { tempestade: 40, areia: 54, nevasca: 20, cinzas: 24 }, TROCA = 11.5;
+const FORCA = { solar: 34, tempestade: 40, areia: 54, nevasca: 20, cinzas: 24 }, TROCA = 11.5;
 const quando = (k, s) => (k + 0.5 * (hash(k, s + 5) - 0.5)) * TROCA;
 function rumo(k, s) {   // o rumo novo nunca é parecido com o anterior: vira de 70° a 180°
   let a = hash(3, s + 9) * 6.283; for (let i = 1; i <= k; i++) a += (1.2 + hash(i, s + 11) * 1.95) * (hash(i, s + 13) < 0.5 ? 1 : -1);
@@ -39,7 +42,7 @@ export function vento(tipo, t, f, semente = 0) {
 // raios: a cada 1,1 s pode cair um. Primeiro aparece o círculo de aviso (1 s), depois o golpe.
 const PER_RAIO = 1.1, AVISO = 1.0;
 export function raios(tipo, t, semente, f, W, H) {
-  if (tipo !== 'tempestade' || f < 0.35) return [];
+  if (!comRaios(tipo) || f < 0.35) return [];
   const L = [];
   const s1 = Math.floor((t + AVISO) / PER_RAIO);
   for (let s = s1 - 2; s <= s1; s++) {
@@ -99,16 +102,16 @@ function ventania(ctx, W, H, n, cor, vel, comp, larg, sem, forca) { ctx.strokeSt
 export function desenhar(ctx, tipo, t, f, tempo, W, H, px, py, semente, VEL = 24, semRaios = false) {
   if (f <= 0) return;
   const v = vento(tipo, t, f, semente), sopro = soprar(v[0], v[1], tempo);
-  if (tipo === 'tempestade') {
-    ctx.fillStyle = `rgba(6,10,26,${0.52 * f})`; ctx.fillRect(0, 0, W, H);
+  if (comRaios(tipo)) {
+    const sol = tipo === 'solar'; if (!sol) { ctx.fillStyle = `rgba(6,10,26,${0.52 * f})`; ctx.fillRect(0, 0, W, H); } else { ctx.globalCompositeOperation = 'lighter'; const g = ctx.createLinearGradient(0, 0, W, H * 0.6); g.addColorStop(0, `rgba(255,150,60,${0.20 * f})`); g.addColorStop(1, 'rgba(255,90,40,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ventania(ctx, W, H, Math.floor(46 * f), 'rgba(255,190,110,.55)', 5, 26, 0.8, 43, Math.max(0.5, Math.min(1.4, sopro / 24))); ctx.globalCompositeOperation = 'source-over'; }
     // chuva: riscos que encolhem rumo ao chão, deitam pro lado do vento e viram respingo
     ctx.lineCap = 'round';
-    queda(Math.floor(210 * f), tempo, W, H, {
+    if (!sol) queda(Math.floor(210 * f), tempo, W, H, {
       per: 0.45, cai: 0.62, perto: 0.18, desce: 8, rastro: 0.42, vento: [v[0] * 0.95, v[1] * 0.95], chao: VEL,
       gota: (x0, y0, x1, y1, k) => { ctx.strokeStyle = k < 0.35 ? 'rgba(225,238,255,.80)' : 'rgba(190,212,255,.55)'; ctx.lineWidth = 1.15 - k * 0.7; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); },
       respingo: (x, y, k) => { ctx.strokeStyle = `rgba(200,225,255,${0.55 * (1 - k)})`; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.ellipse(x, y, 0.6 + k * 2.2, 0.4 + k * 1.4, 0, 0, 7); ctx.stroke(); },
     });
-    if (sopro > 12) ventania(ctx, W, H, 14, `rgba(205,222,255,${0.20 * f})`, 6, 34, 0.8, 41, Math.min(1.2, sopro / 28));
+    if (sopro > 12 && !sol) ventania(ctx, W, H, 14, `rgba(205,222,255,${0.20 * f})`, 6, 34, 0.8, 41, Math.min(1.2, sopro / 28));
     // raios: círculo de aviso no chão e depois o golpe (visto de cima: um clarão ramificado)
     for (const r of (semRaios ? [] : raios(tipo, t, semente, f, W, H))) {   // na perseguição os raios são desenhados em 3D
       if (r.aviso) {

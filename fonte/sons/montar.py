@@ -64,3 +64,8 @@ salvar('entravao', soma(1.2, (0, 0.8, env(vel(circ, curva(1.2, (0, 0.8), (1, 1.5
 salvar('arranca', soma(2.6, (0, 0.6, filt(grave, 'highpass', 60)), (0, 1, env(filt(vel(fogo, curva(2.6, (0, 1.2), (0.3, 3.2), (1, 1.6))), 'bandpass', [200, 5000]), (0, 0.3), (0.3, 1), (1.1, 0.7), (2.6, 0))), (0, 0.5, env(vel(circ, curva(2.6, (0, 0.6), (0.4, 1.6), (1, 1.9))), (0, 0.1), (0.5, 1), (1.4, 0.55), (2.6, 0)))))
 # penduricalho / patadinha
 salvar('chaveiro', soma(0.45, (0, 0.8, ler(M + 'keys_03.ogg')[:int(.4 * SR)]), (0, 0.5, vel(sw(25), 1.2))), 0.7, 64)
+# último chefão: canhão carregando, o raio saindo, e a explosão grandona
+B9 = S + '/l_9/birbotronicdoogdoog-misc-sound-effects/birbotronic-doogdoog-sfx/'
+salvar('carrega', soma(1.95, (0, 0.55, env(filt(vel(ler(B9 + 'chargeup.mp3'), 1.62), 'lowpass', 3800), (0, 0), (0.3, 0.5), (1.85, 1), (1.95, 0))), (0, 0.6, env(vel(lar, curva(1.95, (0, 0.5), (1, 2.2))), (0, 0), (1.8, 1), (1.95, 0)))))
+salvar('raio', soma(2.0, (0, 1.0, filt(grave, 'highpass', 55)), (0, 0.8, env(vel(lar, curva(2.0, (0, 1.5), (0.1, 0.85), (1, 0.7))), (0, 1), (1.4, 0.8), (2.0, 0))), (0, 0.6, env(filt(vel(fogo, 2.6), 'bandpass', [200, 5000]), (0, 1), (1.5, 0.8), (2.0, 0))), (0, 0.35, env(vel(ler(K + 'engineCircular_002.ogg'), curva(2.0, (0, 3.0), (0.12, 1.6), (1, 1.4))), (0, 1), (1.5, 0.7), (2.0, 0)))))
+salvar('explosao', soma(3.2, (0, 1.0, filt(ler(K + 'lowFrequency_explosion_000.ogg'), 'highpass', 45)), (0, 0.8, ler(K + 'explosionCrunch_004.ogg')), (0.25, 0.7, vel(ler(K + 'explosionCrunch_003.ogg'), 0.7)), (0.8, 0.5, vel(ler(K + 'explosionCrunch_001.ogg'), 0.55)), (0.05, 0.4, env(filt(vel(fogo, curva(3.0, (0, 3), (1, 0.8))), 'bandpass', [90, 3000]), (0, 1), (3.0, 0)))))

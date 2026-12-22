@@ -15,6 +15,7 @@ import * as CA from './canion3d.js';
 import * as LZ from './luzes.js';
 import * as M3 from './mundo3d.js';
 import * as GA from './garganta.js';
+import * as TR from './trincheira3d.js';
 
 // ---------- números ajustáveis ----------
 export const CFG = {
@@ -49,7 +50,7 @@ export const CFG = {
 const CIDADE = { VEL: 106,   /* era 125: o Lucas achou rápido demais (-15%) */ CAM_FOV: 68, CAM_ANG: 13, CAM_ALT: 13, CAM_DIST: 30, DIST_CHEFE: 78, RES: 2.0, CHAO: 15, GOMO_ESP: 8 };
 const camOb = { k: 0, y: null };
 let sObsPrev = null, MAPA = null, REMAP = null, s0 = 0, CX = CIDADE;   // CX: números da paisagem atual (cidade + ajustes do cânion)   // MAPA: a cidade (null nas outras paisagens); REMAP: corredor -> mundo
-const COR_CHEFE = { fortaleza: 0xffa22e, tufao: 0x36e7ff, serpente: 0x36e7ff, mae: 0xc45bff };
+const COR_CHEFE = { fortaleza: 0xffa22e, tufao: 0x36e7ff, serpente: 0x36e7ff, mae: 0xc45bff, trincheira: 0xff5a2e };
 const MODELO = { fortaleza: ['c_fortaleza', 54], tufao: ['c_tufao', 40], serpente: ['c_serp_cabeca', 19], mae: ['c_mae', 64] };
 // caixa (meia largura, meia altura) do chefão pra levar tiro, na perseguição
 const CAIXA = { fortaleza: [20, 7], tufao: [15, 7], serpente: [4.5, 4.5], mae: [24, 8] };
@@ -64,6 +65,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const tiroK = () => (MAPA && !MAPA.obst && D && D.tipo === 'serpente') ? 0.85 : 1;
 export const ESPERA_SAIDA = 0.45;   // a fenda com o piloto abre antes da câmera começar a voltar
 const velAtual = () => MAPA ? CX.VEL : CFG.VEL;
+const andou = tc => MAPA && MAPA.anda ? MAPA.anda(tc) : tc * velAtual();
 // duração das cenas do cockpit na entrada e na saída (vem do cabine.js; depende de quantos pilotos falam, igual em todo celular)
 let TMP = { entra: 5, sai: 10 };
 export const setTempos = o => { TMP = o; }; export const tempos = () => TMP;
@@ -84,6 +86,7 @@ function padrao(tipo, i, semente, etapa) {
   const O = [];
   const orbe = (u, v, raio = 1) => O.push({ f: 'o', u, v, raio });
   const barraH = v => O.push({ f: 'h', v }), barraV = u => O.push({ f: 'v', u });
+  if (tipo === 'trincheira') { const q = Math.floor(r(1) * 4), a = Math.floor(r(2) * 4), b = Math.floor(r(3) * 4); if (q === 0) for (let x = 0; x < 4; x++) orbe(GRADE[x], GRADE[(a + x) % 4], 1.1); else if (q === 1) { barraV(FAIXAS[a]); orbe(-GRADE[a], GRADE[b]); } else if (q === 2) { barraH(FAIXAS[a]); orbe(GRADE[b], -GRADE[a]); } else for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) if (x !== a % 3 && y !== b % 3) orbe(x - 1, y - 1, 1.3); return O; }
   const duas = () => { const a = Math.floor(r(2) * 4); let b = Math.floor(r(3) * 3); if (b >= a) b++; return [FAIXAS[a], FAIXAS[b]]; };
   const anel = (cu, cv, R, n, pula = -1, larg = 0) => { for (let j = 0; j < n; j++) { if (pula >= 0 && ((j - pula + n) % n) < larg) continue; const a = j / n * Math.PI * 2 + r(9); orbe(cu + Math.cos(a) * R, cv + Math.sin(a) * R); } };
   if (tipo === 'fortaleza') {
@@ -119,6 +122,7 @@ function ataquesEm(tipo, semente, etapa, tIni, tFim, t) {
   for (let i = i0; i <= i1; i++) {
     const tL = b + i * CFG.PERIODO;
     if (tFim != null && tL >= tFim) break;
+    if (MAPA && MAPA.livreEm && !MAPA.livreEm(tL + CFG.VOO - tIni)) continue;   // nas trincheiras: nunca junto com um pilar
     L.push({ i, tL, tC: tL + CFG.VOO, partes: padrao(tipo, i, semente, etapa) });
   }
   return L;
@@ -243,7 +247,9 @@ function montarCena(d) {
   cena = new T.Scene();
   const TM = TEMA3D[d.tema] || TEMA3D[0];
   MAPA = null; REMAP = null; luzChefe = null; camYaw.v = null; camYaw.t = 0; camYaw.p = null;
-  if (d.tema === 3 || d.tema === 1 || d.tema === 2) {   // cidade (ruas tortas) e cânion: sem névoa, as curvas tampam a visão
+  if (d.tema === 5) {   // corrida por dentro da Nave-Mãe
+    MAPA = TR.criar(T, cena, (d.semente + d.fase * 977) >>> 0, C.CAM.ALT - CIDADE.CHAO, minha, { fase: d.fase, lat, altv: ALTV_, ALT: C.CAM.ALT }); CX = { ...CIDADE, ...MAPA.cam }; cen = null;
+  } else if (d.tema === 3 || d.tema === 1 || d.tema === 2) {   // cidade (ruas tortas) e cânion: sem névoa, as curvas tampam a visão
     if (d.tema === 3) {
       cena.add(new T.HemisphereLight(d.arte2 ? 0xa8b8dc : 0x8aa0d8, d.arte2 ? 0x8a5a38 : 0x4a4660, d.arte2 ? 1.9 : 3.6));   // paredes escuras (nada de fachada iluminada); as janelas acesas dão vida
       const lua = new T.DirectionalLight(0xc4d2f4, d.arte2 ? 1.5 : 2.2); lua.position.set(-40, 120, 60); cena.add(lua); cena.add(lua.target);
@@ -264,7 +270,7 @@ function montarCena(d) {
   if (ren) { ren.shadowMap.enabled = arte2() && !!MAPA.sol; ren.shadowMap.type = 1; }
   tintas = [];
   boss = montarChefe(d.tipo);
-  if (arte2()) { if (boss.K) vestir(boss.K.raiz, boss.K.novo || d.tipo === 'mae' ? 0.7 : 1.4); if (boss.gomosK) boss.gomosK.forEach(g => vestir(g.raiz, 1.4)); if (d.tipo === 'serpente') for (const r of [boss.K, ...(boss.gomosK || [])]) if (r && !r.novo) r.raiz.traverse(o => { if (o.isMesh && !o.userData.contorno && !r.luzes.includes(o.material)) o.material.color.multiplyScalar(0.42); }); }
+  if (arte2() && boss) { if (boss.K) vestir(boss.K.raiz, boss.K.novo || d.tipo === 'mae' ? 0.7 : 1.4); if (boss.gomosK) boss.gomosK.forEach(g => vestir(g.raiz, 1.4)); if (d.tipo === 'serpente') for (const r of [boss.K, ...(boss.gomosK || [])]) if (r && !r.novo) r.raiz.traverse(o => { if (o.isMesh && !o.userData.contorno && !r.luzes.includes(o.material)) o.material.color.multiplyScalar(0.42); }); }
   montarPools();
   naves.clear();
   for (const nv of d.naves) navePara(nv.uid, nv.kit);
@@ -423,6 +429,7 @@ let tintas = [];
 function vestir(raiz) { raiz.traverse(o => { if (o.isMesh && !o.userData.contorno) { o.castShadow = true; const m = o.material; if (m.metalness != null && !m.transparent) { m.metalness *= 0.25; m.roughness = Math.max(0.5, m.roughness); } } }); }
 // ---------- chefão ----------
 function montarChefe(tipo) {
+  if (tipo === 'trincheira') return null;
   const B = { tipo, K: null, larg: 1, gomos: null };
   const [nome, largJogo] = MODELO[tipo];
   const K = N3.clonar(nome);
@@ -475,6 +482,7 @@ function inclChefe(tipo, tc, ZS) {
 }
 // partes do chefão que levam tiro: [x, y, z, meia largura, meia altura, multiplicador(x, y)]
 function partesChefe(tipo, tc, tau, ZS, maeAberta) {
+  if (tipo === 'trincheira') { const s = MAPA.S0 + andou(tc); return MAPA.torres.filter(t => t.viva && t.s > s && t.s < s + 170).map(t => ({ x: t.x, y: t.y, z: ZS - (t.s - s), hw: 2.7, hh: 2.7, mult: () => 0, torre: t })); }
   const [x, y, z] = chefeAqui(tipo, tc, ZS), [hw, hh2] = CAIXA[tipo];
   if (tipo === 'mae') {
     const ab = maeAberta(tau);
@@ -622,7 +630,7 @@ function estouro(x, y, z, tam = 1, cor = '#ffb347') {
 export function atualizar(dt, S, cb) {
   if (!E) return;
   impactos = 0;
-  const t = S.t, tc = t - E.tIni, ZS = E.ZS, sNow = MAPA ? MAPA.S0 + tc * velAtual() : 0;
+  const t = S.t, tc = t - E.tIni, ZS = E.ZS, sNow = MAPA ? MAPA.S0 + andou(tc) : 0;
   // chefão
   const ch = S.chefe;
   const partes = ch && !ch.morto ? partesChefe(E.tipo, tc, ch.tau, ZS, S.maeAberta) : [];
@@ -660,6 +668,7 @@ export function atualizar(dt, S, cb) {
         const dx = b.x - pt.x, dy = b.y - pt.y, lx = pt.hw + (b.larg || 0) * 0.12;
         const dentro = pt.elipse ? Math.hypot(dx / lx, dy / pt.hh) < 1 : Math.abs(dx) < lx && Math.abs(dy) < pt.hh;
         if (!dentro) continue;
+        if (pt.torre) { if (b.meu) { pt.torre.hp -= b.dmg; if (pt.torre.hp <= 0 && pt.torre.viva) { pt.torre.viva = false; estouro(pt.x, pt.y, pt.z, 1.6, '#ffb347'); if (cb.som) cb.som('boom', 0.8); if (cb.pontos) cb.pontos(150); } } faisca(b.x, b.y, pt.z + 1, '#fff3a8', 2); fora = true; break; }
         const m = pt.mult(b.x, b.y);
         if (b.meu && m > 0 && ch && ch.e) cb.danificar(ch.e, b.dmg * m);
         faisca(b.x, b.y, pt.z + 1, m > 0.5 ? '#fff3a8' : '#9aa3b4', b.meu ? 3 : 2);
@@ -703,8 +712,14 @@ export function atualizar(dt, S, cb) {
       if (bate && eu.vivo && !eu.inv && !acertou) { acertou = true; quebrarRocha(mx * 0.5, my, ZS, cb, true); }
     }
   }
+  // trincheira: bateu num pilar, numa viga ou numa torre
+  if (MAPA && MAPA.pilares) {
+    const sA = sObsPrev == null ? sNow : sObsPrev; sObsPrev = sNow; const pu = mx / lat, pv = (my - ALT) / ALTV_, ru = R_NAVE_ * 0.72 / lat, rv = R_NAVE_ * 0.5 / ALTV_;
+    for (const o of MAPA.pilares) { if (sNow < o.s || sA >= o.s + 3.4 || acertou || !eu.vivo || eu.inv) continue; if (o.R.some(([a, b, c, d]) => pu > a - ru && pu < b + ru && pv > c - rv && pv < d + rv)) { acertou = true; faisca(mx, my, ZS, '#ffd27a', 14, 26); } }
+    for (const o of MAPA.torres) if (o.viva && sA < o.s && sNow >= o.s && eu.vivo && !eu.inv && Math.hypot(mx - o.x, my - o.y) < 2.6) { o.viva = false; acertou = true; estouro(o.x, o.y, ZS, 1.4); }
+  }
   // escudo-reflexo: o ataque que ia acertar volta no chefão
-  if (acertou && eu.reflexo) { estouro(mx, my, ZS - 3, 0.9, '#7fe3ff'); if (S.chefe && S.chefe.e && !S.chefe.morto) cb.danificar(S.chefe.e, 6); }
+  if (acertou && eu.reflexo) { estouro(mx, my, ZS - 3, 0.9, '#7fe3ff'); if (S.chefe && S.chefe.e && !S.chefe.morto && E.tipo !== 'trincheira') cb.danificar(S.chefe.e, 6); }
   else if (acertou && !eu.inv) { estouro(mx, my, ZS, 1.2, '#ff6a1a'); cb.acertouMe(); }
   // efeitos
   for (let i = fx.length - 1; i >= 0; i--) { const q = fx[i]; q.vida -= dt; if (q.vida <= 0) { fx.splice(i, 1); continue; } if (q.t === 'p') { if (q.g) q.vy -= q.g * dt; if (q.arrasto) { const k = Math.max(0, 1 - q.arrasto * dt); q.vx *= k; q.vz *= k; q.vy = Math.max(q.vy, -4); } q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; } }
@@ -816,10 +831,12 @@ function posicionar(S, dist) {
   cam.up.set(0, 1, 0);
   cam.position.copy(pN); cam.lookAt(alvoN); const qN = cam.quaternion.clone();
   cam.position.copy(pC); cam.lookAt(alvoC); const qC = cam.quaternion.clone();
+  const NV = MAPA && MAPA.nave ? MAPA.nave(tc) : null; if (NV && NV.cam) { pC.y += NV.cam; cam.position.copy(pC); cam.lookAt(alvoC.x, alvoC.y + NV.y * 0.92, alvoC.z); qC.copy(cam.quaternion); }
   cam.position.lerpVectors(pN, pC, k); cam.quaternion.slerpQuaternions(qN, qC, k);
   cam.fov = lerp(C.CAM.fov, MAPA ? CX.CAM_FOV : CFG.CAM_FOV, k); cam.aspect = W / H; cam.near = lerp(20, 1, k); cam.far = lerp(3000, MAPA ? 1500 : 600, k); cam.updateProjectionMatrix();
   if (cena.fog) { cena.fog.near = lerp(700, 120, k); cena.fog.far = lerp(1800, 420, k); }
-  if (MAPA) MAPA.ceu.position.set(cam.position.x, MAPA.ceu.position.y, cam.position.z);
+  if (MAPA && MAPA.cinema) { MAPA.cinema(tc, S.tempo); const c = MAPA.camera(tc, s0, S.tempo); if (c) { cam.position.set(...c.pos); cam.lookAt(...c.alvo); cam.fov = c.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); } }
+  if (MAPA && MAPA.ceu) MAPA.ceu.position.set(cam.position.x, MAPA.ceu.position.y, cam.position.z);
   // cenário
   if (cen) atualizarCenario(cen, dist, ZS, curva, S.tempo);
   // aviões
@@ -830,7 +847,7 @@ function posicionar(S, dist) {
     const n = navePara(a.uid, a.kit || {});   // (cria na hora se alguém entrou depois)
     if (!a.vivo || a.pisca) continue;
     const Xc = mapX(a.x), Yc = altura(a.h), Xn = a.x - W / 2, Zn = a.y;
-    const x = lerp(Xn, Xc, k), y = lerp(ALT, Yc, k), z = lerp(Zn, ZS - (a.eu ? 0 : 6 + 5 * nAmigo++), k);   // amigos um pouco à frente: a sua nave nunca fica tapada
+    const x = lerp(Xn, Xc, k), z = lerp(Zn, ZS - (a.eu ? 0 : 6 + 5 * nAmigo++), k); let y = lerp(ALT, Yc, k);   // amigos um pouco à frente: a sua nave nunca fica tapada
     const escN = 21.6 * (n.tam3d || 1) / 10.4, escC = NAVE_ / n.larg * (MAPA && MAPA.hd ? 1.22 : 1);
     let roll = (a.bank || 0) * 1.3, pitch = 0;
     if (a.giro && (!a.mn || a.mn === 'giro')) roll = a.giro * Math.PI * 2 * (a.giroDir || 1);
@@ -839,6 +856,7 @@ function posicionar(S, dist) {
     else if (a.giro && a.mn === 'turbo') { esZ = 1 + 0.55 * arco; esX = 1 - 0.18 * arco; pitch = -0.18 * arco; if (Math.random() < 0.8) addFx({ t: 'p', x: x + (Math.random() - 0.5) * 3, y: y + (Math.random() - 0.5), z: z + 4, vx: 0, vy: 0, vz: 70, vida: 0.28, max: 0.28, cor: Math.random() < 0.5 ? '#ffd27a' : '#7fe3ff', tam: 0.35 }); }
     else if (a.giro && a.mn === 'salto') { const s0 = a.giro < 0.35 ? 1 - a.giro / 0.35 : Math.min(1, (a.giro - 0.35) / 0.3); esX = 0.05 + 0.95 * s0; esZ = 1 + (1 - s0) * 1.2; if (Math.random() < 0.7) addFx({ t: 'p', x: x + (Math.random() - 0.5) * 5, y: y + (Math.random() - 0.5) * 3, z, vx: 0, vy: 0, vz: 20, vida: 0.3, max: 0.3, cor: '#7fe3ff', tam: 0.4 }); }
     if (MAPA) roll += clamp(-MAPA.curvatura(s0 + ZS - z) * 14, -0.9, 0.9) * k;
+    if (NV) { y += NV.y; pitch += NV.nariz; }
     n.raiz.visible = true; n.raiz.position.set(x, y, z); n.raiz.rotation.set(pitch, 0, -roll); n.raiz.scale.setScalar(lerp(escN, escC, k)); fixar(n.raiz);
     if (n.K) N3.ajustarClone(n.K, { ...((a.kit || {}).vis || {}), cor: (a.kit || {}).cor, cor2: (a.kit || {}).cor2, tempo: S.tempo, piso: D && D.tema === 3 ? (arte2() ? 0.16 : 0.38) : 0.12 });
     if (esX !== 1 || esZ !== 1) { n.raiz.scale.x *= esX; n.raiz.scale.z *= esZ; }
@@ -994,7 +1012,7 @@ const vP = { v: null };
 export function desenhar(ctx, S, alpha) {
   if (!ok || perdido || !cena) return false;
   medirQuadro(); dimensionar(); if (MAPA && MAPA.folgar) MAPA.folgar(qual < 1);
-  const dist = E ? (S.t - E.tIni) * velAtual() : 0;
+  const dist = E ? andou(S.t - E.tIni) : 0;
   tmpA.pos = null;
   posicionar(S, dist);
   if (arte2()) for (const m of tintas) { m.uniforms.uTela.value.set(ren.domElement.width, ren.domElement.height); m.uniforms.uPx.value = ren.domElement.width / 480 * 1.15; }

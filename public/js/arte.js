@@ -421,6 +421,7 @@ export const TEMAS = [
     mar: 0.45, fundo: 0.33, sujeira: '#ff6a1a', brilho: '#fff08a', lava: true,
   },
 ];
+TEMAS.push({ ...TEMAS[3], nome: 'Espaço profundo', espaco: true });   // 5: a fase final (o desenho de verdade é o espaco3d.js)
 const TEMAS_RGB = TEMAS.map(t => ({ ...t, agua: t.agua.map(rgb), espuma: rgb(t.espuma), bandas: t.bandas.map(([h, cs]) => [h, cs.map(rgb)]) }));
 
 function altura(tema, x, wy, s, W) {
@@ -1097,6 +1098,7 @@ export function centroDaTela(f) { W_CENTRO = f; }
 // Cânion, Fiorde, Cidade à noite e Vulcão — cada campanha tem um roteiro diferente
 export function temaDaEtapa(semente, etapa) {
   if (etapa <= 1) return 0;
+  if (etapa >= 5) return 5;
   const L = [1, 2, 3, 4];
   let a = (semente ^ 0x5bd1e995) >>> 0;
   for (let i = L.length - 1; i > 0; i--) { a = (Math.imul(a, 1103515245) + 12345) >>> 0; const k = a % (i + 1); [L[i], L[k]] = [L[k], L[i]]; }

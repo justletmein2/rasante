@@ -68,7 +68,7 @@
       <div class="bloco">
         <div class="rot2">SOZINHO</div>
         <button id="btnSolo" class="btn grande">Decolar</button>
-        <button id="btnClima" class="btn peq2">Clima extremo: não</button>
+        <div id="comecoSolo" class="comeco" hidden></div>
       </div>
       <div class="fileira">
         <button id="btnComo" class="btn peq2">Como jogar</button>
@@ -112,8 +112,8 @@
       <p>Aperte <b>B</b> pra soltar a bomba: limpa os tiros da tela e acerta todo mundo.</p>
       <p>Aperte <b>↻</b> pra <b>esquivar</b>: o avião gira pro lado e fica intocável por um instante (recarrega em 2 s). Funciona também na perseguição, com a manobra que você escolheu no hangar.</p>
       <p>Outros itens: <span class="it s">S</span> escudo (aguenta 1 tiro), <span class="it a">A</span> alas (2 ajudantes atirando por 20 s), <span class="it f">F</span> fúria (tiro dobrado por 8 s).</p>
-      <p><b>Clima extremo</b> (opcional): tempestade, neblina, areia ou nevasca, com vento e pouca visão.</p>
-      <p>No fim de cada etapa vem um <b>chefão</b> diferente: Fortaleza, Tufão, Serpente de Aço e Nave-Mãe. Em grupo, quem perder as vidas volta na etapa seguinte.</p>
+      <p>No fim de cada etapa vem um <b>chefão</b> diferente. Cada um que você derruba deixa um <b>item</b>: gaste no hangar pra começar a próxima partida já na fase seguinte.</p>
+      <p>São 5 etapas. Em grupo, quem perder as vidas volta na etapa seguinte.</p>
       <p class="peq">No computador: setas ou WASD, X ou espaço solta bomba, Shift ou C esquiva, P pausa (sozinho).</p>
       <button id="btnComoOk" class="btn laranja grande">Entendi</button>
     </div>
@@ -126,8 +126,8 @@
       <button id="btnCopiar" class="btn">Copiar convite</button>
       <button id="btnHangar2" class="btn">⚓ Hangar</button>
       <div id="listaJog" class="lista"></div>
-      <button id="btnClimaSala" class="btn peq2">Clima extremo: não</button>
-      <p class="peq">Até 4 aviões, todo mundo do mesmo lado. Quem criou a sala escolhe o clima.</p>
+      <div id="comecoSala" class="comeco" hidden></div>
+      <p class="peq">Até 4 aviões, todo mundo do mesmo lado. Quem criou a sala pode usar um item do hangar pra começar mais na frente.</p>
       <button id="btnComecar" class="btn laranja grande" hidden>Decolar</button>
       <p id="salaEspera" class="peq" hidden>Esperando quem criou a sala…</p>
       <button id="btnSairSala" class="link">Sair da sala</button>
@@ -146,6 +146,9 @@
       <button id="btnFimSair" class="link">Sair</button>
     </div>
   </section>
+
+  <!-- HISTÓRIA -->
+  <div id="historia" hidden><div class="histCx"><h2 id="histTit"></h2><p id="histTxt"></p><small id="histPasso"></small><button id="histOk" class="btn laranja grande">Continuar</button></div></div>
 
   <div id="toast" hidden></div>
 </div>
