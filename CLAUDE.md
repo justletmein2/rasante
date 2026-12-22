@@ -174,8 +174,8 @@
 - `public/js/cabine.js` (renderizador próprio): ENTRADA = fala -> gira, manobra e mergulha com a câmera presa no piloto -> perseguição. SAÍDA = passagem apertada vista de fora -> "Uau! Foi por pouco!" + fala
   -> GoPro na asa subindo até as nuvens -> jogo normal. Tudo é conta do tempo (`trecho`, `pose`, `fala`); durações em `duracao(n)` (n = pilotos), usadas também pela perseguição (`PS.setTempos`). Em grupo a tela divide.
 - Fundo = um shader só (`FUNDO_F`): céu, nuvens, mapa da fase borrado e paredes, a partir da altitude e da inclinação. Penduricalhos, bonequinho do painel e cabeça = física de verdade (`fisica`).
-- TODOS os pilotos vão SENTADOS na almofada rosa (`*_s.json`; bichos de cinto, pessoa/alien/robô com a sola da bota pra câmera; foto de referência do Lucas); uma mão no manche (`segurar`); o gato dá patadas no penduricalho quando ele balança (`patada`).
+- TODOS os pilotos vão SENTADOS na almofada (cor escolhida no hangar, `a_*`; padrão vermelha; `*_s.json`; bichos de cinto, pessoa/alien/robô com a sola da bota pra câmera; foto de referência do Lucas); uma mão no manche (`segurar`); o gato dá patadas no penduricalho quando ele balança (`patada`).
 - `cenaAgora(t)`/`desenharCena` no jogo.js: durante a cena ninguém atira nem se machuca; botão Pular só sozinho. Se o chefão cai no meio da perseguição a saída é curta (`K.curta`). Sem 3D cai na fenda antiga.
-- Hangar, aba Cockpit: estofado, painel, luzes, penduricalhos (`k_*`, 2 lados) e mimo do painel (`b_*`). Modelos: `cabine()` e `mimos()` no esculpir.py. Coordenadas dos modelos têm que caber em +-5,4 (int16).
+- Hangar, aba Cockpit: almofada, estofado, painel, luzes, penduricalhos (`k_*`, 2 lados) e mimo do painel (`b_*`). Modelos: `cabine()` e `mimos()` no esculpir.py. Coordenadas dos modelos têm que caber em +-5,4 (int16).
 - Esquiva na perseguição usa a manobra do hangar (salto vira subir/descer; escudo-reflexo devolve o ataque no chefão).
 - Ver as cenas soltas: `estudo/cabine.html?p=gato&tema=1&nave=jatoa` (tema 0-4; vários pilotos separados por vírgula).

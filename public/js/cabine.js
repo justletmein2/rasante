@@ -54,13 +54,14 @@ async function iniciar() {
 }
 const filtrar = (J, re) => ({ pivos: J.pivos, partes: J.partes.filter(p => re.test(p.g)) });
 const COURO = { marrom: ['#7a4a30', '#5a3422'], preto: ['#33313c', '#201e28'], vermelho: ['#a8323a', '#74202a'], creme: ['#e6d3b0', '#b89a6c'], azul: ['#3a5a94', '#263c68'], rosa: ['#f08fb4', '#c2608a'] };
+const ALMOFADA = { vermelha: ['#d23c3c', '#8f2230'], azul: ['#3f78d0', '#274d92'], verde: ['#4aa765', '#2c6e42'], amarela: ['#f2c230', '#b98a14'], rosa: ['#ff4fa8', '#d62e84'], roxa: ['#8a5ad0', '#59359a'], branca: ['#f2ede2', '#b9ae9a'], preta: ['#3a3844', '#1f1d28'], dourada: ['#e0ac34', '#96690f'] };
 const PAINEL = { cinza: ['#3a4058', '#4a5168'], madeira: ['#7a4a26', '#c49a4a'], carbono: ['#22242c', '#33363f'], branco: ['#d9dde6', '#a4abbc'], dourado: ['#b88a24', '#f0cc5a'], roxo: ['#4a3278', '#7a58b4'] };
 const LUZES = { ambar: ['#ffb13d', '#5dffb0', '#ff5a4a'], azul: ['#46c8ff', '#8fe6ff', '#3f7dff'], verde: ['#5dff8a', '#c6ff5a', '#2fe0a0'], rosa: ['#ff6fb8', '#ffb0dc', '#c86bff'], arcoiris: ['#ffd23a', '#36e7ff', '#ff5ad2'] };
 // encaixe de cada bicho no banco: [escala, sobe, vai pra trás]
 const BANCO = { pessoa: [0.84, 0.30, -0.05], alien: [0.81, 0.32, -0.05], robo: [0.82, 0.32, -0.05], morcego: [0.86, 0.40, -0.03], passaro: [0.90, 0.18, -0.03], maltes: [0.97, 0.40, -0.66], caramelo: [0.97, 0.38, -0.62], gato: [0.97, 0.38, -0.62] };
 
 async function montarPiloto(q) {   // q = { look, vis (hangar), kit }
-  const L = doLook(q.look), bicho = ['maltes', 'caramelo', 'gato'].includes(L.tipo), J = await ler(L.tipo + '_s'), v = q.vis || {}, g = new T.Group(), B = BANCO[L.tipo], b = criarBoneco(T, J, P, minha, L.cores, 1.5, L.modelo), cs = COURO[v.couro] || COURO.marrom, pn = PAINEL[v.painel] || PAINEL.cinza, lz = LUZES[v.luz] || LUZES.ambar;
+  const L = doLook(q.look), bicho = ['maltes', 'caramelo', 'gato'].includes(L.tipo), J = await ler(L.tipo + '_s'), v = q.vis || {}, am = ALMOFADA[v.almofada] || ALMOFADA.vermelha, g = new T.Group(), B = BANCO[L.tipo], b = criarBoneco(T, J, P, minha, { ...L.cores, almofada: am[0], almofadaEsc: am[1] }, 1.5, L.modelo), cs = COURO[v.couro] || COURO.marrom, pn = PAINEL[v.painel] || PAINEL.cinza, lz = LUZES[v.luz] || LUZES.ambar;
   const quad = bicho, corNave = (q.kit && q.kit.cor) || '#e8762c';
   const c = criarBoneco(T, dados.cabine, P, minha, { estofado: cs[0], estofadoEsc: cs[1], painelC: pn[0], moldura: pn[1], luzA: lz[0], luzB: lz[1], luzC: lz[2], fusel: corNave }, 0); g.add(c.raiz);
   const cx = new T.Group(); cx.add(b.raiz); cx.scale.setScalar(B[0]); cx.position.set(0, B[1], B[2]); g.add(cx); if (L.modelo && L.modelo.cabecudo) b.grupos.cabeca.scale.set(1.08, 1.12, 1.08);
@@ -147,9 +148,9 @@ function iluminar(ps, q, t, pal, U_, pq) {
 }
 function mundo(ps, q, t, z, bor) { U.uPos.value.set(0, ps.alt, z); U.uNev.value = ps.nev; U.uPar.value = ps.par; U.uT.value = t % 100; U.uBor.value = bor; U.uR.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(q)); U.uInvP.value.copy(cam.projectionMatrixInverse); U.uCamR.value.setFromMatrix4(cam.matrixWorld); }
 let zAc = 0;
-function pintarDentro(ps, t, i, w, h, x = 0, y = 0) {
+function pintarDentro(ps, t, i, w, h, x = 0, y = 0, baixo = 0) {
   const asp = w / h, fv = Math.max(2 * Math.atan(1.62 / 3.6), 2 * Math.atan(1.42 / 3.6 / asp)) * 57.2958, q = quat(ps), [jx, jy] = tremor(t, ps.tr * 0.020, i), p = pilotos[i];
-  cam.fov = asp > 0.8 ? fv * 1.10 : fv; cam.aspect = asp; cam.near = 0.1; cam.far = 60; cam.up.set(0, 1, 0); cam.position.set(jx, 2.62 + jy, 3.55); cam.lookAt(jx * 0.4, asp > 0.8 ? 2.16 : 2.30, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  cam.fov = asp > 0.8 ? fv * 1.10 : fv; cam.aspect = asp; cam.near = 0.1; cam.far = 60; cam.up.set(0, 1, 0); cam.position.set(jx, 2.62 + jy, 3.55); cam.fov *= 1 + baixo * 0.6; cam.lookAt(jx * 0.4, (asp > 0.8 ? 2.16 : 2.30) - baixo, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   pilotos.forEach((o, k) => { o.g.visible = k === i; }); mundo(ps, q, t, zAc, 1); const d = iluminar(ps, q, t, D.t, P.U, 'dentro'); P.U.uReb.value.set(p.luz[0] * 0.16, p.luz[1] * 0.13, p.luz[2] * 0.13); P.sol.target.position.set(0, 1.9, 0); P.sol.position.copy(d).multiplyScalar(12).add(P.sol.target.position);
   ren.setViewport(x, y, w, h); ren.setScissor(x, y, w, h); ren.setScissorTest(true); ren.clear(); ren.render(cena, cam); ren.setScissorTest(false);
 }
@@ -221,7 +222,7 @@ export function desenhar(ctx, tipo, a, tempo, W, H, nit, alpha = 1) {
 }
 // vitrine do hangar: a cabine balançando de leve e, de vez em quando, uma manobra
 export function vitrine(ctx, tempo, w, h, dw = w, dh = h) {
-  if (!pronta() || !pilotos.length) return false; if (ren.domElement.width !== w || ren.domElement.height !== h) ren.setSize(w, h, false); const dt = tUlt == null ? 0.016 : cl(tempo - tUlt, 0, 0.1); tUlt = tempo; const c = tempo % 7, ps = pose('fala', tempo), p = pilotos[0]; ps.rola += 0.75 * Math.sin(ss(3, 5.4, c) * 6.283) ; ps.alt = 480; const G = Vv(0, -9.8, 0).applyQuaternion(quat(ps).invert()); G.x += 9 * bump(c, 3.6, 0.35) - 9 * bump(c, 4.8, 0.35); zAc += 150 * dt; fisica(p, G, dt, 0.10, tempo, 0); aplicar(p, tempo, 0, false, 0, 0); pintarDentro(ps, tempo, 0, w, h); ctx.imageSmoothingEnabled = true; ctx.drawImage(ren.domElement, 0, 0, dw, dh); return true;
+  if (!pronta() || !pilotos.length) return false; if (ren.domElement.width !== w || ren.domElement.height !== h) ren.setSize(w, h, false); const dt = tUlt == null ? 0.016 : cl(tempo - tUlt, 0, 0.1); tUlt = tempo; const c = tempo % 7, ps = pose('fala', tempo), p = pilotos[0]; ps.rola += 0.75 * Math.sin(ss(3, 5.4, c) * 6.283) ; ps.alt = 480; const G = Vv(0, -9.8, 0).applyQuaternion(quat(ps).invert()); G.x += 9 * bump(c, 3.6, 0.35) - 9 * bump(c, 4.8, 0.35); zAc += 150 * dt; fisica(p, G, dt, 0.10, tempo, 0); aplicar(p, tempo, 0, false, 0, 0); pintarDentro(ps, tempo, 0, w, h, 0, 0, 0.30); ctx.imageSmoothingEnabled = true; ctx.drawImage(ren.domElement, 0, 0, dw, dh); return true;
 }
 // figurinha de um penduricalho pra lista do hangar
 export function icone(id) {

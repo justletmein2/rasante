@@ -61,13 +61,14 @@ export const ITENS = [
   ...[['marrom', 'Couro marrom', 0], ['preto', 'Couro preto', 400], ['vermelho', 'Couro vermelho', 500], ['azul', 'Couro azul', 500], ['creme', 'Couro creme', 700], ['rosa', 'Couro rosa', 700]].map(([k, nome, p]) => ({ id: 'c_' + k, cat: 'cockpit', equip: 'couro', nome, desc: '', niveis: [p] })),
   ...[['cinza', 'Painel cinza', 0], ['madeira', 'Painel de madeira', 600], ['carbono', 'Fibra de carbono', 700], ['branco', 'Painel branco', 500], ['roxo', 'Painel roxo', 600], ['dourado', 'Painel dourado', 1500]].map(([k, nome, p]) => ({ id: 'n_' + k, cat: 'cockpit', equip: 'painel', nome, desc: '', niveis: [p] })),
   ...[['ambar', 'Luzes âmbar', 0], ['azul', 'Luzes azuis', 400], ['verde', 'Luzes verdes', 400], ['rosa', 'Luzes rosa', 400], ['arcoiris', 'Luzes de festa', 900]].map(([k, nome, p]) => ({ id: 'l_' + k, cat: 'cockpit', equip: 'luz', nome, desc: '', niveis: [p] })),
+  ...[['vermelha', 'Almofada vermelha', 0], ['azul', 'Almofada azul', 200], ['verde', 'Almofada verde', 200], ['amarela', 'Almofada amarela', 200], ['rosa', 'Almofada rosa', 300], ['roxa', 'Almofada roxa', 300], ['branca', 'Almofada branca', 300], ['preta', 'Almofada preta', 300], ['dourada', 'Almofada dourada', 1200]].map(([k, nome, p]) => ({ id: 'a_' + k, cat: 'cockpit', equip: 'almofada', nome, desc: '', niveis: [p] })),
   // penduricalho: comprou uma vez, pendura na esquerda ou na direita
   ...[['dados', 'Dados de pelúcia', 0], ['pinheiro', 'Pinheirinho cheiroso', 300], ['coracao', 'Coração', 400], ['patinha', 'Patinha', 400], ['estrela', 'Estrela', 400], ['bola', 'Bola de futebol', 500], ['ovni', 'Disco voador', 700], ['disco', 'Globo de discoteca', 900]].map(([k, nome, p]) => ({ id: 'k_' + k, cat: 'cockpit', slots: ['pend1', 'pend2'], nome, desc: '', niveis: [p] })),
   ...[['pato', 'Patinho', 0], ['cacto', 'Cacto', 400], ['foguete', 'Foguetinho', 500], ['abacaxi', 'Abacaxi de óculos', 600], ['cachorro', 'Cachorrinho que balança a cabeça', 800]].map(([k, nome, p]) => ({ id: 'b_' + k, cat: 'cockpit', slots: ['mimo'], nome, desc: '', niveis: [p] })),
 ];
 export const porId = Object.fromEntries(ITENS.map(i => [i.id, i]));
 export const GRUPOS_VISUAIS = [['pintura', 'Pintura'], ['rastro', 'Rastro'], ['emblema', 'Emblema'], ['peca', 'Peça']];
-export const GRUPOS_COCKPIT = [['couro', 'Estofado'], ['painel', 'Painel'], ['luz', 'Luzes']];
+export const GRUPOS_COCKPIT = [['almofada', 'Almofada'], ['couro', 'Estofado'], ['painel', 'Painel'], ['luz', 'Luzes']];
 const cabeEm = (it, g) => !!it && (it.equip === g || !!(it.slots && it.slots.includes(g)));
 
 // TEMPORADA: quando o jogo é refeito, todo mundo recomeça as melhorias. Hangar salvo numa temporada antiga perde créditos, ataque,
@@ -75,8 +76,8 @@ const cabeEm = (it, g) => !!it && (it.equip === g || !!(it.slots && it.slots.inc
 export const TEMPORADA = 2;
 export const VAZIO = () => ({
   v: TEMPORADA, cr: 0, total: 0,
-  tem: { m_giro: 1, p_lisa: 1, r_nenhum: 1, e_nenhum: 1, x_nenhum: 1, c_marrom: 1, n_cinza: 1, l_ambar: 1, k_dados: 1, b_pato: 1 },
-  eq: { manobra: 'm_giro', pintura: 'p_lisa', rastro: 'r_nenhum', emblema: 'e_nenhum', peca: 'x_nenhum', couro: 'c_marrom', painel: 'n_cinza', luz: 'l_ambar', pend1: 'k_dados', pend2: '', mimo: 'b_pato' },
+  tem: { m_giro: 1, p_lisa: 1, r_nenhum: 1, e_nenhum: 1, x_nenhum: 1, a_vermelha: 1, c_marrom: 1, n_cinza: 1, l_ambar: 1, k_dados: 1, b_pato: 1 },
+  eq: { manobra: 'm_giro', pintura: 'p_lisa', rastro: 'r_nenhum', emblema: 'e_nenhum', peca: 'x_nenhum', almofada: 'a_vermelha', couro: 'c_marrom', painel: 'n_cinza', luz: 'l_ambar', pend1: 'k_dados', pend2: '', mimo: 'b_pato' },
 });
 export function normalizar(h) {
   const v = VAZIO();
@@ -127,7 +128,7 @@ export function bonus(h) {
   };
 }
 // a aparência que vai pros outros jogadores
-export const visual = h => ({ pintura: h.eq.pintura.slice(2), rastro: h.eq.rastro.slice(2), emblema: h.eq.emblema.slice(2), peca: h.eq.peca.slice(2), ...Object.fromEntries(['couro', 'painel', 'luz', 'pend1', 'pend2', 'mimo'].map(g => [g, (h.eq[g] || '').slice(2) || 'nenhum'])) });
+export const visual = h => ({ pintura: h.eq.pintura.slice(2), rastro: h.eq.rastro.slice(2), emblema: h.eq.emblema.slice(2), peca: h.eq.peca.slice(2), ...Object.fromEntries(['almofada', 'couro', 'painel', 'luz', 'pend1', 'pend2', 'mimo'].map(g => [g, (h.eq[g] || '').slice(2) || 'nenhum'])) });
 
 // manobras: duração, recarga e se dá pra atirar durante
 export const MANOBRAS = {

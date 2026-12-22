@@ -2250,6 +2250,7 @@ function desenharPortaUI(ganhoNovo) {
   // abas
   $('portaAbas').innerHTML = LJ.CATEGORIAS.map(c => `<button data-aba="${c.id}" class="${c.id === PORTA.aba ? 'sel' : ''}">${c.nome}</button>`).join('');
   $('portaLista').innerHTML = PORTA.aba === 'nave' ? listaNave() : PORTA.aba === 'visual' ? listaVisual() : PORTA.aba === 'cockpit' ? listaCockpit() : LJ.ITENS.filter(i => i.cat === PORTA.aba).map(cartao).join('');
+  $('telaPorta').classList.toggle('noCockpit', PORTA.aba === 'cockpit');
   if (PORTA.aba === 'cockpit') prepararVitrine();
   // botões de baixo
   const ok = $('btnPortaOk'), sair = $('btnPortaSair'), espera = $('portaEspera');
@@ -2283,7 +2284,7 @@ function cartao(it) {
   return `<div class="item ${n ? 'tem' : ''} ${eq ? 'eq' : ''}">${previa(it)}<div class="info"><b>${esc(it.nome)}</b>${it.desc ? `<small>${esc(it.desc)}</small>` : ''}${pips(it, n)}</div>${botaoItem(it)}</div>`;
 }
 // ---- aba Cockpit: a cena de cima do hangar vira a cabine de verdade, e os penduricalhos vão pra esquerda ou pra direita ----
-const AMOSTRA = { c_marrom: '#7a4a30', c_preto: '#33313c', c_vermelho: '#a8323a', c_azul: '#3a5a94', c_creme: '#e6d3b0', c_rosa: '#f08fb4', n_cinza: '#3a4058', n_madeira: '#7a4a26', n_carbono: '#22242c', n_branco: '#d9dde6', n_roxo: '#4a3278', n_dourado: '#b88a24', l_ambar: '#ffb13d', l_azul: '#46c8ff', l_verde: '#5dff8a', l_rosa: '#ff6fb8', l_arcoiris: 'linear-gradient(90deg,#ffd23a,#36e7ff,#ff5ad2)' };
+const AMOSTRA = { a_vermelha: '#d23c3c', a_azul: '#3f78d0', a_verde: '#4aa765', a_amarela: '#f2c230', a_rosa: '#ff4fa8', a_roxa: '#8a5ad0', a_branca: '#f2ede2', a_preta: '#3a3844', a_dourada: '#e0ac34', c_marrom: '#7a4a30', c_preto: '#33313c', c_vermelho: '#a8323a', c_azul: '#3a5a94', c_creme: '#e6d3b0', c_rosa: '#f08fb4', n_cinza: '#3a4058', n_madeira: '#7a4a26', n_carbono: '#22242c', n_branco: '#d9dde6', n_roxo: '#4a3278', n_dourado: '#b88a24', l_ambar: '#ffb13d', l_azul: '#46c8ff', l_verde: '#5dff8a', l_rosa: '#ff6fb8', l_arcoiris: 'linear-gradient(90deg,#ffd23a,#36e7ff,#ff5ad2)' };
 function prepararVitrine() { CB.preparar({ tema: 0, fora: false, chao: null, pilotos: [{ look: PERFIL.look, vis: LJ.visual(HG), kit: { ...meuKit() } }] }).then(ok => { if (ok && !PORTA.icones) { PORTA.icones = {}; for (const it of LJ.ITENS) if (it.slots) PORTA.icones[it.id] = CB.icone(it.id); if (fase === 'porta' && PORTA.aba === 'cockpit') { const y = $('telaPorta').scrollTop; $('portaLista').innerHTML = listaCockpit(); $('telaPorta').scrollTop = y; } } }, () => {}); }
 function cartaoCockpit(it) {
   const n = LJ.nivel(HG, it.id), ic = PORTA.icones && PORTA.icones[it.id], fig = AMOSTRA[it.id] ? `<i class="amostra" style="background:${AMOSTRA[it.id]}"></i>` : ic ? `<img class="mimo" alt="" src="${ic}">` : '<i class="amostra"></i>';

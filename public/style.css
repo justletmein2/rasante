@@ -211,3 +211,5 @@ body.cena #hudTopo, body.cena #btnBomba, body.cena #btnGiro, body.cena #banner, 
 #btnPular { position: absolute; right: 12px; top: calc(5% + 12px); min-height: 40px; padding: 0 18px; border: 0; background: #16142acc; color: #fbe3bf; font: 700 15px Chakra, var(--px), sans-serif; pointer-events: auto; cursor: pointer; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
 .item .amostra { width: 46px; height: 40px; border-radius: 4px; border: 2px solid #14161c; flex: none; background: #2a3a66; } .item img.mimo { image-rendering: auto; background: #2a3a66; width: 52px; height: 52px; }
 .item .lados { display: flex; gap: 6px; flex: none; } .item .lados .btn { min-width: 52px; min-height: 40px; padding: 8px; }
+.portaBox { min-width: 0; max-width: 100%; box-sizing: border-box; } .portaBox > * { min-width: 0; max-width: 100%; }
+.noCockpit .portaCena { position: sticky; top: 4px; z-index: 3; }   /* aba Cockpit: a cabine fica à vista enquanto a lista rola */
