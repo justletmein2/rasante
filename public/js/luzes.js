@@ -1,0 +1,41 @@
+// Luzes que NADA escurece: pisca-piscas das naves e o brilho dos tiros. São somadas por cima da tela pronta,
+// depois da noite, das nuvens e do clima (pedido do Lucas: a Carol não enxergava a nave dela no escuro).
+const halos = {};
+function halo(cor) {
+  if (halos[cor]) return halos[cor];
+  const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d');
+  const g = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.16, cor); g.addColorStop(0.45, cor + '66'); g.addColorStop(1, cor + '00');
+  x.fillStyle = g; x.fillRect(0, 0, 32, 32);
+  return (halos[cor] = c);
+}
+export function ponto(ctx, sx, sy, r, cor, a = 1) {
+  if (a <= 0.01 || r <= 0) return;
+  const ga = ctx.globalAlpha, go = ctx.globalCompositeOperation, sm = ctx.imageSmoothingEnabled;
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ga * Math.min(1, a); ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(halo(cor), sx - r, sy - r, r * 2, r * 2);
+  ctx.globalAlpha = ga; ctx.globalCompositeOperation = go; ctx.imageSmoothingEnabled = sm;
+}
+export function risco(ctx, x0, y0, x1, y1, larg, cor, a = 1) {
+  const ga = ctx.globalAlpha, go = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.strokeStyle = cor;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+  ctx.globalAlpha = ga * a * 0.35; ctx.lineWidth = larg * 2.2; ctx.stroke();
+  ctx.globalAlpha = ga * a * 0.6; ctx.lineWidth = larg; ctx.stroke();
+  ctx.globalAlpha = ga; ctx.globalCompositeOperation = go;
+}
+export const VERM = '#ff3040', VERDE = '#2dff7a', BRANCO = '#e8f4ff', FOGO = '#ff9a3c';
+// ritmo de avião de verdade: vermelha na ponta esquerda e verde na direita pulsando; branca dá dois estalos e espera
+export function ritmo(tempo, fase = 0) {
+  const u = (tempo + fase * 0.37) % 1.2, estalo = u < 0.07 || (u > 0.16 && u < 0.23) ? 1 : 0;
+  const pulso = 0.6 + 0.4 * (Math.sin((tempo + fase * 0.37) * 5.2) > 0 ? 1 : 0);
+  return { ponta: pulso, estalo, turbina: 0.65 + 0.2 * Math.sin(tempo * 31 + fase) };
+}
+// pts = { esq, dir, cima, cauda }: cada um [x, y] na tela; e = pixels por unidade; r = raio base
+export function nave(ctx, pts, r, tempo, fase = 0, forca = 1) {
+  const L = ritmo(tempo, fase);
+  ponto(ctx, pts.cauda[0], pts.cauda[1], r * 1.25, FOGO, L.turbina * 0.75 * forca);
+  ponto(ctx, pts.esq[0], pts.esq[1], r, VERM, L.ponta * forca);
+  ponto(ctx, pts.dir[0], pts.dir[1], r, VERDE, L.ponta * forca);
+  if (L.estalo) ponto(ctx, pts.cima[0], pts.cima[1], r * 2, BRANCO, forca);
+}

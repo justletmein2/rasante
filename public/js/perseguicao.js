@@ -12,6 +12,7 @@ import * as N3 from './nave3d.js';
 import * as C from './camera.js';
 import * as CI from './cidade3d.js';
 import * as CA from './canion3d.js';
+import * as LZ from './luzes.js';
 
 // ---------- números ajustáveis ----------
 export const CFG = {
@@ -43,7 +44,7 @@ export const CFG = {
   KH: 1 / 45,        // quanto o dedo/seta precisa andar pra subir ou descer (por unidade da tela)
 };
 // câmera e distâncias da cidade (perseguição pelas ruas)
-const CIDADE = { VEL: 125, CAM_FOV: 68, CAM_ANG: 13, CAM_ALT: 13, CAM_DIST: 30, DIST_CHEFE: 78, RES: 2.0, CHAO: 15, GOMO_ESP: 8 };
+const CIDADE = { VEL: 106,   /* era 125: o Lucas achou rápido demais (-15%) */ CAM_FOV: 68, CAM_ANG: 13, CAM_ALT: 13, CAM_DIST: 30, DIST_CHEFE: 78, RES: 2.0, CHAO: 15, GOMO_ESP: 8 };
 const camOb = { k: 0, y: null };
 let sObsPrev = null, MAPA = null, REMAP = null, s0 = 0, CX = CIDADE;   // CX: números da paisagem atual (cidade + ajustes do cânion)   // MAPA: a cidade (null nas outras paisagens); REMAP: corredor -> mundo
 const COR_CHEFE = { fortaleza: 0xffa22e, tufao: 0x36e7ff, serpente: 0x36e7ff, mae: 0xc45bff };
@@ -139,15 +140,24 @@ export const falhou = () => perdido;
 
 function criarRenderer() {
   const c = document.createElement('canvas');
-  ren = new T.WebGLRenderer({ canvas: c, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  ren = new T.WebGLRenderer({ canvas: c, antialias: false, alpha: false, powerPreference: 'high-performance' });
   ren.setPixelRatio(1); ren.outputColorSpace = T.SRGBColorSpace; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.0;
   c.addEventListener('webglcontextlost', e => { e.preventDefault(); perdido = true; ok = false; });
   c.addEventListener('webglcontextrestored', () => { perdido = false; ok = !!cena; });
   cam = new T.PerspectiveCamera(CFG.CAM_FOV, W / H, 1, 3000);
 }
+// qualidade automática: se o celular não acompanha, a imagem 3D fica um pouco menos nítida em vez de travar
+let qual = 1, msMedio = 16, tQuadro = 0, tRuim = 0;
+function medirQuadro() {
+  const ag = performance.now(), d = ag - tQuadro; tQuadro = ag;
+  if (d > 250) { tRuim = 0; return; }        // pausa, troca de aba: não conta
+  msMedio += (d - msMedio) * 0.06;
+  if (msMedio > 27) { if (!tRuim) tRuim = ag; else if (ag - tRuim > 1200 && qual > 0.6) { qual = qual > 0.9 ? 0.8 : 0.6; tRuim = 0; msMedio = 20; } } else tRuim = 0;
+}
+export const qualidade = () => qual;
 function dimensionar() {
   const p = C.params();
-  const RES = MAPA ? CX.RES : CFG.RES;
+  const RES = (MAPA ? CX.RES : CFG.RES) * qual;
   if (ren && (p.W !== W || p.H !== H || ren.domElement.width !== Math.round(p.W * RES))) {
     W = p.W; H = p.H; ren.setSize(Math.round(W * RES), Math.round(H * RES), false);
   }
@@ -408,7 +418,21 @@ function montarChefe(tipo) {
 }
 // posição do chefão na perseguição (tc = segundos desde o começo do estágio)
 const MOV = { fortaleza: [0.37, 0.23], tufao: [0.61, 0.43], serpente: [0.83, 0.57], mae: [0.29, 0.47] };
-function chefeAqui(tipo, tc, ZS) {
+const distChefe = () => MAPA ? CX.DIST_CHEFE : CFG.DIST_CHEFE;
+const espGomo = () => MAPA ? CX.GOMO_ESP : 5;
+// arco no caminho do chefão: ele sobe e passa por cima (senão atravessaria a pedra). frente = distância à frente dos aviões
+function porCima(y, tc, frente) {
+  if (!MAPA || !MAPA.obst) return y;
+  const s = MAPA.S0 + tc * velAtual() + frente; let b = 0;
+  for (const o of MAPA.obst) { if (o.s < s - 90) continue; if (o.s > s + 90) break; b = Math.max(b, suave(1.25 - Math.abs(o.s - s) / 72)); }
+  return lerp(y, Math.max(y, ALT + 18), b);
+}
+function chefeAqui(tipo, tc, ZS) { const c = vooChefe(tipo, tc, ZS); c[1] = porCima(c[1], tc, ZS - c[2]); return c; }
+// gomo j da Serpente (0 = cabeça): faz a mesma onda com atraso, mais à frente no corredor
+function gomoAqui(j, tc, ZS) {
+  const c = vooChefe('serpente', tc - j * 0.17, ZS); c[2] -= j * espGomo(); c[1] = porCima(c[1], tc, ZS - c[2]); return c;
+}
+function vooChefe(tipo, tc, ZS) {
   const f = MOV[tipo] || MOV.fortaleza;
   if (tipo === 'serpente') {   // ondula como dragão chinês: a onda corre pelo corpo (os gomos usam tc atrasado)
     const ox = Math.sin(tc * 0.83) * 0.45 * lat + Math.sin(tc * 3.1) * 0.5 * lat, oy = Math.sin(tc * 3.1 + 1.3) * 0.75 * ALTV_ + Math.sin(tc * 0.57 + 1) * 0.3 * ALTV_;
@@ -437,7 +461,7 @@ function partesChefe(tipo, tc, tau, ZS, maeAberta) {
     return [{ x, y, z, hw, hh: hh2, mult: (bx, by) => !ab ? 0 : Math.hypot(bx - x, (by - y) * 2) < 8 ? 1.5 : 0.25, elipse: true }];
   }
   const L = [{ x, y, z, hw, hh: hh2, mult: () => 1 }];
-  if (tipo === 'serpente') for (let j = 1; j <= 10; j++) { const [gx, gy] = chefeAqui(tipo, tc - j * 0.17, ZS); L.push({ x: gx, y: gy, z: z - j * (MAPA ? CX.GOMO_ESP : 5), hw: 3, hh: 3, mult: () => 0.3 }); }
+  if (tipo === 'serpente') for (let j = 1; j <= 10; j++) { const [gx, gy, gz] = gomoAqui(j, tc, ZS); L.push({ x: gx, y: gy, z: gz, hw: 3, hh: 3, mult: () => 0.3 }); }
   return L;
 }
 
@@ -451,7 +475,7 @@ function montarPools() {
     barra: inst(caixa, basic(), 20), barraHalo: inst(caixa, brilho({ opacity: 0.3 }), 20),
     aviso: inst(minha(new T.RingGeometry(0.72, 1, 28)), basic({ transparent: true, opacity: 0.9, depthWrite: false, side: T.DoubleSide }), 90),
     avisoBarra: inst(minha(new T.PlaneGeometry(1, 1)), basic({ transparent: true, opacity: 0.28, depthWrite: false, side: T.DoubleSide }), 20),
-    tiro: inst(caixa, basic({ fog: true }), 420),
+    tiro: inst(caixa, basic({ fog: true }), 420), tiroHalo: inst(esf2, brilho({ opacity: 0.32 }), 420),
     ajCorpo: inst(caixa, minha(new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true })), 30),
     ajAsa: inst(caixa, minha(new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true })), 30),
     ajLuz: inst(esf2, basic({ fog: true }), 30),
@@ -670,6 +694,37 @@ function posAtaque(A, t, ZS, tc) {
   return L;
 }
 
+// ---------- luzes por cima de tudo (veja luzes.js) ----------
+let luzNaves = [], brilhos = [], riscos = [], telaDe = null;
+const noMundo = (x, y, z) => { if (!REMAP) return [x, y, z]; const w = REMAP(x, y, z); return [w[0], w[1], w[2]]; };
+const hexs = {}; const css = n => hexs[n] || (hexs[n] = '#' + n.toString(16).padStart(6, '0'));
+// chamada pelo jogo DEPOIS do clima: nada do que está aqui escurece
+export function desenharLuzes(ctx, S, alpha) {
+  if (!telaDe || !ok || perdido) return;
+  ctx.save(); ctx.globalAlpha = alpha;
+  // sem clima, o brilho dos tiros já está na cena 3D (e os prédios tampam); com clima, ele é refeito por cima
+  const fc = Math.min(1, (S.clima || 0) * 1.2);
+  if (fc > 0.05) ctx.globalAlpha = alpha * fc;
+  if (fc > 0.05) for (const b of brilhos) { const p = telaDe(b[0], b[1], b[2]); if (p) LZ.ponto(ctx, p[0], p[1], clamp(b[3] * p[2], 1.2, 40), b[4], b[5]); }
+  if (fc > 0.05) for (const q of riscos) { const a = telaDe(...q[0]), b = telaDe(...q[1]); if (a && b) LZ.risco(ctx, a[0], a[1], b[0], b[1], clamp(q[2] * (a[2] + b[2]) / 2, 0.8, 14), q[3], q[4]); }
+  ctx.globalAlpha = alpha;
+  const v = new T.Vector3(), varios = luzNaves.length > 1;
+  luzNaves.forEach(({ n, a }, i) => {
+    const A = (n.K && n.K.ancoras) || { asa: [n.larg / 2, 0, 0.5], cauda: [0, 0, 2.5], cima: 0.8 };
+    const em = (x, y, z) => { v.set(x, y, z); n.raiz.localToWorld(v); return telaDe(v.x, v.y, v.z); };
+    n.raiz.updateMatrixWorld(true);
+    const esq = em(-A.asa[0], A.asa[1], A.asa[2]), dir = em(A.asa[0], A.asa[1], A.asa[2]), cima = em(0, A.cima, 0), cauda = em(0, A.cauda[1] * 0.5, A.cauda[2] + 0.5);
+    if (!esq || !dir || !cima || !cauda) return;
+    LZ.nave(ctx, { esq, dir, cima, cauda }, clamp(cima[2] * 1.7, 4, 12), S.tempo, i);
+    if (varios && S.k > 0.9) {   // em grupo: seta em cima da sua, nome em cima dos amigos
+      const x = cima[0], y = Math.min(cima[1], esq[1], dir[1]) - 9;
+      if (a.eu) { const pulo = Math.sin(S.tempo * 6); ctx.fillStyle = '#14161c'; ctx.beginPath(); ctx.moveTo(x - 6, y - 7 + pulo); ctx.lineTo(x + 6, y - 7 + pulo); ctx.lineTo(x, y + 1 + pulo); ctx.fill(); ctx.fillStyle = '#ffe14a'; ctx.beginPath(); ctx.moveTo(x - 4, y - 6 + pulo); ctx.lineTo(x + 4, y - 6 + pulo); ctx.lineTo(x, y - 1 + pulo); ctx.fill(); }
+      else if (a.nome) { ctx.font = '6px Silkscreen, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillStyle = '#14161c'; ctx.fillText(a.nome, x + 0.6, y + 0.6); ctx.fillStyle = '#ffffff'; ctx.fillText(a.nome, x, y); }
+    }
+  });
+  ctx.restore();
+}
+
 // ---------- desenho ----------
 const tmpA = { pos: null, quat: null };
 function estadoVazio() { return { t: 0, k: 0, tempo: 0, naves: [], ajudantes: [], itens: [], raios: [], chefe: null, eu: { x: W / 2, h: 0, vivo: true } }; }
@@ -740,19 +795,22 @@ function posicionar(S, dist) {
   if (cen) atualizarCenario(cen, dist, ZS, curva, S.tempo);
   // aviões
   for (const n of naves.values()) { n.raiz.visible = false; n.escudo.visible = false; }
+  luzNaves = []; brilhos = []; riscos = [];
+  let nAmigo = 0;
   for (const a of S.naves) {
     const n = navePara(a.uid, a.kit || {});   // (cria na hora se alguém entrou depois)
     if (!a.vivo || a.pisca) continue;
     const Xc = mapX(a.x), Yc = altura(a.h), Xn = a.x - W / 2, Zn = a.y;
-    const x = lerp(Xn, Xc, k), y = lerp(ALT, Yc, k), z = lerp(Zn, ZS, k);
+    const x = lerp(Xn, Xc, k), y = lerp(ALT, Yc, k), z = lerp(Zn, ZS - (a.eu ? 0 : 6 + 5 * nAmigo++), k);   // amigos um pouco à frente: a sua nave nunca fica tapada
     const escN = 21.6 * (n.tam3d || 1) / 10.4, escC = NAVE_ / n.larg;
     let roll = (a.bank || 0) * 1.3, pitch = 0;
     if (a.giro && (!a.mn || a.mn === 'giro')) roll = a.giro * Math.PI * 2 * (a.giroDir || 1);
     if (a.giro && a.mn === 'looping') pitch = -a.giro * Math.PI * 2;
     if (MAPA) roll += clamp(-MAPA.curvatura(s0 + ZS - z) * 14, -0.9, 0.9) * k;
     n.raiz.visible = true; n.raiz.position.set(x, y, z); n.raiz.rotation.set(pitch, 0, -roll); n.raiz.scale.setScalar(lerp(escN, escC, k)); fixar(n.raiz);
-    if (n.K) N3.ajustarClone(n.K, { ...((a.kit || {}).vis || {}), cor: (a.kit || {}).cor, cor2: (a.kit || {}).cor2, tempo: S.tempo });
+    if (n.K) N3.ajustarClone(n.K, { ...((a.kit || {}).vis || {}), cor: (a.kit || {}).cor, cor2: (a.kit || {}).cor2, tempo: S.tempo, piso: D && D.tema === 3 ? 0.38 : 0.12 });
     if (a.escudo) { n.escudo.visible = true; n.escudo.position.set(x, y, z); n.escudo.scale.setScalar(lerp(12, NAVE_ * 0.75, k)); fixar(n.escudo, false); }
+    luzNaves.push({ n, a });
     if (a.eu) tmpA.pos = [n.raiz.position.x, n.raiz.position.y, n.raiz.position.z];
   }
   // chefão
@@ -766,7 +824,7 @@ function posicionar(S, dist) {
       o.position.set(x, y, z); o.scale.setScalar(boss.escN * lerp(1, CFG.CHEFE, k));
       let yaw = boss.tipo === 'mae' ? 0 : Math.PI, pit = 0;
       if (boss.tipo === 'serpente') {   // a cabeça acompanha a curva do corpo
-        const esp = MAPA ? CX.GOMO_ESP : 5, [x1, y1] = chefeAqui('serpente', tc - 0.17, ZS);
+        const esp = espGomo(), [x1, y1] = gomoAqui(1, tc, ZS);
         yaw += Math.atan2(cx - x1, esp) * k; pit = -Math.atan2(cy - y1, esp) * k;
       }
       let roll = Math.sin(tc * 0.7) * 0.08 * k;
@@ -775,17 +833,17 @@ function posicionar(S, dist) {
       if (luzChefe) luzChefe.position.set(o.position.x, o.position.y + 6, o.position.z);
       if (boss.K) N3.ajustarClone(boss.K, { tempo: S.tempo, giro: boss.tipo === 'mae' ? -ch.tau * 0.8 : 0, ocultar: boss.tipo === 'mae' ? (ch.aberta ? ['Escudo', 'Tampa'] : ['Nucleo']) : undefined });
       if (boss.gomosK) {
-        const es = boss.escN * lerp(1, CFG.CHEFE, k), esp = MAPA ? CX.GOMO_ESP : 5;
+        const es = boss.escN * lerp(1, CFG.CHEFE, k), esp = espGomo();
         boss.gomosK.forEach((G, j0) => {
-          const j = j0 + 1, g = ch.gomos[j0] || [ch.x, ch.y], [gx, gy, gz0] = chefeAqui('serpente', tc - j * 0.17, ZS), gz = gz0 - j * esp;
-          G.raiz.visible = true; G.raiz.position.set(lerp(g[0] - W / 2, bend(gx, gz), k), lerp(ALT, gy, k), lerp(g[1], gz, k)); const [xa, ya] = chefeAqui('serpente', tc - (j - 1) * 0.17, ZS), [xb, yb] = chefeAqui('serpente', tc - (j + 1) * 0.17, ZS); G.raiz.rotation.set(-Math.atan2(ya - yb, esp * 2) * k, Math.PI + Math.atan2(xa - xb, esp * 2) * k, 0); G.raiz.scale.setScalar(es * (1 - j * 0.03)); fixar(G.raiz);
+          const j = j0 + 1, g = ch.gomos[j0] || [ch.x, ch.y], [gx, gy, gz] = gomoAqui(j, tc, ZS);
+          G.raiz.visible = true; G.raiz.position.set(lerp(g[0] - W / 2, bend(gx, gz), k), lerp(ALT, gy, k), lerp(g[1], gz, k)); const [xa, ya] = gomoAqui(j - 1, tc, ZS), [xb, yb] = gomoAqui(j + 1, tc, ZS); G.raiz.rotation.set(-Math.atan2(ya - yb, esp * 2) * k, Math.PI + Math.atan2(xa - xb, esp * 2) * k, 0); G.raiz.scale.setScalar(es * (1 - j * 0.03)); fixar(G.raiz);
           N3.ajustarClone(G, { tempo: S.tempo + j * 0.3 });
         });
       }
       if (boss.gomos) {
         const es = boss.escN * lerp(1, CFG.CHEFE, k);
         for (let j = 1; j <= 10; j++) {
-          const g = ch.gomos[j - 1] || [ch.x, ch.y], [gx, gy, gz0] = chefeAqui('serpente', tc - j * 0.17, ZS), gz = gz0 - j * 5;
+          const g = ch.gomos[j - 1] || [ch.x, ch.y], [gx, gy, gz] = gomoAqui(j, tc, ZS);
           por(boss.gomos, j - 1, lerp(g[0] - W / 2, bend(gx, gz), k), lerp(ALT, gy, k), lerp(g[1], gz, k), 5.2 * es / boss.escN * 0.5, 5.2 * es / boss.escN * 0.5, 5.2 * es / boss.escN * 0.5);
         }
         fechar(boss.gomos, 10);
@@ -847,38 +905,48 @@ function posicionar(S, dist) {
       for (const pq of posAtaque(A, S.t, ZS, S.t - E.tIni)) {
         const q = pq.q, x = bend(pq.x, pq.z);
         if (pq.z > ZS + 3) continue;   // já passou dos aviões: some (não enche a tela)
-        if (q.f === 'o') { if (no < 90) { const r = R_ORBE_ * (q.raio || 1); por(P.orbe, no, x, pq.y, pq.z, r * 0.55, r * 0.55, r * 0.55, 0xe8fdff); por(P.halo, no, x, pq.y, pq.z, r * 1.15, r * 1.15, r * 1.15, cor); no++; } }
+        if (q.f === 'o') { if (no < 90) { const r = R_ORBE_ * (q.raio || 1); por(P.orbe, no, x, pq.y, pq.z, r * 0.55, r * 0.55, r * 0.55, 0xe8fdff); por(P.halo, no, x, pq.y, pq.z, r * 1.15, r * 1.15, r * 1.15, cor); no++; brilhos.push([...noMundo(x, pq.y, pq.z), r * 1.5, css(cor), 0.45]); } }
         else if (nb < 20) {
           const hz = q.f === 'h', sx = hz ? lat * 2.6 : R_BARRA_ * 1.4, sy = hz ? R_BARRA_ * 1.4 : ALTV_ * 2.8;
           por(P.barra, nb, x, pq.y, pq.z, sx, sy, 1.6, 0xffffff); por(P.barraHalo, nb, x, pq.y, pq.z, sx + 1.6, sy + 1.6, 2.6, cor); nb++;
+          riscos.push([noMundo(x - (hz ? sx / 2 : 0), pq.y - (hz ? 0 : sy / 2), pq.z), noMundo(x + (hz ? sx / 2 : 0), pq.y + (hz ? 0 : sy / 2), pq.z), R_BARRA_ * 1.4, css(cor), 0.5]);
         }
       }
     }
   }
   fechar(P.orbe, no); fechar(P.halo, no); fechar(P.barra, nb); fechar(P.barraHalo, nb); fechar(P.aviso, nv); fechar(P.avisoBarra, nvb);
   // tiros (os seus e os dos amigos)
-  let nt = 0;
+  let nt = 0; nHalo = 0;
   for (const b of tiros) {
     if (nt >= 420) break;
     if (b.mundo) {
       const q = yawQ(Math.atan2(b.wvx, b.wvz)), cr = b.meu ? (b.tipo === 'z' ? 0x8fd3ff : b.tipo === 'm' ? 0x9dffb0 : 0xffc46a) : (b.tipo === 'z' ? 0x3f7fbf : b.tipo === 'm' ? 0x4f9f6a : 0xb07a3a);
       const [sx, sy, sz] = b.tipo === 'z' ? [0.25 + b.larg * 0.14, 0.3 + b.larg * 0.05, 26] : b.tipo === 'm' ? [0.45, 0.45, 1.8] : [0.35, 0.35, 3];
-      por(P.tiro, nt++, b.wx, b.wy, b.wz, sx, sy, sz, cr, q, true); continue;
+      por(P.tiro, nt++, b.wx, b.wy, b.wz, sx, sy, sz, cr, q, true);
+      brilhaTiro(b, b.wx, b.wy, b.wz, b.wvx, b.wvz); continue;
     }
     const x = bend(b.x, b.z);
+    brilhaTiro(b, x, b.y, b.z, 0, -1);
     if (b.tipo === 'z') por(P.tiro, nt++, x, b.y, b.z, 0.25 + b.larg * 0.14, 0.3 + b.larg * 0.05, 26, b.meu ? 0x8fd3ff : 0x3f7fbf);
     else if (b.tipo === 'm') por(P.tiro, nt++, x, b.y, b.z, 0.45, 0.45, 1.8, b.meu ? 0x9dffb0 : 0x4f9f6a);
     else por(P.tiro, nt++, x, b.y, b.z, 0.35, 0.35, 3, b.meu ? 0xffc46a : 0xb07a3a);
   }
-  fechar(P.tiro, nt);
+  fechar(P.tiro, nt); fechar(P.tiroHalo, nHalo);
   return bend;
 }
 
+let nHalo = 0;
+function brilhaTiro(b, x, y, z, vx, vz) {
+  const a = b.meu ? 0.8 : 0.4, cor = b.tipo === 'z' ? '#3fa8ff' : b.tipo === 'm' ? '#5dff8a' : '#ff9a2e';
+  if (b.tipo === 'z') { const l = Math.hypot(vx, vz) || 1, ux = vx / l * 13, uz = vz / l * 13; riscos.push([[x - ux, y, z - uz], [x + ux, y, z + uz], 0.4 + (b.larg || 4) * 0.12, cor, a]); }
+  else brilhos.push([x, y, z, b.tipo === 'm' ? 1.5 : 1.2, cor, a]);
+  if (nHalo < 420) { const g = b.tipo === 'z' ? 0.5 + (b.larg || 4) * 0.12 : 0.95; por(P.tiroHalo, nHalo++, x, y, z, g, g, b.tipo === 'z' ? 14 : 2.4, b.tipo === 'z' ? 0x3fa8ff : b.tipo === 'm' ? 0x5dff8a : 0xff9a2e, vx || vz !== -1 ? yawQ(Math.atan2(vx, vz)) : null, true); }
+}
 // desenha a cena 3D no canvas do jogo (alpha: mistura com a visão normal, na transição)
 const vP = { v: null };
 export function desenhar(ctx, S, alpha) {
   if (!ok || perdido || !cena) return false;
-  dimensionar();
+  medirQuadro(); dimensionar();
   const dist = E ? (S.t - E.tIni) * velAtual() : 0;
   tmpA.pos = null;
   posicionar(S, dist);
@@ -890,6 +958,7 @@ export function desenhar(ctx, S, alpha) {
   if (!vP.v) vP.v = new T.Vector3();
   const v = vP.v, F = (H / 2) / Math.tan(cam.fov / 2 * Math.PI / 180);
   const tela = (x, y, z) => { v.set(x, y, z).project(cam); if (v.z > 1) return null; return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H, F / Math.max(1, cam.position.distanceTo(P.v.set(x, y, z)))]; };
+  telaDe = tela;
   ctx.globalCompositeOperation = 'lighter';
   for (const q of fx) {
     const w = q.w ? [q.x, q.y, q.z] : REMAP ? REMAP(q.x, q.y, q.z) : [q.x + curva(Math.max(0, (E ? E.ZS : 0) - q.z)), q.y, q.z], pt = tela(w[0], w[1], w[2]); if (!pt) continue;

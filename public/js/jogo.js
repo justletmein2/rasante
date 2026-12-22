@@ -19,6 +19,7 @@ import * as LJ from './loja.js';
 import * as PL from './pilotos.js';
 import * as PO from './porta.js';
 import * as PS from './perseguicao.js';
+import * as LZ from './luzes.js';
 
 const PREVIA = !rede.LOCAL && !/(^|\.)github\.io$|^localhost$|^127\./.test(location.hostname);
 const $ = id => document.getElementById(id);
@@ -879,7 +880,8 @@ function passoCamera(t) {
       J.balasInim = []; J.balas = []; J.balasRem = [];
       p.h = 0; p.y = K.yFix;
       PS.comecar({ tIni, yFix: K.yFix });
-      setTimeout(() => banner('PERSEGUIÇÃO!', 'arraste pros lados e pra cima/baixo', 2200), 1900);
+      // em grupo o aviso espera a conversa dos pilotos acabar (senão um fica em cima do outro)
+      setTimeout(() => { if (camLigada()) banner('PERSEGUIÇÃO!', 'arraste pros lados e pra cima/baixo', 2200); }, 1900 + (pilotosDaFenda().length - 1) * POR_FALA * 1000);
     }
   }
   // fim do estágio (calculado mesmo por quem ficou sem 3D, pra o comandante sempre avisar)
@@ -1012,7 +1014,7 @@ function cenaPS(t, tempo) {
     } else {
       const r = J.rem[uid]; if (!r) continue;
       const durR = (LJ.MANOBRAS[r.mn] || LJ.MANOBRAS.giro).dur, gp = r.g && r.giroIni ? clamp((performance.now() - r.giroIni) / durR, 0, 1) : 1;
-      naves.push({ uid, kit, x: r.x, y: r.y, h: r.h || 0, vivo: !!r.v, bank: r.bank, giro: gp < 1 ? Math.max(0.001, gp) : 0, giroDir: r.giroDir, mn: r.mn, escudo: r.es });
+      naves.push({ uid, kit, nome: ((M.players[uid] || {}).name || '').slice(0, 10), x: r.x, y: r.y, h: r.h || 0, vivo: !!r.v, bank: r.bank, giro: gp < 1 ? Math.max(0.001, gp) : 0, giroDir: r.giroDir, mn: r.mn, escudo: r.es });
     }
   }
   const ajudantes = [];
@@ -1020,6 +1022,7 @@ function cenaPS(t, tempo) {
   return {
     t, tFim: K.tFim, k: K.k, tempo, semente: J.semente, etapa: J.etapa, maeAberta: CF.maeAberta,
     chefe: { e: ch, tipo, x: ch.x, y: ch.y, tau, morto: J.mortos.has(ch.id) || !!J.chefeMorto, aberta: tipo === 'mae' && CF.maeAberta(tau), gomos: tipo === 'serpente' ? CF.gomos(tau, W, H) : null },
+    clima: J.climaTipo ? J.fc || 0 : 0,
     eu: { x: p.x, h: p.h || 0, vivo: p.vivo, inv: agora < p.inv },
     naves, ajudantes,
     itens: [...J.itens.values()].map(it => ({ x: it.x, y: it.y, img: SPR.itens[corItem(it)] })).filter(i => i.img),
@@ -1467,6 +1470,7 @@ function desenharJogo(dt) {
   // clima por cima do mundo (na perseguição, o "buraco" da neblina fica onde o avião aparece na cena 3D)
   const [ppx, ppy] = cA > 0.5 ? PS.telaEu() : C.proj(p.x, p.y, ALT);
   if (J.climaTipo && J.fc > 0) CL.desenhar(ctx, J.climaTipo, t, J.fc, tempo, W, H, ppx, ppy, J.semente, VEL, cA > 0.5);
+  luzesPorCima(t, tempo, cA);
   // tiros inimigos por cima de tudo (os que saem do chão vão subindo até a altura dos aviões)
   const nebl = (J.climaTipo === 'neblina' || J.climaTipo === 'areia' || J.climaTipo === 'cinzas') && J.fc > 0;
   const agoraP = performance.now();
@@ -1530,6 +1534,28 @@ function angInim(e, t) {
   const tau = t - e.t0, [x1, y1] = pos(e, tau), [x2, y2] = pos(e, tau + 0.06);
   const a = Math.atan2(x1 - x2, y2 - y1);
   return Math.round(a / (Math.PI / 8)) * (Math.PI / 8);
+}
+// pisca-piscas das naves e brilho dos tiros, somados DEPOIS das nuvens, da noite e do clima: nada escurece eles
+function luzesPorCima(t, tempo, cA) {
+  if (cA > 0) PS.desenharLuzes(ctx, cenaPS(t, tempo), cA);
+  if (cA >= 1) return;
+  const ALT = C.CAM.ALT, p = J.p, agora = agoraMs(), ga = ctx.globalAlpha; ctx.globalAlpha = 1 - cA;
+  // sem clima os tiros já brilham sozinhos; com clima (ou à noite) o brilho é refeito por cima
+  const f = J.climaTipo ? J.fc || 0 : 0, aT = Math.max(A.TEMAS[J.tema].noite ? 0.3 : 0, f * 0.85);
+  if (aT > 0.05) for (const [lista, k] of [[J.balasRem, 0.5], [J.balas, 1]]) for (const b of lista) {
+    const [sx, sy, e] = C.proj(b.x, b.y, ALT), cor = b.tipo === 'z' ? '#3fa8ff' : b.tipo === 'm' ? '#5dff8a' : '#ff9a2e';
+    LZ.ponto(ctx, sx, sy, (b.tipo === 'z' ? 5 + (b.larg || 4) * 0.8 : 5) * e, cor, aT * k);
+  }
+  J.ids.forEach((uid, i) => {
+    const eu = uid === J.eu, r = eu ? p : J.rem[uid]; if (!r || !(eu ? p.vivo : r.v)) return;
+    const girando = eu && agora < p.giroAte;
+    if (eu && !girando && agora < p.inv && Math.floor(tempo * 14) % 2) return;   // piscando depois de renascer: as luzes piscam junto
+    const k = kitDe(uid), larg = (k.m3d && N3.largura(k.m3d) || 7) * 21.6 / 10.4 * (k.tam3d || 1) / 2 * 0.9;
+    const giro = girando && p.giroTipo === 'giro' ? (1 - (p.giroAte - agora) / (p.giroAte - p.giroIni)) * Math.PI * 2 * (p.giroDir || 1) : (r.bank || 0) * 1.3;
+    const dx = Math.cos(giro) * larg, dz = Math.sin(giro) * larg, em = (x, y, z) => C.proj(r.x + x, r.y + y, ALT + z);
+    LZ.nave(ctx, { esq: em(-dx, 2, dz), dir: em(dx, 2, -dz), cima: em(0, -1, 1), cauda: em(0, 9, 0) }, 3.4, tempo, i, 0.9);
+  });
+  ctx.globalAlpha = ga;
 }
 let ROT = null; // inclinação/giro da nave 3D no quadro atual
 function desenharJato(uid, x, y, tempo, eu) {

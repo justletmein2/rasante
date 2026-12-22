@@ -112,11 +112,11 @@ function emblema(M, tipo) {
 // pintura: desenho calculado na própria posição de cada ponto da nave (não precisa de mapa de textura)
 const PADROES = { lisa: 0, listras: 1, xadrez: 2, camuflagem: 3, chamas: 4, estrelas: 5 };
 function prepararPintura(m) {
-  const u = m.userData.u = { uPad: { value: 0 }, uCor2: { value: new T.Color(0xffffff) }, uInv: { value: new T.Matrix4() }, uMeia: { value: 3 } };
+  const u = m.userData.u = { uPad: { value: 0 }, uCor2: { value: new T.Color(0xffffff) }, uInv: { value: new T.Matrix4() }, uMeia: { value: 3 }, uPiso: { value: 0 } };
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = 'uniform mat4 uInv;\nvarying vec3 vPL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPL = (uInv * modelMatrix * vec4(position, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform int uPad; uniform vec3 uCor2; uniform float uMeia;\nvarying vec3 vPL;\nfloat hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'uniform int uPad; uniform vec3 uCor2; uniform float uMeia; uniform float uPiso;\nvarying vec3 vPL;\nfloat hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 q = vPL / uMeia * 3.0; vec3 c = diffuseColor.rgb;
         if (uPad == 1) { float a = abs(q.x); if (a < 0.38 || (a > 0.62 && a < 0.82)) c = uCor2; }
         else if (uPad == 2) { if (mod(floor(q.x * 1.6) + floor(q.z * 1.6), 2.0) < 1.0) c = vec3(0.92); else c = vec3(0.08); }
@@ -124,7 +124,7 @@ function prepararPintura(m) {
           c = n > 0.9 ? vec3(0.17,0.24,0.12) : n > -0.2 ? vec3(0.33,0.42,0.2) : n > -1.0 ? vec3(0.45,0.38,0.22) : vec3(0.22,0.2,0.14); }
         else if (uPad == 4) { float f = q.z + 0.45 * sin(q.x * 5.0) + 0.2 * sin(q.x * 11.0); if (f > 0.4) c = mix(vec3(1.0,0.85,0.2), vec3(0.95,0.18,0.05), clamp((f - 0.4) * 0.9, 0.0, 1.0)); }
         else if (uPad == 5) { c = vec3(0.07,0.1,0.28); vec2 cel = floor(q.xz * 3.0); if (hh(cel) > 0.82 && length(fract(q.xz * 3.0) - 0.5) < 0.16) c = vec3(1.0,0.97,0.8); }
-        diffuseColor.rgb = c; }`);
+        diffuseColor.rgb = c; }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uPiso;');
   };
   m.customProgramCacheKey = () => 'pintura3d';
 }
@@ -171,7 +171,7 @@ export async function three() { await iniciar(); return T; }
 // cópia independente de um modelo, com materiais próprios (a pintura com desenho continua funcionando)
 export function clonar(nome) {
   const M = modelos[nome]; if (!M) return null;
-  const raiz = M.raiz.clone(true), pintura = [], luzes = [], rotores = [], giros = [], nomeados = [];
+  const raiz = M.raiz.clone(true), pintura = [], luzes = [], rotores = [], giros = [], nomeados = [], foscos = [];
   raiz.traverse(o => {
     if (o.name) nomeados.push(o);
     if (/^Giro/.test(o.name)) giros.push(o);
@@ -181,14 +181,17 @@ export function clonar(nome) {
     const velho = o.material, m = velho.clone(); o.material = m;
     if (/^Pintura/.test(m.name)) { m.userData = {}; prepararPintura(m); pintura.push(m); }
     if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.1) { m.userData.brilho = m.emissiveIntensity || 1; luzes.push(m); }
+    else if (m.emissive && !/^Pintura/.test(m.name)) foscos.push(m);
   });
-  return { raiz, pintura, luzes, rotores, giros, nomeados, larg: M.larg, meia: M.ancoras.meia };
+  return { raiz, pintura, luzes, rotores, giros, nomeados, larg: M.larg, meia: M.ancoras.meia, ancoras: M.ancoras, foscos };
 }
 // atualiza cor/pintura/hélices de um clone (chamar antes de renderizar)
 export function ajustarClone(K, o = {}) {
   if (o.cor) for (const m of K.pintura) m.color.set(o.cor);
   const t = o.tempo || 0;
   for (const m of K.luzes) m.emissiveIntensity = m.userData.brilho * (0.85 + 0.35 * Math.sin(t * 6));
+  // 'piso' de luz: a nave tem um mínimo de brilho próprio, pra não sumir em cenário escuro
+  if (o.piso != null && K.piso !== o.piso) { K.piso = o.piso; for (const m of K.foscos) { m.emissive.copy(m.color); m.emissiveIntensity = o.piso; } for (const m of K.pintura) m.userData.u.uPiso.value = o.piso; }
   K.rotores.forEach((r, i) => { if (r.userData.prop) r.rotation.z = t * 40; else r.rotation.y = t * 38 * (i % 2 ? 1 : -1) + i; });
   for (const g of K.giros) g.rotation.y = (o.giro || 0) * (/Contra/.test(g.name) ? -1 : 1);
   if (o.ocultar) for (const n of K.nomeados) n.visible = !o.ocultar.some(pre => n.name.startsWith(pre));
