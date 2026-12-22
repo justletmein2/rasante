@@ -131,10 +131,10 @@ function faixaDe(s) {
   if (typeof s === 'number') s = FAIXAS[s];
   if (!s) return null;
   if (faixa[s] === undefined) {
-    faixa[s] = null;
-    fetch(`musica/${s}.mp3`, { method: 'HEAD' }).then(r => {
+    faixa[s] = null; const inteira = s.startsWith('chefe_');   // a do chefão baixa inteira antes: na vitória ela pula pro final na hora, sem depender da internet
+    fetch(`musica/${s}.mp3`, { method: inteira ? 'GET' : 'HEAD' }).then(async r => {
       if (r.ok && /audio|mpeg|octet/.test(r.headers.get('content-type') || '')) {
-        const a = new Audio(`musica/${s}.mp3`); a.loop = true; a.volume = 0.45; a.preload = 'auto'; faixa[s] = a;
+        const a = new Audio(inteira ? URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'audio/mpeg' })) : `musica/${s}.mp3`); a.dataset.nome = s; a.loop = true; a.volume = 0.45; a.preload = 'auto'; faixa[s] = a;
         if (musicaQuer && J && musicaAgora() === s) tocarMusica(true, true);
       } else faixa[s] = false;
     }).catch(() => { faixa[s] = false; });

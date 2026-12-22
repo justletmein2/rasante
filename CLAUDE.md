@@ -197,3 +197,4 @@
 - Buraco negro do último chefão (referência do Lucas): regras em `final.js` (`BURACO`, `buraco`, `puxao`, `engole`, `cortaRaio`), `passoBuraco`/`poeiraDoBuraco` no jogo.js, visual em `espaco3d.js` (`buraco`) sobre o mapa
   `public/img/buraco.png` (luz curvada de verdade, assado por `fonte/efeitos/buraco.py`, ~1 min). Engole tiros dos dois lados e até o raio dos canhões; puxa só as naves dos jogadores (quem foge sempre escapa; parado morre). Tiro a menos de `ENGOLE` entra em espiral com rastro (conta em ângulo+raio, vale em qualquer FPS) e some ao tocar no preto (`PRETO`).
 - Música da fase 5: Toccata take 1 (c2f4ccb9) = `galaxia.mp3`; último chefão: remix B (68ab6e92) = `chefe_final.mp3`, pulo do final em 173,42 s.
+- Músicas dos chefões (`chefe_*`) são baixadas INTEIRAS no começo da etapa (blob, `faixaDe`), senão o pulo pro final depende do servidor/internet. Teste de música: servidor simples do Python não aceita pular no meio do arquivo.
