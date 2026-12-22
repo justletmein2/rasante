@@ -82,6 +82,8 @@
   em cima da sua nave, nome em cima dos amigos, e os amigos voam um pouco à frente (antes ficavam uma nave dentro da outra).
 - Perseguição: cidade a 106 de velocidade (era 125, "rápido demais"). Chefão sobe e passa POR CIMA dos arcos (`porCima`; gomos via `gomoAqui`).
   Qualidade automática: se o celular não acompanha, a resolução 3D cai pra 80% e depois 60% (`medirQuadro`).
+- `public/estudo/` (fonte em `estudo-fonte/estudo.js`, empacotar com esbuild + three): ESTUDO DE ARTE fora do jogo, pra o Lucas escolher
+  o rumo visual: o mesmo cânion em "Realista" e "Refinado" (regra única de luz, paleta fechada, HUD com a fonte Chakra Petch).
 - Testes: `__rs.pular(n)` vai pra etapa n, `__rs.dar('escudo')` dá item, `__rs.matarChefe()` derruba o chefão (só teste local).
 - Campanha: 4 etapas (1 por chefão) e depois "MISSÃO CUMPRIDA". Entre as etapas o jogador vai pro porta-aviões
   (`porta.js` desenha a cena 320x200; a loja fica no jogo.js, seção "porta-aviões"). Em grupo: o anfitrião grava

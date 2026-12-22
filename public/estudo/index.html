@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<title>Rasante: estudo de arte</title>
+<style>
+@font-face{font-family:Chakra;font-weight:600;src:url(chakra-600.woff2) format('woff2')}
+@font-face{font-family:Chakra;font-weight:700;src:url(chakra-700.woff2) format('woff2')}
+:root{--tinta:#13122a;--creme:#fbe3bf;--laranja:#ff8029;--coral:#cc5438}
+*{box-sizing:border-box;margin:0}html,body{height:100%;background:var(--tinta);overflow:hidden;font-family:Chakra,system-ui,sans-serif;font-weight:600;color:var(--creme);touch-action:none;user-select:none;-webkit-user-select:none}
+#palco{position:relative;height:100%;max-width:calc(100dvh*.62);margin:auto;overflow:hidden}#tela,#hoje{position:absolute;inset:0;width:100%;height:100%;display:block}#hoje{object-fit:cover;object-position:50% 60%;display:none}
+[data-modo=hoje] #hoje{display:block}[data-modo=hoje] #tela,[data-modo=hoje] #fps{display:none}
+nav{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;background:var(--tinta);padding:4px;z-index:5;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)}
+nav button{flex:1;min-height:46px;border:0;background:none;color:var(--creme);font:700 16px Chakra,system-ui,sans-serif;cursor:pointer;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}nav button[aria-pressed=true]{background:var(--laranja);color:var(--tinta)}nav button:focus-visible{outline:3px solid var(--creme);outline-offset:-4px}
+#fps{position:absolute;left:0;right:0;bottom:calc(74px + env(safe-area-inset-bottom));text-align:center;font-size:13px;text-shadow:0 1px 3px #000a;z-index:5;pointer-events:none}
+#carga{position:absolute;inset:0;background:var(--tinta);display:grid;place-content:center;gap:14px;text-align:center;z-index:9;font-size:18px}#carga i{display:block;height:6px;width:220px;background:#2d2b52}#prog{display:block;height:100%;width:0;background:var(--laranja)}
+#hud{display:none;position:absolute;inset:0;pointer-events:none;z-index:4}[data-modo=ref] #hud{display:block}
+.pl{position:absolute;background:var(--tinta);color:var(--creme);padding:7px 20px 7px 14px;clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%)}
+#pts{left:0;top:calc(14px + env(safe-area-inset-top));font:700 27px/1 Chakra;font-variant-numeric:tabular-nums}#pts small{display:flex;gap:5px;margin-top:7px}#pts svg{width:17px;height:17px;fill:var(--laranja)}
+#arma{right:0;top:calc(14px + env(safe-area-inset-top));font-size:16px;padding:9px 14px 9px 22px;clip-path:polygon(12px 0,100% 0,100% 100%,0 100%)}#arma b{display:flex;gap:3px;margin-top:6px}#arma b i{width:15px;height:7px;background:#3a3868;transform:skewX(-20deg)}#arma b i.on{background:var(--laranja)}
+#chefe{left:50%;transform:translateX(-50%);top:calc(92px + env(safe-area-inset-top));width:74%;padding:7px 16px 9px;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);font-size:15px;text-align:center}#chefe u{display:block;height:8px;margin-top:5px;background:#3a3868;transform:skewX(-20deg)}#chefe u::after{content:"";display:block;height:100%;width:64%;background:var(--coral)}
+.bt{position:absolute;bottom:calc(104px + env(safe-area-inset-bottom));width:66px;height:66px;background:var(--tinta);display:grid;place-content:center;clip-path:polygon(28% 0,72% 0,100% 28%,100% 72%,72% 100%,28% 100%,0 72%,0 28%)}.bt svg{width:34px;height:34px;fill:none;stroke:var(--creme);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}.bt.l{background:var(--laranja)}.bt.l svg{stroke:var(--tinta)}
+</style></head><body data-modo="real"><div id="palco"><canvas id="tela"></canvas><img id="hoje" alt="Imagem do jogo como ele está hoje" src="hoje.jpg">
+<div id="hud"><div class="pl" id="pts">14.450<small><svg viewBox="0 0 16 16"><path d="M8 0l2 6 6 4v2l-6-1-1 4H7l-1-4-6 1v-2l6-4z"/></svg><svg viewBox="0 0 16 16"><path d="M8 0l2 6 6 4v2l-6-1-1 4H7l-1-4-6 1v-2l6-4z"/></svg><svg viewBox="0 0 16 16"><path d="M8 0l2 6 6 4v2l-6-1-1 4H7l-1-4-6 1v-2l6-4z"/></svg></small></div>
+<div class="pl" id="arma">Leque<b><i class="on"></i><i class="on"></i><i></i><i></i></b></div><div class="pl" id="chefe">Nave-Mãe<u></u></div>
+<div class="bt" style="left:14px"><svg viewBox="0 0 34 34"><path d="M27 12a11 11 0 1 0 1 8M28 5v8h-8"/></svg></div><div class="bt l" style="right:14px"><svg viewBox="0 0 34 34"><circle cx="15" cy="20" r="9"/><path d="M21 13l4-4M25 9c2-3 4-2 5-4"/></svg></div></div>
+<div id="fps"></div><nav><button data-m="hoje">Hoje</button><button data-m="real">Realista</button><button data-m="ref">Refinado</button></nav>
+<div id="carga">Esculpindo o cânion<i><span id="prog"></span></i></div></div><script type="module" src="estudo.js"></script></body></html>
