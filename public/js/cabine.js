@@ -75,8 +75,8 @@ async function iniciar() {
 const filtrar = (J, re) => ({ pivos: J.pivos, partes: J.partes.filter(p => re.test(p.g)) });
 const COURO = { marrom: ['#7a4a30', '#5a3422'], preto: ['#33313c', '#201e28'], vermelho: ['#a8323a', '#74202a'], creme: ['#e6d3b0', '#b89a6c'], azul: ['#3a5a94', '#263c68'], rosa: ['#f08fb4', '#c2608a'] };
 const ALMOFADA = { vermelha: ['#d23c3c', '#8f2230'], azul: ['#3f78d0', '#274d92'], verde: ['#4aa765', '#2c6e42'], amarela: ['#f2c230', '#b98a14'], rosa: ['#ff4fa8', '#d62e84'], roxa: ['#8a5ad0', '#59359a'], branca: ['#f2ede2', '#b9ae9a'], preta: ['#3a3844', '#1f1d28'], dourada: ['#e0ac34', '#96690f'] };
-const PAINEL = { cinza: ['#3a4058', '#4a5168'], madeira: ['#7a4a26', '#c49a4a'], carbono: ['#22242c', '#33363f'], branco: ['#d9dde6', '#a4abbc'], dourado: ['#b88a24', '#f0cc5a'], roxo: ['#4a3278', '#7a58b4'] };
-const LUZES = { ambar: ['#ffb13d', '#5dffb0', '#ff5a4a'], azul: ['#46c8ff', '#8fe6ff', '#3f7dff'], verde: ['#5dff8a', '#c6ff5a', '#2fe0a0'], rosa: ['#ff6fb8', '#ffb0dc', '#c86bff'], arcoiris: ['#ffd23a', '#36e7ff', '#ff5ad2'] };
+const PAINEL = { cinza: ['#3a4058', '#4a5168'], madeira: ['#7a4a26', '#c49a4a'], carbono: ['#22242c', '#33363f'], branco: ['#d9dde6', '#a4abbc'], dourado: ['#b88a24', '#f0cc5a'], roxo: ['#4a3278', '#7a58b4'], tempestade: ['#24406e', '#9fdcff'] };
+const LUZES = { ambar: ['#ffb13d', '#5dffb0', '#ff5a4a'], azul: ['#46c8ff', '#8fe6ff', '#3f7dff'], verde: ['#5dff8a', '#c6ff5a', '#2fe0a0'], rosa: ['#ff6fb8', '#ffb0dc', '#c86bff'], arcoiris: ['#ffd23a', '#36e7ff', '#ff5ad2'], aurora: ['#6dffc8', '#7fc8ff', '#ffb0e6'] };
 // encaixe de cada bicho no banco: [escala, sobe, vai pra trás]
 const BANCO = { pessoa: [0.84, 0.30, -0.05], alien: [0.81, 0.32, -0.05], robo: [0.82, 0.32, -0.05], morcego: [0.86, 0.40, -0.03], passaro: [0.90, 0.18, -0.03], maltes: [0.97, 0.40, -0.66], caramelo: [0.97, 0.38, -0.62], gato: [0.97, 0.38, -0.62] };
 

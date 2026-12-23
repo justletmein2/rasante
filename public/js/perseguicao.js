@@ -762,6 +762,7 @@ export function atualizar(dt, S, cb) {
       const bate = o.tipo === 'alto' ? eu.h > -CA.ARCO.H_LIMITE : eu.h < CA.ARCO.H_LIMITE;
       if (bate && facil()) { onda(mx, my, ZS, 0.9); borbulhar(mx, my, ZS, 10, 9, 1); continue; }
       if (bate && eu.vivo && !eu.inv && !acertou) { acertou = true; quebrarRocha(mx * 0.5, my, ZS, cb, true); }
+      if (!bate && eu.vivo && cb.arco) cb.arco();
     }
   }
   // trincheira: bateu num pilar, numa viga ou numa torre

@@ -830,6 +830,7 @@ export function aviao(modelo, cor, vis) {
   return cacheAv.get(k);
 }
 const EMBLEMAS = {
+  asas: [['w.w', 'www', '.w.'], { w: '#ffd35c' }], caveira: [['www', 'k.k', '.w.'], { w: '#f6f1e4', k: '#14161c' }],
   estrela: [['.w.', 'www', '.w.'], { w: '#fff08a' }],
   raio: [['.yy', '.y.', 'yy.'], { y: '#fff08a' }],
   coracao: [['r.r', 'rrr', '.r.'], { r: '#ff3d7f' }],
@@ -858,6 +859,7 @@ function decorar(base, C, v) {
       else if (pt === 'chamas') {
         const th = h * 0.45 + (hash2(i, 3, 5) - 0.5) * h * 0.3;
         if (j > th) put(p, chamas[Math.min(3, Math.floor((j - th) / 2.2))]);
+      } else if (pt === 'ouro') put(p, (i + j) % 5 === 0 ? rgb('#fff0b0') : rgb('#e8ac30')); else if (pt === 'tigre') put(p, (j + (Math.abs(i - w / 2) >> 1)) % 4 === 0 ? rgb('#14161c') : rgb('#ff9a2a')); else if (pt === 'relampago') put(p, (i + (j >> 1)) % 7 === 0 ? rgb('#fff08a') : navy); else if (pt === 'galaxia') { const n = hash2(i >> 1, j >> 1, 41); put(p, n > 0.7 ? rgb('#ff6a78') : n > 0.4 ? rgb('#1f7f9c') : navy);
       } else if (pt === 'estrelas') { const n = hash2(i, j, 19); put(p, n > 0.9 ? rgb('#ffffff') : n > 0.84 ? rgb('#fff08a') : navy); }
     }
   }

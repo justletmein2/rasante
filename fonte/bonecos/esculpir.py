@@ -444,6 +444,14 @@ def mimos():
     g = 'k_estrela'; co(g, .28); O = [(np.sin(i * np.pi / 5) * (.24 if i % 2 == 0 else .105), np.cos(i * np.pi / 5) * (.24 if i % 2 == 0 else .105)) for i in range(10)]; B.p(g, 'amareloC', folha(O, (0, -.50, 0), np.eye(3), .045, 0, .025), 200, 44)
     g = 'k_bola'; co(g, .28); bo = ell((0, -.47, 0), (.19, .19, .19)); B.p(g, 'branco', bo, 220, 30); f = (1 + 5 ** .5) / 2; vs = [V(*q) / np.hypot(1, f) for q in [(0, a, b * f) for a in (-1, 1) for b in (-1, 1)] + [(a, b * f, 0) for a in (-1, 1) for b in (-1, 1)] + [(a * f, 0, b) for a in (-1, 1) for b in (-1, 1)]]; B.p(g, 'preto', inter(infl(bo, .006), uni(*[ell(V(0, -.47, 0) + q * .19, (.062, .062, .062)) for q in vs]), .004), 420, 60, False)
     g = 'k_ovni'; co(g, .26); B.p(g, 'prataM', uni(ell((0, -.46, 0), (.26, .055, .26)), ell((0, -.49, 0), (.13, .06, .13)), k=.04), 200, 40); B.p(g, 'lente', ell((0, -.40, 0), (.115, .115, .115)), 110, 24); [B.p(g, ('luzA', 'luzB', 'luzC')[i % 3], ell((np.cos(i * 1.047) * .21, -.472, np.sin(i * 1.047) * .21), (.028, .022, .028)), 24, 10, False) for i in range(6)]
+    # prêmios de medalha (não se compram): medalha pra pendurar e troféu pro painel
+    g = 'k_medalha'; co(g, .20); B.p(g, 'vermelhoC', folha([(-.10, .16), (.10, .16), (.10, -.10), (0, -.03), (-.10, -.10)], (0, -.30, 0), np.eye(3), .030, 0, .012), 120, 36); B.p(g, 'branco', cx((0, -.28, 0), (.030, .115, .036), .010), 60, 24)
+    B.p(g, 'ouroM', cap((0, -.55, -.030), (0, -.55, .030), .185), 200, 40); B.p(g, 'ouroM', toro((0, -.55, 0), .180, .180, .034, rot(90, 0, 0)), 200, 50); O = [(np.sin(i * np.pi / 5) * (.125 if i % 2 == 0 else .055), np.cos(i * np.pi / 5) * (.125 if i % 2 == 0 else .055)) for i in range(10)]
+    for z in (.20, -.20): B.p(g, 'branco', folha(O, (0, -.55, z), np.eye(3), .022, 0, .010), 100, 40, False)
+    g = 'b_trofeu'; B.p(g, 'preto', cx((0, .035, 0), (.115, .035, .115), .015), 80, 24); B.p(g, 'ouroM', uni(cap((0, .08, 0), (0, .17, 0), .055, .028), cap((0, .17, 0), (0, .24, 0), .028, .060), k=.03), 160, 34)
+    B.p(g, 'ouroM', sub(uni(ell((0, .37, 0), (.150, .165, .150)), k=0), uni(ell((0, .50, 0), (.125, .150, .125)), k=0), .01), 260, 44)
+    for s in (-1, 1): B.p(g, 'ouroM', toro((s * .155, .39, 0), .070, .080, .020, rot(90, 0, 0)), 90, 34)
+    B.p(g, 'branco', folha([(p[0] * .55, p[1] * .55) for p in O], (0, .37, .155), np.eye(3), .018, 0, .008), 80, 34, False)
     # --- de painel (a base fica em 0,0,0 e balança numa mola) ---
     g = 'b_pato'; B.p(g, 'amareloC', uni(ell((0, .13, -.02), (.16, .13, .19)), ell((0, .15, -.18), (.07, .07, .09), rot(-30, 0, 0)), ell((0, .31, .07), (.115, .11, .11)), k=.05), 320, 40); B.p(g, 'laranjaC', uni(ell((0, .295, .185), (.062, .022, .06)), k=0), 60, 20, False)
     for s in (-1, 1): B.p(g, 'olho', ell((s * .062, .345, .155), (.020, .026, .014)), 30, 12, False); B.p(g, 'amareloC', ell((s * .145, .15, -.03), (.035, .07, .11), rot(-12, 0, 0)), 60, 20)

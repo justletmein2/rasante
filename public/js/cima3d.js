@@ -9,6 +9,9 @@ import { hh, cor, mix, mixC, cl, ss, palco, FRAG0 } from './art3d.js';
 import * as CID from './cidadecima.js';
 import * as ESP from './espaco3d.js';
 import { texRio } from './garganta.js';
+import { criarBoneco, carregarBoneco, doLook } from './boneco3d.js';
+import * as RG from './resgate.js';
+const paras = new Map(), bonecos = {};   // paraquedas do resgate: o boneco 3D de quem caiu
 
 const CH = 128, M = 80, ST = 4;
 // tipos de superfície (o 4º número da cor de cada vértice)
@@ -154,7 +157,7 @@ const fechar = m => { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) 
 // ---------- montar a paisagem ----------
 let D = null;   // { tema, semente }
 function montar(d) {
-  for (const o of lixo) try { o.dispose(); } catch {} lixo = []; trechos.clear(); obra = null; carimbos = {}; naves.clear(); chefes.clear(); tintas = []; sFeito = ''; D = d; cena = new T.Scene(); pal = PAIS[d.tema] || PAIS[0];
+  for (const o of lixo) try { o.dispose(); } catch {} lixo = []; for (const q of paras.values()) if (q.M) q.M.soltar(); paras.clear(); trechos.clear(); obra = null; carimbos = {}; naves.clear(); chefes.clear(); tintas = []; sFeito = ''; D = d; cena = new T.Scene(); pal = PAIS[d.tema] || PAIS[0];
   if (!tmp.m) Object.assign(tmp, { m: new T.Matrix4(), p: new T.Vector3(), q: new T.Quaternion(), s: new T.Vector3(), e: new T.Euler(), c: new T.Color(), v: new T.Vector3() });
   P = palco(T, cena, 0, minha, pal.luz); U = P.U; const S = P.sol.shadow; S.mapSize.set(2048, 2048); Object.assign(S.camera, { left: -265, right: 265, top: 265, bottom: -265, near: 10, far: 700 }); S.camera.updateProjectionMatrix(); S.bias = -0.0006; S.normalBias = 0.5;
   const v3 = h => ({ value: new T.Vector3(...cor(h)) }), ex = { uNoite: { value: pal.noite ? 1 : 0 }, uLava: { value: pal.lava ? 1 : 0 }, uCam: { value: new T.Vector2(0, 600) }, uEu: { value: new T.Vector3(0, 0, 999) }, uAlfa: { value: 1 } }; U.uCam = ex.uCam; U.uEu = ex.uEu;
@@ -319,6 +322,9 @@ export function desenhar(ctx, E, alpha = 1) {
   for (const n of naves.values()) n.K.raiz.visible = false; const vistas = [];
   for (const a of E.naves) { if (!a.vivo || a.pisca) continue; const n = navePara(a.uid, a.kit || {}); if (!n) continue; let roll = (a.bank || 0) * 1.3, pitch = 0, es = 1, dy = 0; if (a.giro && a.mn === 'looping') { const b = Math.sin(a.giro * Math.PI); pitch = -a.giro * Math.PI * 2; es = 1 + b * 0.5; dy = b * 10; } else if (a.giro && (!a.mn || a.mn === 'giro')) roll = a.giro * Math.PI * 2 * (a.giroDir || 1);
     const o = n.K.raiz; o.visible = true; o.position.set(a.x - W / 2, ALT + dy, zDe(a.y)); o.rotation.set(pitch, 0, -roll); o.scale.setScalar(21.6 * n.tam / 10.4 * 0.97 * es); N3.ajustarClone(n.K, { ...((a.kit || {}).vis || {}), cor: (a.kit || {}).cor, cor2: (a.kit || {}).cor2, tempo: t, piso: pal.noite ? 0.30 : 0.10 }); mancha(a.x, a.y, 7.5); vistas.push([n, a]); }
+  for (const q of paras.values()) if (q.M) q.M.g.visible = false;
+  for (const a of E.paras || []) { let q = paras.get(a.uid); if (!q) { q = {}; paras.set(a.uid, q); const c0 = cena, L = doLook(a.look), pronto = d => { if (cena !== c0) return; q.M = RG.montar3D(T, d && criarBoneco(T, d, P, minha, L.cores, 0, L.modelo), a.cor); q.M.g.rotation.x = -0.98; q.M.g.scale.setScalar(8.2); cena.add(q.M.g); }; (bonecos[L.tipo] || (bonecos[L.tipo] = carregarBoneco('modelos/pilotos/' + L.tipo + '.json'))).then(pronto, () => pronto(null)); }
+    if (!q.M) continue; q.M.g.visible = true; q.M.g.position.set(a.x - W / 2, ALT + 3 + 16 * Math.sin(Math.PI * Math.min(1, a.q.u / 0.7)) * (a.q.u < 0.7 ? 1 : 0), zDe(a.y)); q.M.mexer(a.q, t); mancha(a.x, a.y, 5); }
   // chefão: as partes vêm do próprio jogo (posição, giro, torres, escudo)
   for (const c of chefes.values()) c.raiz.visible = false; U.uChefe.value.w = 1; const conta = {};
   for (const q of E.partesChefe) { const [nome, larg] = MCH[q.parte] || []; if (!nome) continue; const i = conta[q.parte] = (conta[q.parte] || 0) + 1, id = q.parte + i; let K = chefes.get(id); if (!K) { K = N3.clonar(nome); if (!K) continue; vestir(K.raiz, 1.2); cena.add(K.raiz); chefes.set(id, K); }

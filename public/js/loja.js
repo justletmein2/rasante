@@ -2,8 +2,10 @@
 // Tudo comprado é permanente e fica salvo no aparelho e no perfil (vale em qualquer celular logado).
 
 import { normalizarItens } from './campanha.js';
+import { MEDALHAS, normalizarMedalhas, juntarMedalhas, premiar } from './medalhas.js';
 export const CATEGORIAS = [
   { id: 'nave', nome: 'Nave' },
+  { id: 'medalhas', nome: 'Medalhas' },
   { id: 'itens', nome: 'Itens' },
   { id: 'ataque', nome: 'Ataque' },
   { id: 'defesa', nome: 'Defesa' },
@@ -59,6 +61,13 @@ export const ITENS = [
   { id: 'x_antena', cat: 'visual', equip: 'peca', nome: 'Antena no nariz', desc: 'Sonda de reabastecimento', niveis: [500] },
   { id: 'x_aletas', cat: 'visual', equip: 'peca', nome: 'Aletas na cauda', desc: 'Duas aletas extras', niveis: [700] },
 
+  // prêmios das medalhas (medalhas.js): não têm preço, só se ganham
+  ...[['p_ouro', 'pintura', 'Pintura dourada', 'Ouro polido, de quem ninguém acerta'], ['p_relampago', 'pintura', 'Pintura relâmpago', 'Raios cortando a fuselagem'], ['p_tigre', 'pintura', 'Pintura tigre', 'Listras de caçador'], ['p_galaxia', 'pintura', 'Pintura galáxia', 'Nebulosa e estrelas'],
+    ['r_cometa', 'rastro', 'Rastro de cometa', 'Uma cauda azul de gelo e luz'], ['r_fita', 'rastro', 'Rastro de fita dupla', 'Duas fitas que se cruzam no ar'],
+    ['e_asas', 'emblema', 'Emblema asas de piloto', 'Nas duas asas'], ['e_caveira', 'emblema', 'Emblema caveira', 'Nas duas asas'],
+    ['x_farois', 'peca', 'Faróis', 'Dois faróis acesos debaixo das asas'], ['x_asinhas', 'peca', 'Asinhas de anjo', 'Pra quem salva os amigos'], ['x_coroa', 'peca', 'Coroa', 'De quem salvou a Terra']].map(([id, equip, nome, desc]) => ({ id, cat: 'visual', equip, nome, desc, niveis: [0], med: true })),
+  { id: 'l_aurora', cat: 'cockpit', equip: 'luz', nome: 'Luzes de aurora', desc: '', niveis: [0], med: true }, { id: 'n_tempestade', cat: 'cockpit', equip: 'painel', nome: 'Painel tempestade', desc: '', niveis: [0], med: true },
+
   // cockpit: aparece nas cenas da perseguição, com a câmera no piloto
   ...[['marrom', 'Couro marrom', 0], ['preto', 'Couro preto', 400], ['vermelho', 'Couro vermelho', 500], ['azul', 'Couro azul', 500], ['creme', 'Couro creme', 700], ['rosa', 'Couro rosa', 700]].map(([k, nome, p]) => ({ id: 'c_' + k, cat: 'cockpit', equip: 'couro', nome, desc: '', niveis: [p] })),
   ...[['cinza', 'Painel cinza', 0], ['madeira', 'Painel de madeira', 600], ['carbono', 'Fibra de carbono', 700], ['branco', 'Painel branco', 500], ['roxo', 'Painel roxo', 600], ['dourado', 'Painel dourado', 1500]].map(([k, nome, p]) => ({ id: 'n_' + k, cat: 'cockpit', equip: 'painel', nome, desc: '', niveis: [p] })),
@@ -67,7 +76,9 @@ export const ITENS = [
   // penduricalho: comprou uma vez, pendura na esquerda ou na direita
   ...[['dados', 'Dados de pelúcia', 0], ['pinheiro', 'Pinheirinho cheiroso', 300], ['coracao', 'Coração', 400], ['patinha', 'Patinha', 400], ['estrela', 'Estrela', 400], ['bola', 'Bola de futebol', 500], ['ovni', 'Disco voador', 700], ['disco', 'Globo de discoteca', 900]].map(([k, nome, p]) => ({ id: 'k_' + k, cat: 'cockpit', slots: ['pend1', 'pend2'], nome, desc: '', niveis: [p] })),
   ...[['pato', 'Patinho', 0], ['cacto', 'Cacto', 400], ['foguete', 'Foguetinho', 500], ['abacaxi', 'Abacaxi de óculos', 600], ['cachorro', 'Cachorrinho que balança a cabeça', 800]].map(([k, nome, p]) => ({ id: 'b_' + k, cat: 'cockpit', slots: ['mimo'], nome, desc: '', niveis: [p] })),
+  { id: 'k_medalha', cat: 'cockpit', slots: ['pend1', 'pend2'], nome: 'Medalha de honra', desc: '', niveis: [0], med: true }, { id: 'b_trofeu', cat: 'cockpit', slots: ['mimo'], nome: 'Troféu', desc: '', niveis: [0], med: true },
 ];
+for (const m of MEDALHAS) for (const p of m.premios) { const it = ITENS.find(i => i.id === p); if (it) it.med = m.id; }
 export const porId = Object.fromEntries(ITENS.map(i => [i.id, i]));
 export const GRUPOS_VISUAIS = [['pintura', 'Pintura'], ['rastro', 'Rastro'], ['emblema', 'Emblema'], ['peca', 'Peça']];
 export const GRUPOS_COCKPIT = [['almofada', 'Almofada'], ['couro', 'Estofado'], ['painel', 'Painel'], ['luz', 'Luzes']];
@@ -77,7 +88,7 @@ const cabeEm = (it, g) => !!it && (it.equip === g || !!(it.slots && it.slots.inc
 // defesa e manobras; o visual (pinturas, rastros, emblemas, peças) fica. Só mexe no Rasante. Pra recomeçar de novo: some 1.
 export const TEMPORADA = 2;
 export const VAZIO = () => ({
-  v: TEMPORADA, cr: 0, total: 0, itens: {},
+  v: TEMPORADA, cr: 0, total: 0, itens: {}, med: {},
   tem: { m_giro: 1, p_lisa: 1, r_nenhum: 1, e_nenhum: 1, x_nenhum: 1, a_vermelha: 1, c_marrom: 1, n_cinza: 1, l_ambar: 1, k_dados: 1, b_pato: 1 },
   eq: { manobra: 'm_giro', pintura: 'p_lisa', rastro: 'r_nenhum', emblema: 'e_nenhum', peca: 'x_nenhum', almofada: 'a_vermelha', couro: 'c_marrom', painel: 'n_cinza', luz: 'l_ambar', pend1: 'k_dados', pend2: '', mimo: 'b_pato' },
 });
@@ -85,8 +96,10 @@ export function normalizar(h) {
   const v = VAZIO();
   if (!h || typeof h !== 'object') return v;
   const antiga = (+h.v || 1) < TEMPORADA, num = x => (antiga ? 0 : Math.max(0, Math.floor(+x || 0)));
-  const out = { v: TEMPORADA, cr: num(h.cr), total: num(h.total), itens: normalizarItens(h.itens), tem: { ...v.tem }, eq: { ...v.eq } }; if (h.mar === 0 || h.mar === 1) out.mar = h.mar;   // escolha da pessoa sobre a perseguição debaixo d'água
-  for (const [k, n] of Object.entries(h.tem || {})) if (porId[k] && !(antiga && !ESTETICO.has(porId[k].cat))) out.tem[k] = Math.max(out.tem[k] || 0, Math.min(porId[k].niveis.length, Math.max(0, Math.floor(+n || 0))));
+  const out = { v: TEMPORADA, cr: num(h.cr), total: num(h.total), itens: normalizarItens(h.itens), med: normalizarMedalhas(h.med), tem: { ...v.tem }, eq: { ...v.eq } }; if (h.mar === 0 || h.mar === 1) out.mar = h.mar;   // escolha da pessoa sobre a perseguição debaixo d'água
+  for (const [k, n] of Object.entries(h.tem || {})) if (porId[k] && !(antiga && !ESTETICO.has(porId[k].cat))) if (!porId[k].med) out.tem[k] = Math.max(out.tem[k] || 0, Math.min(porId[k].niveis.length, Math.max(0, Math.floor(+n || 0))));
+  { const I = out.itens, ja = k => { out.med[k] = 1; }; if (Object.keys(I).length) ja('primeira'); if (I.n5 || I.livre) ja('espaco'); if (I.livre) ja('heroi'); }   // façanhas de antes das medalhas existirem
+  premiar(out);
   for (const [g, id] of Object.entries(h.eq || {})) if (cabeEm(porId[id], g) && out.tem[id]) out.eq[g] = id; else if (id === '' && ['pend1', 'pend2', 'mimo'].includes(g)) out.eq[g] = '';
   return out;
 }
@@ -94,10 +107,10 @@ export function normalizar(h) {
 export function juntar(a, b) {
   const m = b.total >= a.total ? b : a, o = m === a ? b : a, r = { ...m, tem: { ...m.tem }, eq: { ...m.eq }, itens: { ...m.itens } }; if (o.itens && o.itens.livre) r.itens.livre = 1; if (b.mar != null) r.mar = b.mar; else if (a.mar != null) r.mar = a.mar;
   for (const [k, n] of Object.entries(o.tem)) if (ESTETICO.has(porId[k].cat) && n > (r.tem[k] || 0)) r.tem[k] = n;
-  return r;
+  r.med = juntarMedalhas(a.med, b.med); return premiar(r);
 }
 export const nivel = (h, id) => (h.tem[id] || 0);
-export const precoProximo = (h, id) => { const it = porId[id], n = nivel(h, id); return n < it.niveis.length ? it.niveis[n] : null; };
+export const precoProximo = (h, id) => { const it = porId[id], n = nivel(h, id); if (it.med) return null; return n < it.niveis.length ? it.niveis[n] : null; };
 export function comprar(h, id) {
   const p = precoProximo(h, id);
   if (p == null || h.cr < p) return false;

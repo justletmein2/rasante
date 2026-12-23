@@ -246,3 +246,13 @@
   `printf 'rasante:email' | sha256sum`. NUNCA escrever e-mail no código (repositório público).
 - Cenas do cockpit no tema 0: a nave entra no mar em `TCHBUM` do mergulho e salta pra fora no foguete (`respingo`); fundo `mar()` no FUNDO_F; paredes por `cenaDeSaida` do recife3d.js.
 - Sons novos sintetizados em `fonte/sons/novos.py`. Testes: `?recorte=recife` e `?recorte=vulcao`.
+
+## Resgate do parceiro e medalhas (23/12/2026, pedidos do Lucas)
+
+- `public/js/resgate.js`: em grupo e SÓ fora do clima extremo, quem é derrubado ejeta de paraquedas (4 s; 7,5 s se era a última vida). Parceiro encostou (`RAIO`) = ele volta na hora, com a vida de volta e a arma igual.
+  O lugar é conta do relógio (`lugar`). Rede: `estado/{uid}` manda `pq` ([começo, x, y, duração]) e, em quem salvou, `rg` ([uid, começo]); quem caiu confere e volta (`resgatado`, jogo.js). Não vale na perseguição nem nas cenas;
+  se a perseguição começa com alguém no ar, ele volta com pelo menos 1 vida. Boneco 3D e copa desenhados pelo cima3d.js (`paras`); nos gráficos antigos, `desenhar2D`.
+- `public/js/medalhas.js`: 14 medalhas, progresso em `HG.med`, contado por `feito(id)` no jogo.js. O prêmio é visual e NÃO se compra: itens da loja.js com `med` (pinturas ouro/relâmpago/tigre/galáxia, rastros cometa/fita,
+  emblemas asas/caveira, peças faróis/asinhas/coroa, luz aurora, painel tempestade, medalha de pendurar, troféu). Aba Medalhas no hangar: tocar experimenta o prêmio. Aviso na partida: `#medAviso`.
+  Medalha nova = uma linha em `MEDALHAS` + o item com o visual + um `feito(...)`. Quem já tinha itens de chefão ganha as medalhas correspondentes (`normalizar`).
+- Testes: `__rs.morrer()` e `__rs.feito('porumfio', 10)`.

@@ -1,6 +1,7 @@
 // Desenhos do hangar: ícones das abas (traço, seguem a cor do texto) e figuras coloridas das melhorias, manobras, rastros e peças do cockpit.
 const T = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${d}</svg>`;
 export const ICONE = {
+  medalhas: T('<circle cx="12" cy="15.500" r="5.800"/><path d="M8.500 10.500L5 3h4.500l2.500 5 2.500-5H19l-3.500 7.500"/><path d="M12 12.800l.9 1.800 2 .3-1.400 1.400.3 2-1.800-.9-1.800.9.3-2-1.400-1.400 2-.3z" stroke-width="1.200"/>'),
   nave: T('<path d="M12 2.5l2.2 7.2 7.3 5.6v2.6l-7-1.6-.7 3.2 1.9 1.7H8.300l1.900-1.700-.7-3.200-7 1.600v-2.600l7.300-5.600z"/>'),
   itens: T('<path d="M12 3l8 4.400v9.200L12 21l-8-4.400V7.400z"/><path d="M4 7.400l8 4.500 8-4.500M12 11.900V21"/>'),
   ataque: T('<circle cx="12" cy="12" r="6.500"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'),
@@ -28,6 +29,10 @@ const FIG = {
   m_looping: `<circle cx="24" cy="23" r="15" fill="none" stroke="${Z}" stroke-width="4" stroke-dasharray="6 5"/>` + navinha(24, 8, .75, 90) + navinha(24, 40, .75, -90, A),
   m_salto: navinha(13, 35, .85, 0, C, .35) + `<path d="M19 29L30 18" stroke="${Z}" stroke-width="4" stroke-dasharray="3 5" stroke-linecap="round"/>` + navinha(35, 14, 1, 0),
   m_reflexo: navinha(24, 27, .9) + `<path d="M5 28a19 19 0 0 1 38 0" fill="none" stroke="${Z}" stroke-width="4.500"/><path d="M14 13L7 3M34 13l7-10" stroke="${A}" stroke-width="4" stroke-linecap="round"/>`,
+  r_cometa: `<path d="M24 45C16 34 17 24 24 18c7 6 8 16 0 27z" fill="#2f7dff"/><path d="M24 38c-4-7-4-12 0-16 4 4 4 9 0 16z" fill="#bfeaff"/>` + navinha(24, 12, .85),
+  r_fita: navinha(24, 11, .85) + `<path d="M19 23c10 5-1 9 9 12 6 2 0 6-4 9" fill="none" stroke="${L}" stroke-width="4" stroke-linecap="round"/><path d="M29 23c-10 5 1 9-9 12-6 2 0 6 4 9" fill="none" stroke="#46c8ff" stroke-width="4" stroke-linecap="round" opacity=".9"/>`,
+  k_medalha: `<path d="M15 4h18l-5 18h-8z" fill="${V}"/><path d="M22 4h4v18h-4z" fill="${C}"/><circle cx="24" cy="32" r="12" fill="${A}"/><path d="M24 24l2.600 5.300 5.900.8-4.300 4.100 1 5.800-5.200-2.800-5.200 2.800 1-5.800-4.300-4.100 5.900-.8z" fill="${C}"/>`,
+  b_trofeu: `<path d="M14 7h20v10c0 8-4 13-10 13s-10-5-10-13z" fill="${A}"/><path d="M14 10H7c0 8 3 12 8 13M34 10h7c0 8-3 12-8 13" fill="none" stroke="${A}" stroke-width="3.500"/><path d="M22 29h4v7h-4zM15 36h18v6H15z" fill="${L}"/>`,
   r_fumaca: navinha(24, 12, .85) + [[24, 26, 4], [21, 33, 5.500], [28, 39, 7]].map(([a, b, r]) => `<circle cx="${a}" cy="${b}" r="${r}" fill="#e6dfe6" opacity=".85"/>`).join(''),
   r_faiscas: navinha(24, 12, .85) + [[24, 27, 3.500], [18, 34, 3], [30, 35, 3.500], [23, 42, 2.500]].map(([a, b, r]) => `<path d="M${a} ${b - r * 1.8}l${r * .6} ${r * 1.2} ${r * 1.2} ${r * .6}-${r * 1.2} ${r * .6}-${r * .6} ${r * 1.2}-${r * .6}-${r * 1.2}-${r * 1.2}-${r * .6} ${r * 1.2}-${r * .6}z" fill="${A}"/>`).join(''),
   r_coracoes: navinha(24, 12, .85) + [[24, 30, .9], [15, 39, .7], [33, 40, .8]].map(([a, b, k]) => `<path transform="translate(${a} ${b}) scale(${k})" d="M0 6C-9 0-7-6-3.500-6-1.500-6 0-4 0-3c0-1 1.500-3 3.500-3C7-6 9 0 0 6z" fill="#ff4f8b"/>`).join(''),
@@ -42,4 +47,20 @@ export function figura(id, c) {
   if (g === 'n') return G(`<path d="M4 16c8-7 32-7 40 0v20H4z" fill="${c}"/><path d="M4 16c8-7 32-7 40 0v3C36 12 12 12 4 19z" fill="#fff3"/><circle cx="15" cy="26" r="6" fill="#14122a"/><circle cx="33" cy="26" r="6" fill="#14122a"/><path d="M15 26l3-4M33 26l-4-2" stroke="${A}" stroke-width="2"/><path d="M22 32h4" stroke="${A}" stroke-width="3"/>`);
   if (g === 'l') { const K = c.startsWith('linear') ? ['#ffd23a', '#36e7ff', '#ff5ad2'] : [c, c, c]; return G(K.map((k, i) => `<circle cx="${11 + i * 13}" cy="${i === 1 ? 17 : 27}" r="9" fill="${k}" opacity=".28"/><circle cx="${11 + i * 13}" cy="${i === 1 ? 17 : 27}" r="5" fill="${k}"/><circle cx="${9.500 + i * 13}" cy="${i === 1 ? 15.500 : 25.500}" r="1.500" fill="#fff"/>`).join('')); }
   return '';
+}
+
+// ---------- medalhas ----------
+const SIMB = {
+  asas: '<path d="M32 34c-6-9-14-11-23-9 1 7 6 11 13 11-1 2-3 3-5 3 5 5 11 4 15 1 4 3 10 4 15-1-2 0-4-1-5-3 7 0 12-4 13-11-9-2-17 0-23 9z"/><circle cx="32" cy="30" r="5"/>',
+  raio: '<path d="M36 14L19 36h10l-3 15 18-23H34z"/>', caveira: '<path d="M32 15c-10 0-16 7-16 15 0 5 2 8 6 10v7h20v-7c4-2 6-5 6-10 0-8-6-15-16-15zm-7 20a4.500 4.500 0 1 1 0-9 4.500 4.500 0 0 1 0 9zm14 0a4.500 4.500 0 1 1 0-9 4.500 4.500 0 0 1 0 9zm-7 6l-2.500-4h5z" fill-rule="evenodd"/>',
+  escudo: '<path d="M32 13l15 5v12c0 10-6 16-15 20-9-4-15-10-15-20V18z"/>', estrela: '<path d="M32 13l5.600 11.800 12.900 1.700-9.500 9 2.400 12.800L32 42l-11.400 6.300L23 35.500l-9.500-9 12.900-1.700z"/>',
+  bomba: '<circle cx="30" cy="36" r="13"/><path d="M37 23l5-5 4 4-5 5z"/><path d="M44 18c2-4 5-4 7-2" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>', mira: '<path d="M32 12v10M32 42v10M12 32h10M42 32h10" stroke="currentColor" stroke-width="4.500"/><circle cx="32" cy="32" r="12" fill="none" stroke="currentColor" stroke-width="4.500"/><circle cx="32" cy="32" r="3.500"/>',
+  arco: '<path d="M13 49V33a19 19 0 0 1 38 0v16H41V34a9 9 0 0 0-18 0v15z"/><path d="M32 33l6 12h-12z"/>', item: '<path d="M32 13l16 9v19l-16 9-16-9V22z"/><path d="M32 22v20M22 32h20" stroke="#0005" stroke-width="5"/>',
+  planeta: '<circle cx="32" cy="32" r="12"/><path d="M14 40c-6-4 30-24 36-17 5 6-24 24-36 17z" fill="none" stroke="currentColor" stroke-width="3.500"/>', nuvem: '<path d="M21 37a8 8 0 0 1 1-16 11 11 0 0 1 20 1 8 8 0 0 1 1 15z"/><path d="M33 38l-6 8h5l-2 7 8-10h-5l3-5z"/>',
+  coroa: '<path d="M14 22l8 8 10-14 10 14 8-8-4 24H18z"/>', paraquedas: '<path d="M13 30a19 17 0 0 1 38 0c-4-3-8-3-12 0-4-3-10-3-14 0-4-3-8-3-12 0z"/><path d="M14 31l17 14M50 31L33 45M26 31l5 13M38 31l-5 13" stroke="currentColor" stroke-width="2"/><circle cx="32" cy="47" r="4.500"/>',
+  dupla: '<path d="M18 48C18 32 46 32 46 16M46 48C46 32 18 32 18 16" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M12 22l6-9 6 9zM40 22l6-9 6 9z"/>',
+};
+export function medalha(ic, ganha) {
+  const [a, b, c, s] = ganha ? ['#ffe39a', '#f0a92e', '#a8621a', '#6b3a10'] : ['#55507a', '#3d3860', '#2a2645', '#7a74a0'];
+  return `<svg class="mdIc" viewBox="0 0 64 72" aria-hidden="true"><path d="M18 46l-7 22 10-4 6 7 5-17zM46 46l7 22-10-4-6 7-5-17z" fill="${ganha ? '#d23c3c' : '#332e52'}"/><path d="M32 2l7 5 9-1 3 8 8 4-1 9 5 7-5 7 1 9-8 4-3 8-9-1-7 5-7-5-9 1-3-8-8-4 1-9-5-7 5-7-1-9 8-4 3-8 9 1z" transform="translate(3.200 1) scale(.9)" fill="${c}"/><circle cx="32" cy="32" r="25" fill="${b}"/><path d="M32 7a25 25 0 0 1 22 13L14 49A25 25 0 0 1 32 7z" fill="${a}" opacity="${ganha ? .55 : .25}"/><circle cx="32" cy="32" r="21.500" fill="none" stroke="${c}" stroke-width="1.800"/><g fill="${s}" color="${s}">${SIMB[ic] || SIMB.estrela}</g></svg>`;
 }

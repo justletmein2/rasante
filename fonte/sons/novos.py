@@ -31,3 +31,13 @@ def agua(d, forte, sobe):
         a = (R.random() ** 1.5) * (d - 0.25) + 0.05; s = T(0.05 + R.random() * 0.09); f0 = 300 + R.random() * 1100; y = np.sin(2 * np.pi * np.cumsum(env(s, (0, f0), (s[-1], f0 * 1.8))) / SR) * np.sin(np.pi * s / s[-1]) * (0.10 + 0.25 * R.random()); k = int(a * SR); x[k:k + len(y)] += y[:len(x) - k]
     return x
 grava('tchbum', agua(1.7, 1, 0)); x = agua(1.4, .6, 1); grava('saiagua', x)
+
+# paraquedas abrindo: pano correndo e o tranco
+t = T(1.1); p = varre(R.standard_normal(len(t)), env(t, (0, 900), (0.16, 3200), (0.20, 1200), (1.1, 500))) * env(t, (0, 0), (0.15, .8), (0.18, 1), (0.30, .35), (1.1, 0)); v = np.maximum(0, t - .17); p += 1.3 * (t > .17) * fx(R.standard_normal(len(t)), 'bandpass', [180, 1900]) * np.exp(-v * 17); p *= 1 + .35 * np.sin(2 * np.pi * 13 * t) * (t > .3); grava('paraquedas', p)
+def sino(notas, d, dec):
+    t = T(d); x = np.zeros_like(t)
+    for ini, f, vol in notas: u = np.maximum(0, t - ini); x += (t >= ini) * vol * np.exp(-u * dec) * np.minimum(1, u * 300) * (np.sin(2 * np.pi * f * u) + .45 * np.sin(2 * np.pi * 2 * f * u) * np.exp(-u * 4) + .18 * np.sin(2 * np.pi * 3.01 * f * u) * np.exp(-u * 9))
+    return x
+# resgate: sobe rapido e abre no acorde. medalha: fanfarra curta
+t = T(1.5); grava('resgate', sino([(0, 659.3, .7), (.08, 830.6, .7), (.16, 987.8, .8), (.24, 1318.5, 1), (.24, 987.8, .5)], 1.5, 3.4) + .5 * varre(R.standard_normal(len(t)), env(t, (0, 700), (.24, 4200), (1.5, 1500))) * env(t, (0, 0), (.22, .7), (.5, .1), (1.5, 0)))
+grava('medalha', sino([(0, 587.3, .8), (.11, 587.3, .6), (.22, 784, .9), (.38, 1174.7, 1), (.38, 987.8, .6), (.38, 784, .6)], 2.0, 2.4))
