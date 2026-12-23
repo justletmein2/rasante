@@ -129,7 +129,9 @@ function ataquesEm(tipo, semente, etapa, tIni, tFim, t) {
 }
 
 // ---------- estado do módulo ----------
-let luzChefe = null; const camYaw = { v: null, t: 0 };
+let luzChefe = null; let euTela = null; const camYaw = { v: null, t: 0, d: 0 };
+// derrapada da câmera na esquina fechada: LADO = quanto escapa pra fora, OLHA = quanto olha pra dentro da curva, DEITA = inclinação (radianos), RESPOSTA = rapidez
+const DERRAPA = { LADO: 7, OLHA: 3, DEITA: 0.17, RESPOSTA: 7, NAVE: 0.5 };
 let T = null, ren = null, cena = null, cam = null, perdido = false, ok = false;
 let W = 192, H = 340, lat = CFG.LAT, ALT = 34;
 // tela mais estreita (celular comprido): o quadro dos ataques encolhe por igual (largura, altura e tamanhos)
@@ -246,7 +248,7 @@ function montarCena(d) {
   liberar();
   cena = new T.Scene();
   const TM = TEMA3D[d.tema] || TEMA3D[0];
-  MAPA = null; REMAP = null; luzChefe = null; camYaw.v = null; camYaw.t = 0; camYaw.p = null;
+  MAPA = null; REMAP = null; luzChefe = null; camYaw.v = null; camYaw.t = 0; camYaw.p = null; camYaw.d = 0;
   if (d.tema === 5) {   // corrida por dentro da Nave-Mãe
     MAPA = TR.criar(T, cena, (d.semente + d.fase * 977) >>> 0, C.CAM.ALT - CIDADE.CHAO, minha, { fase: d.fase, lat, altv: ALTV_, ALT: C.CAM.ALT }); CX = { ...CIDADE, ...MAPA.cam }; cen = null;
   } else if (d.tema === 3 || d.tema === 1 || d.tema === 2) {   // cidade (ruas tortas) e cânion: sem névoa, as curvas tampam a visão
@@ -572,7 +574,7 @@ export function rajadas(m, de, ate, cedo, avisa) {
     venC = s; avisa('curva', v > 0 ? 1 : -1, Math.min(1, a / (m.obst ? 0.85 : 1.25)), s);
   }
 }
-export const mapa = () => MAPA;
+export const mapa = () => MAPA; export const diagCam = () => ({ s0, k: E ? 1 : 0, x: cam.position.x, y: cam.position.y, z: cam.position.z, d: camYaw.d, eu: euTela });
 const sl = () => lat / (W / 2 - 8);
 export const mapX = px => (px - W / 2) * sl();
 const KZ = () => CFG.DIST_CHEFE * 0.95 / Math.max(60, E.yFix - 20);
@@ -814,12 +816,14 @@ function posicionar(S, dist) {
     if (MAPA.hd) { const f = REMAP(0, ALT, ZS - 58), g = Math.atan2(w0[0] - f[0], w0[2] - f[2]); alvoYaw += Math.atan2(Math.sin(g - alvoYaw), Math.cos(g - alvoYaw)) * 0.8; }   // olha pra onde o rio vai (e o chefão fica mais tempo no quadro)
     if (camYaw.v == null) camYaw.v = alvoYaw;
     let dy = alvoYaw - camYaw.v; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); camYaw.v += dy * Math.min(1, dtc * 5);
+    // embalo nas esquinas fechadas da cidade: a câmera derrapa pra fora, deita junto e volta (números em DERRAPA)
+    const emb = MAPA.embalo ? MAPA.embalo(s0) : 0; camYaw.d += (emb - camYaw.d) * (1 - Math.exp(-dtc * DERRAPA.RESPOSTA)); const der = camYaw.d; if (!MAPA.embalo) camYaw.d = 0;
     const sy = Math.sin(camYaw.v), cy = Math.cos(camYaw.v), tras = CA_.CAM_DIST, frente = 16, queda = Math.tan(ang) * (tras + frente);
     // balanço de "câmera na mão" + tranco quando algo explode
     const tt = agoraC / 1000, sacode = Math.min(1.2, fx.length / 60);
     const bx = Math.sin(tt * 1.3) * 0.9 + Math.sin(tt * 3.7) * 0.3 + (Math.random() - 0.5) * sacode, by = Math.sin(tt * 0.9 + 1) * 0.7 + (Math.random() - 0.5) * sacode * 0.6;
-    const querP = new T.Vector3(w0[0] + sy * tras + cy * bx, pC.y + by, w0[2] + cy * tras - sy * bx);
-    const querA = new T.Vector3(w0[0] - sy * frente, pC.y - queda, w0[2] - cy * frente);
+    const querP = new T.Vector3(w0[0] + sy * tras + cy * (bx + der * DERRAPA.LADO), pC.y + by, w0[2] + cy * tras - sy * (bx + der * DERRAPA.LADO));
+    const querA = new T.Vector3(w0[0] - sy * frente - cy * der * DERRAPA.OLHA, pC.y - queda, w0[2] - cy * frente + sy * der * DERRAPA.OLHA);
     // a câmera vai atrás com atraso (não gruda perfeitamente na nave)
     // o atraso vale pra posição RELATIVA à nave (senão, na velocidade da cidade, a câmera ficaria pra trás)
     const nave = new T.Vector3(w0[0], 0, w0[2]); querP.sub(nave); querA.sub(nave);
@@ -849,13 +853,14 @@ function posicionar(S, dist) {
   mundo(pN);
   cam.up.set(0, 1, 0);
   cam.position.copy(pN); cam.lookAt(alvoN); const qN = cam.quaternion.clone();
-  cam.position.copy(pC); cam.lookAt(alvoC); const qC = cam.quaternion.clone();
+  cam.position.copy(pC); cam.lookAt(alvoC); if (camYaw.d) cam.rotateZ(camYaw.d * DERRAPA.DEITA); const qC = cam.quaternion.clone();
   const NV = MAPA && MAPA.nave ? MAPA.nave(tc) : null; if (NV && NV.cam) { pC.y += NV.cam; cam.position.copy(pC); cam.lookAt(alvoC.x, alvoC.y + NV.y * 0.92, alvoC.z); qC.copy(cam.quaternion); }
   cam.position.lerpVectors(pN, pC, k); cam.quaternion.slerpQuaternions(qN, qC, k);
   cam.fov = lerp(C.CAM.fov, MAPA ? CX.CAM_FOV : CFG.CAM_FOV, k); cam.aspect = W / H; cam.near = lerp(20, 1, k); cam.far = lerp(3000, MAPA ? 1500 : 600, k); cam.updateProjectionMatrix();
   if (cena.fog) { cena.fog.near = lerp(700, 120, k); cena.fog.far = lerp(1800, 420, k); }
   if (MAPA && MAPA.cinema) { MAPA.cinema(tc, S.tempo); const c = MAPA.camera(tc, s0, S.tempo); if (c) { cam.position.set(...c.pos); cam.lookAt(...c.alvo); cam.fov = c.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); } }
   if (MAPA && MAPA.ceu) MAPA.ceu.position.set(cam.position.x, MAPA.ceu.position.y, cam.position.z);
+  if (MAPA) { cam.updateMatrixWorld(); const w = MAPA.ponto(s0, mx, 0), q = new T.Vector3(w[0], my, w[2] ?? w[1]); q.z = w[1]; q.project(cam); euTela = [q.x, q.y, w[0], w[1]]; }
   // cenário
   if (cen) atualizarCenario(cen, dist, ZS, curva, S.tempo);
   // aviões
@@ -874,7 +879,7 @@ function posicionar(S, dist) {
     if (a.giro && a.mn === 'looping') pitch = -a.giro * Math.PI * 2;
     else if (a.giro && a.mn === 'turbo') { esZ = 1 + 0.55 * arco; esX = 1 - 0.18 * arco; pitch = -0.18 * arco; if (Math.random() < 0.8) addFx({ t: 'p', x: x + (Math.random() - 0.5) * 3, y: y + (Math.random() - 0.5), z: z + 4, vx: 0, vy: 0, vz: 70, vida: 0.28, max: 0.28, cor: Math.random() < 0.5 ? '#ffd27a' : '#7fe3ff', tam: 0.35 }); }
     else if (a.giro && a.mn === 'salto') { const s0 = a.giro < 0.35 ? 1 - a.giro / 0.35 : Math.min(1, (a.giro - 0.35) / 0.3); esX = 0.05 + 0.95 * s0; esZ = 1 + (1 - s0) * 1.2; if (Math.random() < 0.7) addFx({ t: 'p', x: x + (Math.random() - 0.5) * 5, y: y + (Math.random() - 0.5) * 3, z, vx: 0, vy: 0, vz: 20, vida: 0.3, max: 0.3, cor: '#7fe3ff', tam: 0.4 }); }
-    if (MAPA) roll += clamp(-MAPA.curvatura(s0 + ZS - z) * 14, -0.9, 0.9) * k;
+    if (MAPA) roll += clamp(MAPA.curvatura(s0 + ZS - z) * 14 - (MAPA.embalo ? MAPA.embalo(s0 + ZS - z) * DERRAPA.NAVE : 0), -1, 1) * k;   // deita pro lado de DENTRO da curva
     if (NV) { y += NV.y; pitch += NV.nariz; }
     n.raiz.visible = true; n.raiz.position.set(x, y, z); n.raiz.rotation.set(pitch, 0, -roll); n.raiz.scale.setScalar(lerp(escN, escC, k)); fixar(n.raiz);
     if (n.K) N3.ajustarClone(n.K, { ...((a.kit || {}).vis || {}), cor: (a.kit || {}).cor, cor2: (a.kit || {}).cor2, tempo: S.tempo, piso: D && D.tema === 3 ? (arte2() ? 0.16 : 0.38) : 0.12 });

@@ -19,6 +19,10 @@ export const CID = {
   ATRAS: 140,         // e atrás (a câmera fica uns 35 atrás)
 };
 
+// embalo (pedido do Lucas, 23/12/2026): na esquina fechada todo mundo escapa pra fora e a câmera derrapa, em vez de correr num trilho.
+// ABRE = quanto o caminho abre pra fora (nave, tiros e chefão juntos: a mira e as batidas não mudam); o resto são distâncias do trajeto.
+export const EMBALO = { ABRE: 5, ANTES: 34, PICO: 4, VOLTA: 60 };
+
 // ---------- texturas ----------
 function texJanelas(T, sem) {
   const N = 512, C = 32;
@@ -127,7 +131,14 @@ function gerarTrajeto(sem) {
   }
   for (let s = 0; s < n; s++) { const a = Math.max(0, s - 2), b = Math.min(n - 1, s + 2), dx = X[b] - X[a], dz = Z[b] - Z[a], l = Math.hypot(dx, dz) || 1; TX[s] = dx / l; TZ[s] = dz / l; }
   const segS = segIni.map(i => L[i] || 0);
-  return { nos, meias, X, Z, TX, TZ, HW, n, segS, S0: 150 };
+  // embalo nas esquinas fechadas: DR vai de -1 a 1 (sinal = lado de FORA da curva, + = direita). Começa a escapar um pouco antes,
+  // chega ao máximo logo depois do meio da esquina e volta devagar. Dobra leve quase não mexe.
+  const DR = new Float32Array(n), dir = k => Math.atan2(nos[k + 1][0] - nos[k][0], -(nos[k + 1][1] - nos[k][1])), macio = u => u * u * (3 - 2 * u);
+  for (let k = 0, i = 0; k < nos.length - 2; k++) {
+    const vira = dir(k + 1) - dir(k), f = macio(Math.max(0, Math.min(1, (Math.abs(vira) - 0.45) / 0.75))); while (i < P.length && P[i][3] < k + 0.5) i++;
+    const c = Math.round(L[Math.min(i, P.length - 1)]); if (f > 0) for (let s = Math.max(0, c - EMBALO.ANTES); s < Math.min(n, c + EMBALO.PICO + EMBALO.VOLTA); s++) { const u = s - c; DR[s] -= Math.sign(vira) * f * (u < EMBALO.PICO ? macio((u + EMBALO.ANTES) / (EMBALO.ANTES + EMBALO.PICO)) : macio(1 - (u - EMBALO.PICO) / EMBALO.VOLTA)); }
+  }
+  return { nos, meias, X, Z, TX, TZ, HW, DR, n, segS, S0: 150 };
 }
 
 // ---------- montagem de geometria (caixas mescladas, com giro) ----------
@@ -458,10 +469,13 @@ export function criar(T, cena, sem, G, minha, novo = false) {
     for (const [k, g] of pedacos) if (k < k0 - 1) { cena.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); pedacos.delete(k); }
   }
   const fr = s => { const i = Math.max(0, Math.min(TR.n - 2, Math.floor(s))), k = Math.max(0, Math.min(1, s - i)); return [TR.X[i] + (TR.X[i + 1] - TR.X[i]) * k, TR.Z[i] + (TR.Z[i + 1] - TR.Z[i]) * k, TR.TX[i], TR.TZ[i]]; };
+  const embalo = s => { const i = Math.max(0, Math.min(TR.n - 2, Math.floor(s))), k = Math.max(0, Math.min(1, s - i)); return TR.DR[i] + (TR.DR[i + 1] - TR.DR[i]) * k; };
+  const abre = s => embalo(s) * Math.min(EMBALO.ABRE, TR.HW[Math.max(0, Math.min(TR.n - 1, Math.floor(s)))] - 8);   // rua estreita abre menos, pra asa não entrar na parede
   for (let k = 0; k <= segDe(TR.S0 + CID.FRENTE); k++) montarTrecho(k);
   return {
     ...(novo ? { arte: 2, U } : {}), S0: TR.S0, ceu, atualizar, fr,
-    ponto(s, x, d) { const [px, pz, tx, tz] = fr(s + d); return [px - tz * x, pz + tx * x, Math.atan2(-tx, -tz)]; },
+    ponto(s, x, d) { const [px, pz, tx, tz] = fr(s + d), e = abre(s + d); x += e; return [px - tz * x, pz + tx * x, Math.atan2(-tx, -tz) - (abre(s + d + 2) - abre(s + d - 2)) / 4]; },
+    embalo, traj: TR,
     curvatura(s) { const [, , a, b] = fr(s - 6), [, , c, d] = fr(s + 6); return Math.atan2(a * d - b * c, a * c + b * d) / 12; },
     meia: s => TR.HW[Math.max(0, Math.min(TR.n - 1, Math.floor(s)))],
   };

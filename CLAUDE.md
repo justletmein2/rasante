@@ -222,3 +222,5 @@
 - Opções (música, efeitos, gráficos, lado dos botões): qualquer botão com `data-op` (menu e pause), textos em `OPCOES`. O contador de bombas fica só no botão B.
 - CUIDADO (23/12/2026): `chaoY`/`chaoDe` com posição fora da tela REFAZ um pedaço do mapa que já saiu da memória (~12 ms cada, todo quadro). Era isso que derrubava os quadros perto do chefão e na vitória: as crateras velhas ficavam
   na lista. Agora `chaoY` devolve 0 fora da tela e as crateras que passaram são apagadas. Teste da fase inteira: medir JS por quadro derrubando os canhões do chão.
+- EMBALO nas esquinas da cidade (23/12/2026, pedido do Lucas: não parecer trilho): `EMBALO`/`TR.DR` no cidade3d.js (o caminho inteiro abre pra fora na esquina fechada; tiros, chefão e batidas junto, então a dificuldade não muda)
+  e `DERRAPA` no perseguicao.js (câmera escapa pra fora, olha pra dentro e deita ~10°). As naves agora deitam pro lado de DENTRO da curva em todas as perseguições (antes deitavam pra fora, era erro de sinal).
