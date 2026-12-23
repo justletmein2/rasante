@@ -150,7 +150,7 @@
   vértices e nós `Bocal` (onde sai a chama). `NOVOS` no jogo.js escolhe os arquivos.
 - CUIDADO ao testar dano aqui: sem placa de vídeo o jogo roda a 1-2 quadros/s, o `dt` é limitado e os tiros "ficam pra trás"; pra medir acerto, pule o `ren.render`.
 
-## Vista de cima em 3D (LIGADA PRA TODOS desde 22/12/2026; `?visao=1` mostra a antiga, `?visao=2` força a nova; se o celular não aguenta, `cansaDoFundo` desliga sozinha por 3 dias naquele aparelho, `rs_fundo_leve`; `&paisagem=arquipelago|canion|fiorde|cidade|vulcao` começa direto nela)
+## Vista de cima em 3D (LIGADA PRA TODOS desde 22/12/2026; `?visao=1` mostra a antiga, `?visao=2` força a nova; botão "Gráficos" no pause e no menu, `rs_graficos`; o Lucas NÃO quer troca automática pro antigo; `&paisagem=arquipelago|canion|fiorde|cidade|vulcao` começa direto nela)
 
 - `public/js/cima3d.js`: desenha a vista de cima inteira em three.js com a MESMA câmera (camera.js) e as MESMAS alturas/posições (arte.js, `gerarPedacoHD(..., soDados)`), então
   nenhuma regra muda. Relevo = patamares com parede lapidada tirados do contorno das alturas (`montarTrecho`), paletas em `PAIS`, enfeites que não mudam regra em `enfeitar`,
