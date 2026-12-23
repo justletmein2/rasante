@@ -781,7 +781,7 @@ export function desenharLuzes(ctx, S, alpha) {
     if (varios && S.k > 0.9) {   // em grupo: seta em cima da sua, nome em cima dos amigos
       const x = cima[0], y = Math.min(cima[1], esq[1], dir[1]) - 9;
       if (a.eu) { const pulo = Math.sin(S.tempo * 6); ctx.fillStyle = '#14161c'; ctx.beginPath(); ctx.moveTo(x - 6, y - 7 + pulo); ctx.lineTo(x + 6, y - 7 + pulo); ctx.lineTo(x, y + 1 + pulo); ctx.fill(); ctx.fillStyle = '#ffe14a'; ctx.beginPath(); ctx.moveTo(x - 4, y - 6 + pulo); ctx.lineTo(x + 4, y - 6 + pulo); ctx.lineTo(x, y - 1 + pulo); ctx.fill(); }
-      else if (a.nome) { ctx.font = '6px Silkscreen, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillStyle = '#14161c'; ctx.fillText(a.nome, x + 0.6, y + 0.6); ctx.fillStyle = '#ffffff'; ctx.fillText(a.nome, x, y); }
+      else if (a.nome) { ctx.font = '700 6px Chakra, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillStyle = '#14161c'; ctx.fillText(a.nome, x + 0.6, y + 0.6); ctx.fillStyle = '#ffffff'; ctx.fillText(a.nome, x, y); }
     }
   });
   ctx.restore();

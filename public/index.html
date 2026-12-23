@@ -3,13 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0b1226">
+<meta name="theme-color" content="#2c2f6b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Rasante</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Pixelify+Sans:wght@400;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -29,58 +26,51 @@
         </div>
         <div id="equipe"></div>
         <button id="btnMusicaJogo" class="miniBtn" aria-label="Ligar ou desligar a música">♪</button>
-        <button id="btnSairJogo" class="miniBtn" aria-label="Sair da partida">✕</button>
+        <button id="btnSairJogo" class="miniBtn" aria-label="Pausar ou sair"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4.500v16H6zM13.500 4H18v16h-4.500z"/></svg></button>
       </div>
       <div id="banner" hidden></div>
       <div id="contagem" hidden></div>
       <div id="treino" hidden><div class="treinoCard"><small id="treinoPasso"></small><b id="treinoTit"></b><p id="treinoTxt"></p>
-        <div class="treinoBot"><button id="treinoOk" class="btn laranja" hidden>Bora!</button><button id="treinoPular" class="btn peq2">Pular treino</button></div></div></div>
-      <div id="fora" hidden>SEM VIDAS<small>você volta na próxima etapa</small></div>
+        <div class="treinoBot"><button id="treinoOk" class="btn laranja" hidden>Bora!</button><button id="treinoPular" class="btn">Pular treino</button></div></div></div>
+      <div id="fora" hidden>Sem vidas<small>você volta na próxima etapa</small></div>
       <button id="btnBomba" aria-label="Soltar bomba"><b>B</b><span id="nBomba">3</span></button>
       <button id="btnGiro" class="pronto" aria-label="Esquivar (giro)"><b>↻</b></button>
       <button id="btnPular" hidden>Pular ▸▸</button>
-      <div id="pausa" hidden><div class="painel"><h2>PAUSA</h2><button id="btnContinuar" class="btn laranja">Continuar</button><button id="btnGraf" class="btn">Gráficos: novos</button><button id="btnDesistir" class="btn">Sair</button></div></div>
+      <div id="pausa" hidden><div class="painel"><h2>Pausa</h2><button id="btnContinuar" class="btn laranja grande">Continuar</button><div class="ops"><button class="op" data-op="musica"></button><button class="op" data-op="som"></button><button class="op" data-op="graf" id="btnGraf"></button><button class="op" data-op="lados"></button></div><button id="btnDesistir" class="btn">Sair da partida</button></div></div>
     </div>
   </div>
 
   <!-- DICA (explicação que aparece uma vez só) -->
   <div id="dica" hidden><div class="painel"><h2 id="dicaTit"></h2><div id="dicaTxt"></div><button id="dicaOk" class="btn laranja">Entendi</button></div></div>
 
+  <!-- cena 3D dos menus (convés do porta-aviões) -->
+  <canvas id="conves" aria-hidden="true"></canvas>
+
   <!-- INÍCIO -->
-  <section id="telaInicio" class="tela">
-    <div class="painel">
-      <div class="logo" aria-label="Rasante">
-        <svg class="risco" viewBox="0 0 280 48" aria-hidden="true"><path id="rota" d="M8 44 C 90 44, 190 36, 270 6" /></svg>
-        <canvas class="jatinho" width="19" height="17" aria-hidden="true"></canvas>
-        <h1 class="titulo" aria-hidden="true"><span style="--i:0">R</span><span style="--i:1">A</span><span style="--i:2">S</span><span style="--i:3">A</span><span style="--i:4">N</span><span style="--i:5">T</span><span style="--i:6">E</span></h1>
-        <div class="sub"><i></i>ESQUADRILHA<i></i></div>
-      </div>
+  <section id="telaInicio" class="tela conv">
+    <header class="cvTopo">
+      <a id="linkPortal" class="fac" href="../"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.500 5.500L8 12l6.500 6.500"/></svg>Outros jogos</a>
+      <span class="cvIcs"><button id="btnComo" class="fac so" aria-label="Como jogar"><b>?</b></button><button id="btnOpc" class="fac so" aria-label="Opções"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17.500 7H20M4 17h2.500M11 17h9"/><circle cx="15.200" cy="7" r="2.300"/><circle cx="8.700" cy="17" r="2.300"/></svg></button></span>
+    </header>
+    <h1 class="marca" aria-label="Rasante"><span aria-hidden="true">RASANTE</span><i aria-hidden="true"></i></h1>
+    <div class="folha">
       <div id="eu" class="eu" role="button" tabindex="0" aria-label="Personalizar seu boneco" hidden></div>
-      <input id="nome" placeholder="Seu nome" maxlength="14" autocomplete="off" hidden>
-      <button id="btnBoneco" class="btn" hidden>🎨 Montar meu boneco</button>
-      <button id="btnHangar" class="btn">⚓ Hangar do porta-aviões</button>
-      <div class="bloco">
-        <div class="rot2">JOGAR JUNTO</div>
-        <button id="btnCriar" class="btn laranja grande">Criar sala</button>
-        <div class="entrar"><input id="codigo" placeholder="CÓDIGO" maxlength="4" autocomplete="off" autocapitalize="characters"><button id="btnEntrar" class="btn">Entrar</button></div>
-        <p id="notaPrevia" class="peq" hidden>Na prévia só dá pra voar sozinho.</p>
-      </div>
-      <div class="bloco">
-        <div class="rot2">SOZINHO</div>
-        <button id="btnSolo" class="btn grande">Decolar</button>
-        <div id="comecoSolo" class="comeco" hidden></div>
-      </div>
-      <div class="fileira">
-        <button id="btnComo" class="btn peq2">Como jogar</button>
-        <button id="btnSom" class="btn peq2">Efeitos: sim</button>
-        <button id="btnMusica" class="btn peq2">Música: sim</button>
-        <button id="btnGraf2" class="btn peq2">Gráficos: novos</button>
-      </div>
-      <div class="fileira">
-        <button id="btnLados" class="btn peq2">Botões: esquiva ◂ · bomba ▸</button>
-        <button id="btnTutorial" class="btn peq2">Rever o treino</button>
-      </div>
-      <a id="linkPortal" class="voltarHub" href="../">◂ Outros jogos</a>
+      <div class="entrar" id="quemSou"><input id="nome" placeholder="Seu nome" aria-label="Seu nome" maxlength="14" autocomplete="off" hidden><button id="btnBoneco" class="btn" hidden>Montar boneco</button></div>
+      <div id="comecoSolo" class="comeco" hidden></div>
+      <button id="btnSolo" class="btn laranja enorme">Decolar<small>sozinho</small></button>
+      <div class="par"><button id="btnCriar" class="btn alto">Criar sala<small>pra voar em grupo</small></button><button id="btnHangar" class="btn alto">Hangar<small id="hgSaldo"></small></button></div>
+      <div class="entrar" id="linhaCodigo"><input id="codigo" placeholder="Código da sala" aria-label="Código da sala" maxlength="4" autocomplete="off" autocapitalize="characters"><button id="btnEntrar" class="btn">Entrar</button></div>
+      <p id="notaPrevia" class="peq" hidden>Na prévia só dá pra voar sozinho.</p>
+    </div>
+  </section>
+
+  <!-- OPÇÕES -->
+  <section id="telaOpc" class="tela conv" hidden>
+    <div class="folha">
+      <h2>Opções</h2>
+      <div class="ops"><button class="op" data-op="musica" id="btnMusica"></button><button class="op" data-op="som" id="btnSom"></button><button class="op" data-op="graf" id="btnGraf2"></button><button class="op" data-op="lados" id="btnLados"></button></div>
+      <button id="btnTutorial" class="btn">Rever o treino</button>
+      <button id="btnOpcOk" class="btn laranja grande">Pronto</button>
     </div>
   </section>
 
@@ -106,48 +96,46 @@
   </section>
 
   <!-- COMO JOGAR -->
-  <section id="telaComo" class="tela" hidden>
-    <div class="painel texto">
-      <h2>COMO JOGAR</h2>
-      <p><b>Arraste o dedo</b> em qualquer lugar da tela pra mover o avião. Ele atira sozinho.</p>
-      <p>Derrube os <b class="ver">aviões vermelhos</b>: eles soltam itens. O item <b>muda de cor</b> sozinho, pegue na cor que quiser:</p>
-      <p class="itens"><span class="it l">L</span> Leque &nbsp; <span class="it z">Z</span> Laser &nbsp; <span class="it m">M</span> Míssil</p>
-      <p>Mesma cor de novo = arma mais forte (até o nível 4). <span class="it b">B</span> bomba extra, <span class="it v">+</span> vida extra.</p>
-      <p>Aperte <b>B</b> pra soltar a bomba: limpa os tiros da tela e acerta todo mundo.</p>
-      <p>Aperte <b>↻</b> pra <b>esquivar</b>: o avião gira pro lado e fica intocável por um instante (recarrega em 2 s). Funciona também na perseguição, com a manobra que você escolheu no hangar.</p>
-      <p>Outros itens: <span class="it s">S</span> escudo (aguenta 1 tiro), <span class="it a">A</span> alas (2 ajudantes atirando por 20 s), <span class="it f">F</span> fúria (tiro dobrado por 8 s).</p>
-      <p>No fim de cada etapa vem um <b>chefão</b> diferente. Cada um que você derruba deixa um <b>item</b>: gaste no hangar pra começar a próxima partida já na fase seguinte.</p>
-      <p>São 5 etapas. Em grupo, quem perder as vidas volta na etapa seguinte.</p>
-      <p class="peq">No computador: setas ou WASD, X ou espaço solta bomba, Shift ou C esquiva, P pausa (sozinho).</p>
+  <section id="telaComo" class="tela conv" hidden>
+    <div class="folha cheia">
+      <h2>Como jogar</h2>
+      <div class="rola">
+        <p><b>Arraste o dedo</b> em qualquer lugar da tela: a nave vai junto e atira sozinha.</p>
+        <div class="coisa"><span class="hx az">↻</span><p><b>Esquiva.</b> A nave gira pro lado e nada acerta ela por um instante. Recarrega em 2 segundos. Vale também na perseguição.</p></div>
+        <div class="coisa"><span class="hx vm">B</span><p><b>Bomba.</b> Limpa os tiros da tela e acerta todo mundo de uma vez.</p></div>
+        <h3>Armas</h3>
+        <p>Os <b class="ver">aviões vermelhos</b> soltam itens. A arma muda de cor sozinha: espere a que você quer. Pegar a mesma cor deixa ela mais forte, até o nível 4.</p>
+        <div class="itens"><span><i class="it l">L</i>Leque</span><span><i class="it z">Z</i>Laser</span><span><i class="it m">M</i>Míssil</span></div>
+        <h3>Outros itens</h3>
+        <div class="itens"><span><i class="it b">B</i>Bomba extra</span><span><i class="it v">+</i>Vida extra</span><span><i class="it s">S</i>Escudo: aguenta 1 tiro</span><span><i class="it a">A</i>2 ajudantes por 20 s</span><span><i class="it f">F</i>Fúria: tiro dobrado por 8 s</span></div>
+        <h3>Campanha</h3>
+        <p>São 5 etapas, cada uma com um <b>chefão</b> no fim. Ele deixa um <b>item</b>: gaste no hangar pra começar a próxima partida já na fase seguinte. Em grupo, quem perder as vidas volta na etapa seguinte.</p>
+        <p class="peq">No computador: setas ou WASD pra voar, X ou espaço solta a bomba, Shift ou C esquiva, P pausa.</p>
+      </div>
       <button id="btnComoOk" class="btn laranja grande">Entendi</button>
     </div>
   </section>
 
   <!-- SALA -->
-  <section id="telaSala" class="tela" hidden>
-    <div class="painel">
-      <h2>SALA <span id="salaCodigo" class="codigo"></span></h2>
-      <button id="btnCopiar" class="btn">Copiar convite</button>
-      <button id="btnHangar2" class="btn">⚓ Hangar</button>
-      <div id="listaJog" class="lista"></div>
+  <section id="telaSala" class="tela conv" hidden>
+    <header class="cvTopo"><button id="btnSairSala" class="fac"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.500 5.500L8 12l6.500 6.500"/></svg>Sair da sala</button></header>
+    <div class="folha">
+      <div class="convite"><div><small>Código da sala</small><b id="salaCodigo" class="codigo"></b></div><button id="btnCopiar" class="btn">Convidar</button></div>
+      <div id="listaJog" class="vagas"></div>
       <div id="comecoSala" class="comeco" hidden></div>
-      <p class="peq">Até 4 aviões, todo mundo do mesmo lado. Quem criou a sala pode usar um item do hangar pra começar mais na frente.</p>
-      <button id="btnComecar" class="btn laranja grande" hidden>Decolar</button>
+      <div class="par dec"><button id="btnHangar2" class="btn alto2">Hangar</button><button id="btnComecar" class="btn laranja grande" hidden>Decolar</button></div>
       <p id="salaEspera" class="peq" hidden>Esperando quem criou a sala…</p>
-      <button id="btnSairSala" class="link">Sair da sala</button>
     </div>
   </section>
 
   <!-- FIM -->
-  <section id="telaFim" class="tela" hidden>
-    <div class="painel">
-      <h2 id="fimTitulo">FIM DE JOGO</h2>
-      <p id="fimSub" class="peq"></p>
+  <section id="telaFim" class="tela conv" hidden>
+    <div class="folha">
+      <div class="fimCab"><h2 id="fimTitulo">Fim de jogo</h2><p id="fimSub"></p></div>
       <div id="fimLista" class="lista"></div>
       <button id="btnDeNovo" class="btn laranja grande">Jogar de novo</button>
-      <button id="btnFimHangar" class="btn">⚓ Gastar créditos no hangar</button>
+      <div class="par"><button id="btnFimSair" class="btn alto">Sair</button><button id="btnFimHangar" class="btn alto">Hangar<small id="fimCred"></small></button></div>
       <p id="fimEspera" class="peq" hidden>Esperando quem criou a sala…</p>
-      <button id="btnFimSair" class="link">Sair</button>
     </div>
   </section>
 

@@ -30,6 +30,7 @@ import * as LJ from './loja.js';
 import * as PL from './pilotos.js';
 import * as PO from './porta.js';
 import * as H3 from './hangar3d.js';
+import * as CV3 from './conves3d.js';
 import { ICONE, figura } from './icones.js';
 import * as PS from './perseguicao.js';
 import * as LZ from './luzes.js';
@@ -174,15 +175,15 @@ function tocarMusica(on, doComeco) {
 function alternarMusica() {
   musicaLigada = !musicaLigada;
   try { localStorage.setItem('rs_musica', musicaLigada ? '1' : '0'); } catch {}
-  $('btnMusica').textContent = 'Música: ' + (musicaLigada ? 'sim' : 'não');
-  $('btnMusicaJogo').classList.toggle('desligado', !musicaLigada);
+  desenharOpcoes();
   tocarMusica(musicaQuer);
   trilhaMenu();
 }
 
+const TELAS = ['telaInicio', 'telaComo', 'telaOpc', 'telaSala', 'telaFim', 'telaPorta']; let telaAtual = 'telaInicio', medirMenu = 0;
 function mostrar(id) {
   setTimeout(trilhaMenu, 0);
-  ['telaInicio', 'telaComo', 'telaSala', 'telaFim', 'telaPorta'].forEach(t => { $(t).hidden = t !== id; });
+  TELAS.forEach(t => { $(t).hidden = t !== id; }); telaAtual = id; medirMenu = 0;
   $('hud').hidden = id !== null;
 }
 let toastT = 0;
@@ -237,12 +238,16 @@ function medirTela(q) {
   cv.style.imageRendering = q > C.CAM.Q ? 'auto' : '';
 }
 // na vista de cima nova o chão fica bem mais longe da nave: é isso que dá a sensação de altitude
-function textoGraficos() { for (const b of ['btnGraf', 'btnGraf2']) $(b).textContent = 'Gráficos: ' + (VISAO2 ? 'novos' : 'antigos'); }
+// opções (na tela inicial e no pause são os mesmos botões, marcados com data-op)
+const OPCOES = {
+  musica: () => ['Música', musicaLigada ? 'Ligada' : 'Desligada', musicaLigada], som: () => ['Efeitos sonoros', somLigado ? 'Ligados' : 'Desligados', somLigado],
+  graf: () => ['Gráficos', VISAO2 ? 'Novos' : 'Antigos', VISAO2], lados: () => ['Botões na tela', document.body.classList.contains('trocados') ? 'Bomba à esquerda' : 'Bomba à direita', true],
+};
+function desenharOpcoes() { for (const b of document.querySelectorAll('[data-op]')) { const [n, v, on] = OPCOES[b.dataset.op](); b.innerHTML = `<span>${n}</span><em class="${on ? 'on' : ''}">${v}</em>`; } $('btnMusicaJogo').classList.toggle('desligado', !musicaLigada); }
 function trocarGraficos() {
   VISAO2 = !VISAO2; try { localStorage.setItem('rs_graficos', VISAO2 ? 'novos' : 'antigos'); localStorage.removeItem('rs_fundo_leve'); } catch {}
-  if (VISAO2) V3.preparar(); textoGraficos(); if (J) { nitidezDaTela(); document.body.classList.toggle('hd', cimaHD()); atualizarHud(true); }
+  if (VISAO2) V3.preparar(); desenharOpcoes(); if (J) { nitidezDaTela(); document.body.classList.toggle('hd', cimaHD()); atualizarHud(true); }
 }
-$('btnGraf').onclick = $('btnGraf2').onclick = trocarGraficos; textoGraficos();
 function altitude() { const a = cimaHD() ? 66 : 34; if (C.CAM.ALT !== a) { C.configurar(W, H, { ALT: a }); nuv = null; } }
 function nitidezDaTela() {
   altitude();
@@ -584,7 +589,6 @@ function linhaPx(x0, y0, ang, len, cor) {
 }
 
 // ---------- tela de fundo dos menus (o mar passando) ----------
-const VIT = { semente: 4242, tema: 0, pedacos: new Map(), t0: performance.now() };
 
 // =====================================================================
 //                              PARTIDA
@@ -1225,13 +1229,13 @@ function desenharFenda(t, tempo) {   // plano B: só aparece se o cockpit 3D nã
     ctx.fillStyle = '#121a2e'; ctx.fillRect(px - wPan * 0.5, base - hB * 0.16, wPan, hB * 0.2);
     for (let l = 0; l < (n > 2 ? 3 : 5); l++) { ctx.fillStyle = ['#ff4a5a', '#3fff8a', '#ffd23a', '#36e7ff'][(l + i + Math.floor(tempo * 3)) % 4]; ctx.globalAlpha = 0.5 + 0.5 * ((l + Math.floor(tempo * 6)) % 2); ctx.fillRect(px - wPan * 0.4 + l * 9, base - hB * 0.1, 4, 2); }
     ctx.globalAlpha = 1;
-    if (n > 1) { ctx.fillStyle = fala_ ? '#ffd27a' : 'rgba(255,255,255,.55)'; ctx.font = '6px Silkscreen, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(pil[i].nome, px, base - 1); }
+    if (n > 1) { ctx.fillStyle = fala_ ? '#ffd27a' : 'rgba(255,255,255,.55)'; ctx.font = '700 6px Chakra, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(pil[i].nome, px, base - 1); }
   }
   // texto da fala (vai aparecendo); {p} = nome de quem falou antes
   const lista = fala[ch.chefe || 'fortaleza'] || [''], frase = (lista[j % lista.length] || '').replace('{p}', pil[(j + n - 1) % n].nome).replace('{a}', n > 1 ? ', amigos' : '');
   const txt = frase.slice(0, Math.max(0, Math.floor((aj + 0.1) * 40)));
   const escreve = (bx, by, bw) => {
-    ctx.fillStyle = '#14161c'; ctx.font = '7px Silkscreen, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillStyle = '#14161c'; ctx.font = '700 7px Chakra, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     const palavras = txt.split(' '); let linha = '', yy = by + 4;
     for (const w of palavras) { const tt = linha ? linha + ' ' + w : w; if (ctx.measureText(tt).width > bw - 8) { ctx.fillText(linha, bx + 4, yy); yy += 9; linha = w; } else linha = tt; }
     if (linha) ctx.fillText(linha, bx + 4, yy);
@@ -1351,8 +1355,8 @@ function quadro(agora) {
   // o próximo quadro é pedido ANTES: se algo der erro num quadro, o jogo segue em vez de congelar
   requestAnimationFrame(quadro);
   try {
-    if (J && (fase === 'jogo' || fase === 'fimjogo')) { if (!J.pausa) atualizar(dt); desenharJogo(dt); }
-    else desenharVitrine();
+    if (J && (fase === 'jogo' || fase === 'fimjogo')) { if (!J.pausa) atualizar(dt); if (CV3.lancando()) desenharConves(agora / 1000); else { if (!cvSome) esconderConves(); desenharJogo(dt); } }
+    else if (fase !== 'porta') { if (!CV3.falhou()) desenharConves(agora / 1000); }
     if (FPS) contarFps(agora);
   } catch (e) { console.error(e); try { ctx.restore(); ctx.globalAlpha = 1; } catch {} }
 }
@@ -1841,7 +1845,7 @@ function desenharJogo0(dt) {
   }
   ctx.globalAlpha = 1;
   // textos flutuantes
-  ctx.font = '8px Silkscreen, monospace'; ctx.textAlign = 'center';
+  ctx.font = '700 8px Chakra, monospace'; ctx.textAlign = 'center';
   for (const q of J.part) if (q.tipo === 'txt') { const [sx, sy] = cA > 0.5 ? [PS.telaEu()[0], PS.telaEu()[1] - 16 - (q.max - q.vida) * 18] : C.proj(q.x, q.y, ALT); ctx.globalAlpha = Math.min(1, q.vida * 2); ctx.fillStyle = '#000'; ctx.fillText(q.s, sx + 0.5, sy + 0.5); ctx.fillStyle = '#ffd27a'; ctx.fillText(q.s, sx, sy); }
   ctx.globalAlpha = 1;
   // o item do chefão flutuando até a nave
@@ -1855,7 +1859,7 @@ function desenharJogo0(dt) {
       ctx.font = '700 8px Chakra, monospace'; ctx.textAlign = 'center'; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.strokeStyle = '#16142a'; const nm = CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(); ctx.strokeText(nm, W / 2, y - 4); ctx.fillStyle = '#fbe3bf'; ctx.fillText(nm, W / 2, y - 4); ctx.restore();
     } else {
     const v = clamp(vidaDe(chefe) / chefe.hp, 0, 1); ctx.fillStyle = '#14161c'; ctx.fillRect(30, H - 7, W - 60, 4); ctx.fillStyle = '#e8344e'; ctx.fillRect(31, H - 6, (W - 62) * v, 2);
-    ctx.font = '8px Silkscreen, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2 + 0.5, H - 10.5); ctx.fillStyle = '#f3ead8'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2, H - 11); }
+    ctx.font = '700 8px Chakra, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2 + 0.5, H - 10.5); ctx.fillStyle = '#f3ead8'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2, H - 11); }
   }
   ctx.restore();
   desenharFenda(t, tempo); if (J.fin) balaoCorrida();
@@ -2047,25 +2051,27 @@ function desenharChefe(e, t, tempo) {
   if (Math.floor(tempo * 3) % 2) { ctx.fillStyle = '#ff3b6b'; ctx.fillRect(Math.round(e.x - 23), Math.round(e.y - 5), 2, 2); ctx.fillRect(Math.round(e.x + 22), Math.round(e.y - 5), 2, 2); }
 }
 
-// ---------- vitrine dos menus ----------
-function desenharVitrine() {
-  const tempo = (performance.now() - VIT.t0) / 1000;
-  const S = tempo * 30 + 200;
-  desenharChao(VIT, S, tempo);
-  const nuvs = nuvensDaCena(VIT, S);
-  NV.desenharSombras(ctx, nuvs, telaY, S);
-  if (SPR) {
-    const x = W / 2 + Math.sin(tempo * 0.7) * 50, y = H * 0.72 + Math.sin(tempo * 1.3) * 10;
-    const kv = meuKit();
-    ctx.globalAlpha = 0.2; noPlano(x + 7, y + 9, 0, () => { ctx.translate(x + 7, y + 9); ctx.scale(0.5, 0.5); ctx.translate(-(x + 7), -(y + 9)); desenhar(kv.sombra, x + 7, y + 9); }); ctx.globalAlpha = 1;
-    noPlano(x, y, C.CAM.ALT, () => {
-      const f = Math.floor(tempo * 20) % 2;
-      ctx.fillStyle = f ? '#ffb347' : '#fff08a'; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 9, 3, 2 + f);
-      if (!(kv.m3d && N3.desenhar(ctx, kv.m3d, x, y, 21.6 * (kv.tam3d || 1), { cor: kv.cor, cor2: kv.cor2, ...kv.vis, roll: Math.cos(tempo * 0.7) * 0.35, tempo, fy: FY }))) A.desenharAviao(ctx, kv, x, y, tempo);
-    });
-  }
-  ctx.imageSmoothingEnabled = true; NV.desenharNuvens(ctx, nuvs, telaY, S, null, H, -999, -999); ctx.imageSmoothingEnabled = false;
+// ---------- menus: o convés do porta-aviões em 3D (conves3d.js) ----------
+const cvC = $('conves'), cxC = cvC.getContext('2d'); let cvSome = 0, livreMenu = [0, .2, 1, .6];
+function esconderConves() { cvSome = 1; cvC.classList.add('sai'); }
+function quemNoConves() {   // eu primeiro, depois os amigos da sala
+  const eu = { look: PERFIL.look, kit: meuKit() }; if (!M.code || !['sala', 'fim'].includes(fase)) return [eu];
+  return [eu, ...ordemJogadores().filter(u => u !== rede.meuId()).map((u, i) => { const p = M.players[u] || {}, a = p.aviao || {}; return { look: p.look, kit: A.aviao(modeloReal(a.modelo, p.look), A.CORES_AVIAO[a.cor] ? a.cor : A.PADRAO_COR[(i + 1) % 4], a) }; })];
 }
+let tVestir = 0;
+function desenharConves(t) {
+  if (cvSome && !CV3.lancando()) { cvSome = 0; cvC.classList.remove('sai'); }
+  const d = Math.min(devicePixelRatio || 1, 2), cw = cvC.clientWidth, ch = cvC.clientHeight; if (!cw || document.hidden) return;
+  if (t - tVestir > .4 && !CV3.lancando()) { tVestir = t; CV3.vestir(quemNoConves()).catch(e => console.warn('convés', e)); }
+  // parte da tela sem interface: é onde a nave fica
+  if (t - medirMenu > .3 && telaAtual) { medirMenu = t; const f = document.querySelector('#' + telaAtual + ' .folha'); if (f) { const r = f.getBoundingClientRect(), mc = telaAtual === 'telaInicio' ? document.querySelector('.marca').getBoundingClientRect().bottom / ch : .10; livreMenu = r.width < cw * .7 ? [r.right / cw, .12, 1, .98] : [0, Math.min(mc, .34), 1, Math.max(.36, Math.min(1, r.top / ch + .035))]; } }
+  if (CV3.lancando()) livreMenu = [0, .2, 1, .8];
+  if (!CV3.pronta()) return; const w = Math.round(cw * d), h = Math.round(ch * d); if (cvC.width !== w || cvC.height !== h) { cvC.width = w; cvC.height = h; }
+  if (CV3.desenhar(cxC, w, h, performance.now() / 1000, fase, livreMenu) && !cvC.classList.contains('ok')) cvC.classList.add('ok');
+}
+function decolarDoConves() { if (!RECORTE && CV3.lancar()) { cvSome = 0; cvC.classList.remove('sai'); sn('op/subida_a', .9); } }
+for (const id of ['telaInicio', 'telaSala', 'telaFim']) $(id).addEventListener('click', e => { if (e.target.closest('button, a, input, .folha, .eu')) return; if (CV3.tocarEm(e.clientX / innerWidth, e.clientY / innerHeight)) som('item'); });
+addEventListener('pointerdown', () => { if (somLigado) SN.carregar(audio()); }, { once: true });
 
 // ---------- painel ----------
 const icones = {};
@@ -2090,8 +2096,7 @@ function atualizarHud(forcar) {
   if (ag < p.alaAte) efs.push(`<b class="ef al">ALAS ${Math.ceil((p.alaAte - ag) / 1000)}</b>`);
   if (ag < p.furiaAte) efs.push(`<b class="ef fu">FÚRIA ${Math.ceil((p.furiaAte - ag) / 1000)}</b>`);
   $('efeitos').innerHTML = efs.join('');
-  if (cimaHD()) { document.body.classList.add('hd'); $('arma').innerHTML = `${NOME_ARMA[p.arma]} ${[1, 2, 3, 4].map(i => `<u class="${i <= p.nivel ? 'on' : ''}"></u>`).join('')}`; }
-  else $('arma').textContent = `${NOME_ARMA[p.arma]} ${'▮'.repeat(p.nivel)}${'▯'.repeat(4 - p.nivel)}`;
+  document.body.classList.toggle('hd', cimaHD()); $('arma').innerHTML = `${NOME_ARMA[p.arma]} ${[1, 2, 3, 4].map(i => `<u class="${i <= p.nivel ? 'on' : ''}"></u>`).join('')}`;
   $('arma').style.color = A.ITENS[p.arma].claro;
   if (J.online) {
     for (const uid of J.ids) {
@@ -2130,8 +2135,9 @@ function terminar(vitoria) {
 }
 function desenharFim() {
   const etapa = J.etapa;
-  $('fimTitulo').textContent = J.vitoria ? 'MISSÃO CUMPRIDA!' : 'FIM DE JOGO';
-  $('fimSub').textContent = (J.vitoria ? 'A Nave-Mãe caiu e o clima da Terra voltou ao normal!' : `Chegou até a ${CP.rotulo(etapa, J.clima).toLowerCase()} (${A.TEMAS[J.tema].nome})`) + ` · +${(J.creditosRun || 0).toLocaleString('pt-BR')} créditos pro hangar`;
+  $('fimTitulo').textContent = J.vitoria ? 'Missão cumprida!' : 'Fim de jogo';
+  $('fimSub').textContent = (J.vitoria ? 'A Nave-Mãe caiu e o clima da Terra voltou ao normal!' : `Chegou até a ${CP.rotulo(etapa, J.clima).toLowerCase()} (${A.TEMAS[J.tema].nome})`);
+  $('fimCred').textContent = `+${(J.creditosRun || 0).toLocaleString('pt-BR')} créditos`; if (J.vitoria) CV3.comemorar();
   const linhas = [];
   for (const uid of J.ids) {
     const eu = uid === J.eu, r = eu ? J.p : (J.rem[uid] || {});
@@ -2234,7 +2240,7 @@ function desenharComeco() {   // aviso no menu e na sala de onde a partida vai c
 }
 const TESTE = rede.LOCAL && PARAMS.has('etapa') ? { etapa: +PARAMS.get('etapa'), clima: PARAMS.get('clima') === '1' } : null;   // ?local=1&etapa=5&clima=1
 function comecarSolo(treino) {
-  M.code = null;
+  M.code = null; decolarDoConves();
   novaPartida({ semente: Math.floor(Math.random() * 1e9), inicio: Date.now() + 3200, online: false, ...(TESTE || comeco()), ...(RECORTE ? { etapa: RECORTE.etapa } : PAISAGEM ? { etapa: 2 } : {}) });
   gastarPasse(); desenharComeco();
   if (!RECORTE && PAISAGEM == null && J.etapa === 1 && !J.clima && (treino || !jaFez('rs_treino'))) iniciarTreino(false);
@@ -2385,7 +2391,7 @@ function atualizouSala() {
   }
   if (meta.status === 'playing' && meta.rodada !== M.rodadaVista) {
     M.rodadaVista = meta.rodada;
-    if ((meta.ids || []).includes(rede.meuId())) { novaPartida({ semente: meta.semente, inicio: meta.inicio, online: true, ids: meta.ids, etapa: meta.etapa || 1, clima: !!meta.clima, tema: meta.tema ?? null }); return; }
+    if ((meta.ids || []).includes(rede.meuId())) { if (fase === 'sala' || fase === 'fim') decolarDoConves(); novaPartida({ semente: meta.semente, inicio: meta.inicio, online: true, ids: meta.ids, etapa: meta.etapa || 1, clima: !!meta.clima, tema: meta.tema ?? null }); return; }
   }
   if (J && J.online && meta.status === 'playing' && meta.rodada === M.rodadaVista && ((meta.etapa || 1) !== J.etapa || !!meta.clima !== !!J.clima) && !J.fim) comecarEtapa(meta.etapa, meta.inicio, !!meta.clima);
   if (J && J.online && !J.fim && meta.porta && meta.porta === J.etapa && !J.portaAberta && (fase === 'jogo' || fase === 'fimjogo')) abrirPorta('campanha');
@@ -2403,8 +2409,8 @@ function desenharSala() {
   $('listaJog').innerHTML = ids.map((id, i) => {
     const p = M.players[id];
     const av = p.aviao && A.CORES_AVIAO[p.aviao.cor] ? A.CORES_AVIAO[p.aviao.cor].o : A.CORES_AVIAO[A.PADRAO_COR[i % 4]].o;
-    return `<div class="jog" style="border-left-color:${av}"><div class="av">${bonecoSVG(p.look, 40) || '🙂'}</div><div class="nm">${esc(p.name)}${id === M.meta.host ? ' <small>comandante</small>' : ''}${id === rede.meuId() ? ' <small>você</small>' : ''}</div></div>`;
-  }).join('');
+    return `<div class="vaga" style="--c:${av}"><div class="av">${bonecoSVG(p.look, 46) || '🙂'}</div><b>${esc(p.name)}</b><small>${id === M.meta.host ? 'Comandante' : id === rede.meuId() ? 'Você' : 'Na pista'}</small></div>`;
+  }).join('') + '<div class="vaga livre"><div class="av">+</div><b>Vaga</b></div>'.repeat(Math.max(0, 4 - ids.length));
   $('btnComecar').hidden = !M.host; $('salaEspera').hidden = M.host;
   desenharComeco();
 }
@@ -2420,8 +2426,8 @@ async function comecarOnline() {
 function desenharEu() {
   desenharComeco();
   const svg = bonecoSVG(PERFIL.look, 56);
-  $('eu').innerHTML = PERFIL.tag ? `<div class="rosto">${svg || '🙂'}</div><div><b>${esc(PERFIL.tag)}</b><small>seu boneco · toque pra personalizar ✏️</small></div>` : '';
-  $('eu').hidden = !PERFIL.tag; $('nome').hidden = !!PERFIL.tag; $('btnBoneco').hidden = !!PERFIL.tag;
+  $('eu').innerHTML = PERFIL.tag ? `<div class="rosto">${svg || '🙂'}</div><div><b>${esc(PERFIL.tag)}</b><small>Personalizar boneco</small></div>` : '';
+  $('eu').hidden = !PERFIL.tag; $('nome').hidden = !!PERFIL.tag; $('btnBoneco').hidden = !!PERFIL.tag; $('quemSou').hidden = !!PERFIL.tag; $('hgSaldo').textContent = `${fmt(HG.cr)} créditos`;
 }
 async function personalizar() {
   let ed = null;
@@ -2646,18 +2652,19 @@ $('btnEntrar').onclick = () => entrar($('codigo').value);
 $('codigo').addEventListener('keydown', e => { if (e.key === 'Enter') entrar($('codigo').value); });
 $('btnComo').onclick = () => mostrar('telaComo');
 $('btnComoOk').onclick = () => mostrar('telaInicio');
-$('btnSom').onclick = () => { somLigado = !somLigado; if (!somLigado) SN.parar(AC, true); try { localStorage.setItem('rs_som', somLigado ? '1' : '0'); } catch {} $('btnSom').textContent = 'Efeitos: ' + (somLigado ? 'sim' : 'não'); };
-$('btnMusica').onclick = () => alternarMusica();
+function alternarSom() { somLigado = !somLigado; if (!somLigado) SN.parar(AC, true); try { localStorage.setItem('rs_som', somLigado ? '1' : '0'); } catch {} desenharOpcoes(); }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-op]'); if (b) ({ musica: alternarMusica, som: alternarSom, graf: trocarGraficos, lados: trocarLados })[b.dataset.op](); });
+$('btnOpc').onclick = () => mostrar('telaOpc'); $('btnOpcOk').onclick = () => mostrar('telaInicio');
 // trocar os botões de esquiva e bomba de lado (salvo no aparelho)
 function aplicarLados() {
   const t = localStorage.getItem('rs_lados') === 'trocado';
   document.body.classList.toggle('trocados', t);
-  $('btnLados').textContent = t ? 'Botões: bomba ◂ · esquiva ▸' : 'Botões: esquiva ◂ · bomba ▸';
+  desenharOpcoes();
 }
-$('btnLados').onclick = () => { try { localStorage.setItem('rs_lados', localStorage.getItem('rs_lados') === 'trocado' ? 'normal' : 'trocado'); } catch {} aplicarLados(); };
+function trocarLados() { try { localStorage.setItem('rs_lados', localStorage.getItem('rs_lados') === 'trocado' ? 'normal' : 'trocado'); } catch {} aplicarLados(); }
 aplicarLados();
 $('btnMusicaJogo').onclick = () => alternarMusica();
-$('btnCopiar').onclick = async () => { try { await navigator.clipboard.writeText(`Bora voar no Rasante! Sala ${M.code}: ${linkSala(M.code)}`); toast('Convite copiado!'); } catch { toast(linkSala(M.code), 4000); } };
+$('btnCopiar').onclick = async () => { if (TOQUE && navigator.share) { try { await navigator.share({ text: `Bora voar no Rasante! Sala ${M.code}: ${linkSala(M.code)}` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } } try { await navigator.clipboard.writeText(`Bora voar no Rasante! Sala ${M.code}: ${linkSala(M.code)}`); toast('Convite copiado!'); } catch { toast(linkSala(M.code), 4000); } };
 $('btnComecar').onclick = () => { audio(); comecarOnline().catch(e => toast('Não deu: ' + (e.message || e))); };
 $('btnSairSala').onclick = () => sairSala();
 for (const id of ['comecoSolo', 'comecoSala']) $(id).onclick = e => { if (e.target.closest('[data-tirar]')) { COMECO = null; desenharComeco(); } };
@@ -2666,10 +2673,7 @@ $('btnFimSair').onclick = () => { if (M.code) sairSala(); else { J = null; fase 
 
 async function iniciar() {
   SPR = A.suavizarTudo({ jatos: A.jatos(), ini: A.inimigos(), tiros: A.tiros(), itens: A.itens(), exp: A.explosoes(), cratera: A.cratera() });
-  const jt = document.querySelector('.jatinho').getContext('2d'); jt.imageSmoothingEnabled = false; jt.drawImage(SPR.jatos[0].img, 1, 0, A.LW(SPR.jatos[0].img), A.LH(SPR.jatos[0].img));
-  $('btnSom').textContent = 'Efeitos: ' + (somLigado ? 'sim' : 'não');
-  $('btnMusica').textContent = 'Música: ' + (musicaLigada ? 'sim' : 'não');
-  $('btnMusicaJogo').classList.toggle('desligado', !musicaLigada);
+  desenharOpcoes();
   try { $('nome').value = localStorage.getItem('rs-nome') || ''; } catch {}
   ajustar();
   mostrar('telaInicio');
@@ -2689,7 +2693,7 @@ async function iniciar() {
 iniciar();
 
 // pra testes automáticos
-window.__rs = { get faixa() { return faixa; }, V3, andarBala, CB, get BONUS() { return BONUS; }, esquivar, get HG() { return HG; }, abrirPorta, CP, FN, get FO() { return BONUS; }, contar, comecarEtapa, get COMECO() { return COMECO; }, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
+window.__rs = { get faixa() { return faixa; }, V3, andarBala, CB, get BONUS() { return BONUS; }, esquivar, get HG() { return HG; }, abrirPorta, CP, FN, get FO() { return BONUS; }, contar, comecarEtapa, get COMECO() { return COMECO; }, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, terminar, CV3, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
 if (RECORTE) {
   setTimeout(() => toast('RECORTE DE TESTE: toque em Decolar · perseguição ' + (RECORTE.tema === 1 ? 'no cânion' : RECORTE.tema === 2 ? 'no fiorde' : 'na cidade'), 7000), 1500);
   // diagnóstico no canto: versão e se o 3D ligou (se falhar, mostra o motivo)

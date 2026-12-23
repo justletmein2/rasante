@@ -213,3 +213,10 @@
   Câmera por aba em `VISTAS`; `manobra` mostra a manobra na nave; `rastro` desenha o rastro. Sem 3D, cai na cena antiga em pixel (`porta.js`).
 - Interface no jogo.js ("porta-aviões"): abas com ícone, subabas (`SUBS`), vitrine em quadradinhos (`cartao`), ficha embaixo (`desenharFicha`). Tocar num item EXPERIMENTA na nave/cockpit antes de comprar (`PORTA.sel`, `kitVendo`); se já é dele, equipa na hora.
 - Desenhos das abas, melhorias, manobras e amostras: `public/js/icones.js`. Emblemas agora são desenhados em alta (`desenharEmblema`, nave3d.js) e a pintura Chamas foi refeita.
+
+## Tela inicial, sala, fim de jogo e interface (23/12/2026, pedido do Lucas)
+
+- `public/js/conves3d.js`: convés do porta-aviões no pôr do sol (renderizador do cockpit via `CB.base()`), desenhado no canvas `#conves` atrás das telas `.conv` (início, opções, como jogar, sala, fim). Na sala os amigos estacionam as naves
+  (`VAGAS`); ao jogar, todos decolam (`lancar()`, 1,55 s por cima do começo da contagem, não atrasa a partida). O enquadramento segue a área sem interface (`livreMenu` no jogo.js). Sem 3D, fica só o degradê do céu.
+- Interface toda no mesmo estilo do hangar: variáveis de cor no `:root` do style.css, fonte Chakra, botões `.btn` com pontas em diagonal, `.folha` = bloco de botões embaixo (vira coluna à esquerda em tela larga/deitada).
+- Opções (música, efeitos, gráficos, lado dos botões): qualquer botão com `data-op` (menu e pause), textos em `OPCOES`. O contador de bombas fica só no botão B.
