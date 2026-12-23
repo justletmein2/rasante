@@ -1134,7 +1134,7 @@ export function desenhar(ctx, S, alpha) {
 export const telaEu = () => ultTela; export const noMar = () => mar();
 // placa piscando quando um arco de pedra está chegando: SOBE (ponte baixa) ou DESCE (arco alto)
 function avisoArco(ctx, S, alpha) {
-  if (!MAPA || !MAPA.obst || !E || S.k < 0.9 || facil()) return;   // a 1ª perseguição não tem nenhum texto
+  if (!MAPA || !MAPA.obst || !E || S.k < 0.9) return;
   const o = MAPA.obst.find(q => q.s > s0 - 2); if (!o) return;
   const falta = (o.s - s0) / velAtual(); if (falta > 1.7 || falta < -0.05) return;
   const sobe = o.tipo === 'baixo', ok = sobe ? S.eu.h >= CA.ARCO.H_LIMITE : S.eu.h <= -CA.ARCO.H_LIMITE;
