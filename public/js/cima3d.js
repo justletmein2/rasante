@@ -154,7 +154,7 @@ const fechar = m => { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) 
 // ---------- montar a paisagem ----------
 let D = null;   // { tema, semente }
 function montar(d) {
-  for (const o of lixo) try { o.dispose(); } catch {} lixo = []; trechos.clear(); carimbos = {}; naves.clear(); chefes.clear(); tintas = []; sFeito = ''; D = d; cena = new T.Scene(); pal = PAIS[d.tema] || PAIS[0];
+  for (const o of lixo) try { o.dispose(); } catch {} lixo = []; trechos.clear(); obra = null; carimbos = {}; naves.clear(); chefes.clear(); tintas = []; sFeito = ''; D = d; cena = new T.Scene(); pal = PAIS[d.tema] || PAIS[0];
   if (!tmp.m) Object.assign(tmp, { m: new T.Matrix4(), p: new T.Vector3(), q: new T.Quaternion(), s: new T.Vector3(), e: new T.Euler(), c: new T.Color(), v: new T.Vector3() });
   P = palco(T, cena, 0, minha, pal.luz); U = P.U; const S = P.sol.shadow; S.mapSize.set(2048, 2048); Object.assign(S.camera, { left: -265, right: 265, top: 265, bottom: -265, near: 10, far: 700 }); S.camera.updateProjectionMatrix(); S.bias = -0.0006; S.normalBias = 0.5;
   const v3 = h => ({ value: new T.Vector3(...cor(h)) }), ex = { uNoite: { value: pal.noite ? 1 : 0 }, uLava: { value: pal.lava ? 1 : 0 }, uCam: { value: new T.Vector2(0, 600) }, uEu: { value: new T.Vector3(0, 0, 999) }, uAlfa: { value: 1 } }; U.uCam = ex.uCam; U.uEu = ex.uEu;
@@ -180,16 +180,17 @@ const CIMA = [0, 1, 0];
 export function alturaEm(ped, u, j) { if (esp) return 0;   // altura do tampo num ponto do pedaço (pra pôr tanque, palmeira...)
   if (!ped.hs) return 0; const h = ped.hs[(Math.round(j) + 1) * ped.GW + Math.round(u) + M + 1], L = limiares(); let b = -1; for (let i = 0; i < L.length; i++) if (h >= L[i]) b = i; return b < 0 ? 0 : (PAIS[D.tema].faixas[b] || [0])[0];
 }
-function montarTrecho(k, ped) {
+// aos pedacinhos (yield), pra não travar um quadro inteiro: quem chama decide quanto fazer por vez
+function* montarTrecho(k, ped) {
   const g = new T.Group(), L = limiares(), F = pal.faixas, NX = (W + 2 * M) / ST, NZ = CH / ST, h = (a, b) => ped.hs[(CH - b * ST + 1) * ped.GW + a * ST + 1], sem = D.semente, R = Buf();
   const grad = (u, w) => { const i = cl(Math.round(u + M), 1, W + 2 * M - 1), j = cl(Math.round(ped.wy0 - w), 1, CH - 1), f = (x, y) => ped.hs[(y + 1) * ped.GW + x + 1]; return [(f(i + 1, j) - f(i - 1, j)) / 2, (f(i, j - 1) - f(i, j + 1)) / 2]; };
   const pt = (a, b) => [a * ST - M, k * CH + b * ST];
-  F.forEach((f, q) => {
+  for (let q = 0; q < F.length; q++) { const f = F[q];
     const thr = L[q], prox = L[q + 1] || 9, y0 = q ? F[q - 1][0] - 0.5 : -1.6, [yb, tT, c0, c1, tP, p0, p1] = f, cT = [cor(c0), cor(c1)], cP = [cor(p0), cor(p1)], alt = yb - y0;
     const yT = (u, w, hv) => yb + (tT === ASFALTO ? 0 : und(u, w) * (q ? 0.8 : 0.35) + Math.min(1, Math.max(0, (hv - thr) / (prox - thr))) * (q ? 0.9 : 0.6));
     // borda: cada ponto do contorno tem sempre os mesmos deslocamentos (senão abriria buraco entre um pedaço e outro)
     const borda = (u, w) => { const [gx, gw] = grad(u, w), l = Math.hypot(gx, gw) || 1, ox = -gx / l, ow = -gw / l, r = z => hh(Math.round(u * 8), Math.round(w * 8), z + q * 7), yt = yT(u, w, thr), X = u - W / 2, Z = -w, P_ = (o, y) => [X + ox * o, y, Z - ow * o]; const inc = tP === AREIA ? 2.4 : 0.20; return { fora: [ox, 0.12, -ow], A: P_(0, yt), B: P_(0.42, yt - Math.min(0.55, alt * 0.2)), C: P_(alt * inc * (0.35 + r(1) * 0.7) + 0.4, y0 + alt * (0.38 + r(2) * 0.26)), E: P_(alt * inc * 1.15 + 0.6 + r(3) * 0.9, y0) }; };
-    for (let b = 0; b < NZ; b++) for (let a = 0; a < NX; a++) {
+    for (let b = 0; b < NZ; b++) { if (b % 4 === 0) yield; for (let a = 0; a < NX; a++) {
       const co = [[a, b], [a + 1, b], [a + 1, b + 1], [a, b + 1]], hv = co.map(([i, j]) => h(i, j)), den = hv.map(v => v >= thr); if (!den.some(Boolean) || hv.every(v => v >= prox + 0.004)) continue;
       const poli = []; for (let i = 0; i < 4; i++) { const i2 = (i + 1) % 4, A_ = pt(...co[i]), B_ = pt(...co[i2]); if (den[i]) poli.push({ u: A_[0], w: A_[1], h: hv[i] }); if (den[i] !== den[i2]) { const s = (thr - hv[i]) / (hv[i2] - hv[i]); poli.push({ u: mix(A_[0], B_[0], s), w: mix(A_[1], B_[1], s), h: thr, corte: den[i] ? 1 : 2 }); } }
       const V = poli.map(o => [o.u - W / 2, yT(o.u, o.w, o.h), -o.w]), ao = poli.map(o => q < F.length - 1 ? mix(0.55, 1, ss(0, 0.014, prox - o.h)) : 1), id = hh(k * 64 + b, a, 5 + q);
@@ -197,11 +198,11 @@ function montarTrecho(k, ped) {
       for (let i = 0; i < poli.length; i++) if (poli[i].corte === 1) { let j = (i + 1) % poli.length; if (poli[j].corte !== 2) continue; const p = borda(poli[i].u, poli[i].w), s = borda(poli[j].u, poli[j].w), v = hh(k * 64 + b, a, 21 + q), v2 = hh(k * 64 + b, a, 22 + q), cl_ = tT === GRAMA ? mixC(cT[1], [1, 0.95, 0.6], 0.12) : mixC(cT[1], [1, 1, 1], 0.10), cA = mixC(cP[0], cP[1], v), cB = mixC(cP[0], cP[1], v2), fo = p.fora;
         R.tri(p.A, p.B, s.B, cl_, tT === ASFALTO ? 12 : tT, [1, 1, 1], v, 1, fo); R.tri(p.A, s.B, s.A, cl_, tT === ASFALTO ? 12 : tT, [1, 1, 1], v, 1, fo);
         R.tri(p.B, p.C, s.C, cA, tP, [1, 0.86, 0.86], v, 0, fo); R.tri(p.B, s.C, s.B, cB, tP, [1, 0.86, 1], v2, 0, fo); R.tri(p.C, p.E, s.E, cB, tP, [0.84, 0.42, 0.42], v2, 0, fo); R.tri(p.C, s.E, s.C, cA, tP, [0.84, 0.42, 0.84], v, 0, fo); }
-    }
-  });
-  if (R.p.length) g.add(R.malha(matMapa));
+    } }
+  }
+  yield; if (R.p.length) g.add(R.malha(matMapa));
   // água (ou lava): só onde existe, com a distância até a margem em cada ponto
-  { const pos = [], mar = [], nor = [], mz = L[0], dist = (a, b) => { const hv = h(a, b), [u, w] = pt(a, b), [gx, gw] = grad(u, w); return cl((mz - hv) / Math.max(Math.hypot(gx, gw), 0.0022), -3, 34); }; for (let b = 0; b < NZ; b++) for (let a = 0; a < NX; a++) { const c = [[a, b], [a + 1, b], [a + 1, b + 1], [a, b + 1]]; if (c.every(([i, j]) => h(i, j) > mz + 0.012)) continue; const v = c.map(([i, j]) => { const [u, w] = pt(i, j); return [u - W / 2, 0, -w, dist(i, j)]; }); for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(v[i][0], v[i][1], v[i][2]); mar.push(v[i][3]); nor.push(0, 1, 0); } } if (pos.length) { const G = new T.BufferGeometry(); G.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); G.setAttribute('mar', new T.Float32BufferAttribute(mar, 1)); G.computeBoundingSphere(); const m = new T.Mesh(G, matAgua); m.receiveShadow = true; g.add(m); } }
+  { const pos = [], mar = [], nor = [], mz = L[0], dist = (a, b) => { const hv = h(a, b), [u, w] = pt(a, b), [gx, gw] = grad(u, w); return cl((mz - hv) / Math.max(Math.hypot(gx, gw), 0.0022), -3, 34); }; for (let b = 0; b < NZ; b++) { if (b % 6 === 0) yield; for (let a = 0; a < NX; a++) { const c = [[a, b], [a + 1, b], [a + 1, b + 1], [a, b + 1]]; if (c.every(([i, j]) => h(i, j) > mz + 0.012)) continue; const v = c.map(([i, j]) => { const [u, w] = pt(i, j); return [u - W / 2, 0, -w, dist(i, j)]; }); for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(v[i][0], v[i][1], v[i][2]); mar.push(v[i][3]); nor.push(0, 1, 0); } } } if (pos.length) { const G = new T.BufferGeometry(); G.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); G.setAttribute('mar', new T.Float32BufferAttribute(mar, 1)); G.computeBoundingSphere(); const m = new T.Mesh(G, matAgua); m.receiveShadow = true; g.add(m); } }
   const O = enfeitar(k, ped); if (O.lajes.p.length) g.add(O.lajes.malha(matMapa)); if (O.pocas) g.add(pocasDe(O.pocas)); cena.add(g); return { g, O: O.lista, luzes: O.luzes, vias: O.vias || [] };
 }
 // objetos: os do jogo (palmeira, pilar, prédio...) nos mesmos lugares, e enfeites a mais que não mudam nenhuma regra
@@ -253,25 +254,29 @@ function destroco(q, F) {
   const c = cor(CORPO[q.tipo] || '#555566'); for (let i = 0; i < (q.tipo === 'bomb' ? 9 : 5); i++) { const d2 = dur * (0.72 + h(130 + i) * 0.5); if (q.id > d2) continue; const a = h(140 + i) * 6.283, f = 16 + h(150 + i) * 34, [px, py] = em(q.id, Math.cos(a) * f, Math.sin(a) * f), w = q.id / d2, r = LARG[q.tipo] * (0.045 + h(160 + i) * 0.05), g = 1.7 - w * 0.9; por(puffs, px - W / 2, mix(ALT, 1, Math.pow(w, 1.7)), zDe(py), q.id * (5 + h(170 + i) * 6), q.id * 4 * giro + i, q.id * (3 + h(180 + i) * 5), r * 1.7, r * 0.28, r * 0.8, c[0] * g + 0.05, c[1] * g + 0.05, c[2] * g + 0.05); if (i % 2 === 0) for (let j = 1; j < 6; j++) { const a2 = q.id - j * 0.05; if (a2 < 0) break; const [qx, qy] = em(a2, Math.cos(a) * f, Math.sin(a) * f); por(puffs, qx - W / 2, mix(ALT, 1, Math.pow(a2 / d2, 1.7)), zDe(qy), i, j, 0, r * (0.5 - j * 0.06), undefined, undefined, ...rampa(0.15 + j * 0.16, 0.5)); } }
 }
 // metade da largura do chão que aparece na linha y do plano
-let sCar = -1e9; const meiaLarg = y => { const p = C.params(), Yf = p.Y0 + (p.yRef - y); return (Yf * p.sa + (C.CAM.ALT + p.hp) * p.ca) / p.F * W / 2; };
+let sCar = -1e9, chaoAnt = -1, obra = null; const meiaLarg = y => { const p = C.params(), Yf = p.Y0 + (p.yRef - y); return (Yf * p.sa + (C.CAM.ALT + p.hp) * p.ca) / p.F * W / 2; };
 // E: { tema, semente, S, tempo, dt, pedaco(k), voando[], chao[], naves[], partesChefe[], exps[], crateras[], nuvens[], eu:{x,y,vivo}, misseis[] }
 export function desenhar(ctx, E, alpha = 1) {
   if (!pronta()) return false; const p = C.params(); W = p.W; H = p.H;
-  const ag = performance.now(), dm = ag - tAnt; tAnt = ag; if (!travada && dm < 250) { ms += (dm - ms) * 0.06; if (ms > 27) { if (!tRuim) tRuim = ag; else if (ag - tRuim > 1200 && qual > 0.6) { qual = qual > 0.9 ? 0.8 : 0.6; tRuim = 0; ms = 20; } } else tRuim = 0; }
+  const ag = performance.now(), dm = ag - tAnt; tAnt = ag; if (!travada && dm < 250) { ms += (dm - ms) * 0.06; if (ms > (qual > 0.6 ? 27 : 34)) { if (!tRuim) tRuim = ag; else if (ag - tRuim > 1200 && qual > 0.5) { qual = qual > 0.9 ? 0.8 : qual > 0.7 ? 0.6 : 0.48; tRuim = 0; ms = 20; } } else tRuim = 0; }
   const ch = E.tema + '/' + E.semente; if (ch !== chave) { montar({ tema: E.tema, semente: E.semente }); chave = ch; }
   const rw = Math.round(W * nitidez * qual), rh = Math.round(H * nitidez * qual); if (ren.domElement.width !== rw || ren.domElement.height !== rh) ren.setSize(rw, rh, false);
   const S = E.S, Zc = -S - H, zDe = y => y + Zc, topo = C.linhaDoChao(0)[0], ALT = C.CAM.ALT, t = E.tempo;
   // câmera igual à do jogo
   cam.fov = C.CAM.fov; cam.aspect = W / H; cam.position.set(0, ALT + p.hp, zDe(p.yRef + p.Y0)); cam.up.set(0, 1, 0); cam.lookAt(0, cam.position.y - p.ca * 100, cam.position.z - p.sa * 100); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   U.uCam.value.set(zDe(H * 0.35), H * 0.35 - topo + 40); U.uT.value = t % 1000; U.uEu.value.set(E.eu.x - W / 2, ALT, zDe(E.eu.y));
-  { const zc = zDe((H + topo) / 2 + 6), px = 530 / 2048, d = P.dir, B = tmp.v.clone().crossVectors(CIMAv(), d).normalize(), A_ = tmp.v.clone().crossVectors(d, B), q = tmp.v.clone().set(0, 8, zc), a = q.dot(B), b = q.dot(A_), c = q.dot(d); q.copy(B).multiplyScalar(Math.round(a / px) * px).addScaledVector(A_, Math.round(b / px) * px).addScaledVector(d, c); P.sol.target.position.copy(q); P.sol.position.copy(q).addScaledVector(d, 330); }
+  const mirarSol = () => { const zc = zDe((H + topo) / 2 - 7), px = 530 / 2048, d = P.dir, B = tmp.v.clone().crossVectors(CIMAv(), d).normalize(), A_ = tmp.v.clone().crossVectors(d, B), q = tmp.v.clone().set(0, 8, zc), a = q.dot(B), b = q.dot(A_), c = q.dot(d); q.copy(B).multiplyScalar(Math.round(a / px) * px).addScaledVector(A_, Math.round(b / px) * px).addScaledVector(d, c); P.sol.target.position.copy(q); P.sol.position.copy(q).addScaledVector(d, 330); P.sol.updateMatrixWorld(); P.sol.target.updateMatrixWorld(); };
   // trechos do mapa
-  const k0 = Math.floor((S - 24) / CH), k1 = Math.floor((S + H - topo + 14) / CH); let mudou = false, feitos = 0;
-  for (let k = k0; k <= k1 + 1; k++) if (!esp && !trechos.has(k)) { if (k > k1 - 1 && feitos) continue; trechos.set(k, montarTrecho(k, E.pedaco(k))); mudou = true; feitos++; }
+  const k0 = Math.floor((S - 24) / CH), k1 = Math.floor((S + H - topo + 14) / CH); let mudou = false, feitos = 0, refaz = false;
+  // o que já aparece tem que estar pronto agora; o próximo lá de cima vai sendo montado aos poucos (uns 2,5 ms por quadro)
+  if (!esp) for (let k = k0; k <= k1 + 1; k++) if (!trechos.has(k)) {
+    if (!obra || obra.k !== k) obra = { k, g: montarTrecho(k, E.pedaco(k)) }; const lim = k <= k1 ? 1e9 : 2.5, i0 = performance.now(); let q; do q = obra.g.next(); while (!q.done && performance.now() - i0 < lim);
+    if (!q.done) break; trechos.set(k, q.value); obra = null; mudou = true; if (k > k1) break; }
+  if (!esp && !obra) A.adiantar(k1 + 2, E.semente, E.tema, W, CH, M, 4);
   for (const [k, q] of trechos) if (k < k0 || k > k1 + 3) { cena.remove(q.g); q.g.traverse(o => o.geometry && o.geometry.dispose()); trechos.delete(k); mudou = true; }
-  if (mudou || Math.abs(S - sCar) > 26) { sCar = S;
+  if (mudou || Math.abs(S - sCar) > 26) { sCar = S; refaz = true;
     const usados = new Set(); for (const n in carimbos) if (!carimbos[n].userData.vivo) zerar(carimbos[n]);
-    for (const [, q] of trechos) for (const o of q.O) { const yv = o[3] - Zc; if (yv > H + 22 || Math.abs(o[1]) > 14 + meiaLarg(Math.max(topo, yv - 30))) continue; const m = carimbo(o[0], 'corpo', /^mata|^arbusto|^palmeira/.test(o[0]) ? 700 : 260); if (m) { por(m, o[1], o[2], o[3], 0, o[4], 0, o[5], o[6], o[5], o[7], o[7], o[7]); usados.add(m); } }
+    for (const [, q] of trechos) for (const o of q.O) { const yv = o[3] - Zc; if (yv > H + 22 || yv < topo - 62 || Math.abs(o[1]) > 14 + meiaLarg(Math.max(topo, yv - 30))) continue; const m = carimbo(o[0], 'corpo', /^mata|^arbusto|^palmeira/.test(o[0]) ? 700 : 260); if (m) { por(m, o[1], o[2], o[3], 0, o[4], 0, o[5], o[6], o[5], o[7], o[7], o[7]); usados.add(m); } }
     for (const n in carimbos) if (!carimbos[n].userData.vivo) fechar(carimbos[n]);
   }
   // ---- o que se mexe ----
@@ -313,7 +318,8 @@ export function desenhar(ctx, E, alpha = 1) {
     if (q.parte !== 'gomo') { mancha(q.x, q.y, larg * 0.42); U.uChefe.value.set(q.x - W / 2, ALT - 4, zDe(q.y), 70); U.uChefeCor.value.set(...CORCH[q.parte]).multiplyScalar(0.4); } else mancha(q.x, q.y, 6); }
   for (const n in carimbos) if (carimbos[n].userData.vivo) fechar(carimbos[n]); [matSombra, brilhos, puffs].forEach(fechar);
 
-  nQ++; ren.shadowMap.autoUpdate = false; ren.shadowMap.needsUpdate = qual === 1 || nQ % 2 === 0; ren.render(cena, cam);
+  // a sombra do cenário fica parada no mundo: só refaz quando a lista de objetos muda (a cada ~1 s) ou quando algo do chão aparece, anda ou some
+  nQ++; let cs = E.chao.length; for (const g of E.chao) cs += g.tipo === 'barco' ? Math.round(g.x / 3) : 0; ren.shadowMap.autoUpdate = false; ren.shadowMap.needsUpdate = refaz || cs !== chaoAnt || nQ < 4; chaoAnt = cs; if (ren.shadowMap.needsUpdate) mirarSol(); ren.render(cena, cam);
   ctx.save(); ctx.globalAlpha *= alpha; ctx.imageSmoothingEnabled = true; ctx.drawImage(ren.domElement, 0, 0, W, H);
   // chamas dos motores das naves do time
   const v = tmp.v, tela = (o, x, y, z) => { v.set(x, y, z); o.localToWorld(v); return C.proj(v.x + W / 2, v.z - Zc, v.y); };

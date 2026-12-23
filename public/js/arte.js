@@ -578,12 +578,18 @@ function cidadeHD(u, v, s) {
 // pedaço de chão em alta: (W + 2M) x CH no plano, desenhado Q vezes maior. x do canvas = (x do plano + M) * Q
 export const alturaDoChao = altura;
 export const sorteio = hash2;
+// calcula as alturas do próximo pedaço umas linhas por quadro (é a parte pesada de gerarPedacoHD)
+let ADI = null;
+export function adiantar(k, semente, tema, W, CH, M, linhas) {
+  const ch = [k, semente, tema, W].join(), GW = W + 2 * M + 3, GH = CH + 3; if (!ADI || ADI.ch !== ch) ADI = { ch, hs: new Float32Array(GW * GH), j: 0 }; const wy0 = (k + 1) * CH;
+  for (let n = 0; n < linhas && ADI.j < GH; n++, ADI.j++) for (let i = 0; i < GW; i++) ADI.hs[ADI.j * GW + i] = altura(tema, i - 1 - M, wy0 - (ADI.j - 1), semente, W);
+}
 export function gerarPedacoHD(k, semente, tema, W, CH, M, Q, soDados = false) {
   const T = TEMAS_RGB[tema];
   const LW = W + 2 * M, GW = LW + 3, GH = CH + 3;
   const wy0 = (k + 1) * CH;
-  const hs = new Float32Array(GW * GH);
-  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) hs[j * GW + i] = altura(tema, i - 1 - M, wy0 - (j - 1), semente, W);
+  const pr = ADI && ADI.ch === [k, semente, tema, W].join() ? ADI : null, hs = pr ? pr.hs : new Float32Array(GW * GH); if (pr) ADI = null;
+  for (let j = pr ? pr.j : 0; j < GH; j++) for (let i = 0; i < GW; i++) hs[j * GW + i] = altura(tema, i - 1 - M, wy0 - (j - 1), semente, W);
   const H_ = (fx, fy) => { // bilinear no grid (fx, fy em unidades do plano, a partir do canto do pedaço)
     const gx = fx + 1, gy = fy + 1, ix = Math.floor(gx), iy = Math.floor(gy), tx = gx - ix, ty = gy - iy, b = iy * GW + ix;
     return (hs[b] * (1 - tx) + hs[b + 1] * tx) * (1 - ty) + (hs[b + GW] * (1 - tx) + hs[b + GW + 1] * tx) * ty;

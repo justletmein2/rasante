@@ -204,3 +204,5 @@
   (feitos por `fonte/sons/opcoes.py`). Motor de fundo muda com a nave (`MOTOR`): A no jato, Nave B e morcego (pedido dele); B no disco; D no monomotor; drone = B mais agudo e foguete = C (escolha minha, ele deixou "etc").
 - VENTO na perseguição (pedido do Lucas 22/12): `rajadas` no perseguicao.js avisa `cb.vento` em cada curva (cidade, cânion e fiorde; mais forte colado na parede) e em cada arco; toca `op/esquina_1..3` (`ventoDaParede`, jogo.js), vindo do lado de dentro da curva.
 - AVISO da esquiva: `op/pronta` toca quando a manobra recarrega (não toca nas cenas). Na entrada, quem joga sozinho fala uma 2ª frase (`LEMBRETE`, +1,5 s = `SOLO2` no cabine.js); em grupo o lembrete é a fala do 2º piloto.
+- DESEMPENHO da vista de cima (22/12/2026, o celular do Lucas engasgava): sombra só refeita quando a lista de objetos muda (`refaz`/`chaoAnt`), objetos fora do alto da tela cortados, modelos enxugados no `empacotar.py` (`ALVO`),
+  pedaço novo do mapa montado aos poucos (`montarTrecho` é gerador; `A.adiantar` calcula as alturas antes), qualidade desce sozinha até 0,48 (nunca troca pro antigo). Medir com triângulos e JS por quadro, não com FPS daqui.
