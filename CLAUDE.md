@@ -224,3 +224,6 @@
   na lista. Agora `chaoY` devolve 0 fora da tela e as crateras que passaram são apagadas. Teste da fase inteira: medir JS por quadro derrubando os canhões do chão.
 - EMBALO nas esquinas da cidade (23/12/2026, pedido do Lucas: não parecer trilho): `EMBALO`/`TR.DR` no cidade3d.js (o caminho inteiro abre pra fora na esquina fechada; tiros, chefão e batidas junto, então a dificuldade não muda)
   e `DERRAPA` no perseguicao.js (câmera escapa pra fora, olha pra dentro e deita ~10°). As naves agora deitam pro lado de DENTRO da curva em todas as perseguições (antes deitavam pra fora, era erro de sinal).
+- SAÍDA DA PERSEGUIÇÃO (23/12/2026, pedido do Lucas): fuga (o chefão não cabe no vão: Fortaleza/Tufão/Serpente passam por cima, a Nave-Mãe dá um salto quântico, e descem do outro lado) -> aperto -> alívio (fala) -> foguete (a nave dispara
+  pra cima, vista de fora) -> subida (GoPro, com o chefão furando as nuvens atrás). Durações: `FUGA`, `APERTO`, `FALA2`, `FOGUETE`, `SUBIDA` no cabine.js. Total 14,65 s sozinho. O mundo dessas cenas é de verdade: `public/js/massa3d.js`
+  (cidade, mesas de rocha ou gelo numa malha só) + chão no shader (`GLSL_CHAO`). Ver solto: `estudo/cabine.html?tema=3&chefe=tufao&p=gato&nave=naveb`. Teste dentro do jogo: relógio parado (`__trava`/`__passo`) em /tmp/jsai.py.

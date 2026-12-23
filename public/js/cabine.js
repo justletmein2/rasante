@@ -1,17 +1,19 @@
 // Cenas do cockpit (pedido do Lucas, "câmera do Top Gun Maverick"): a câmera fica presa no painel, olhando pro piloto, e o MUNDO é que gira atrás dele.
-// Entrada da perseguição: fala -> gira, manobra e mergulha. Saída: passagem apertada (câmera de fora) -> fala -> câmera de GoPro na asa subindo até as nuvens.
+// Entrada da perseguição: fala -> gira, manobra e mergulha. Saída: o chefão escapa por cima (ou num salto quântico) -> passagem apertada (câmera de fora) -> fala
+// -> a nave dispara pra cima, vista de fora -> câmera de GoPro na asa subindo até as nuvens, com o chefão furando as nuvens atrás.
 // O fundo é um desenho só, borrado de propósito (um shader de tela cheia que calcula céu, nuvens, chão e paredes a partir da altitude e da inclinação): leve pro celular.
 // Tudo é conta em cima do tempo da cena; só os penduricalhos e o balanço da cabeça são física de verdade, quadro a quadro.
 import * as N3 from './nave3d.js';
 import { palco, Malha, cor, mix, mixC, cl, ss, hh, ROCHA, MACIO, GELO } from './art3d.js';
+import { criarMassa, GLSL_CHAO } from './massa3d.js';
 import { criarBoneco, carregarBoneco, doLook } from './boneco3d.js';
 
 const DIR = new URL('../modelos/pilotos/', import.meta.url).href, arq = {}, ler = n => arq[n] || (arq[n] = carregarBoneco(DIR + n + '.json'));
 // ---------- duração das cenas (s). n = quantos pilotos falam ----------
-export const POR_FALA = 1.3, FALA1 = 2.1, MANOBRA = 2.7, APERTO = 3.3, FALA2 = 3.3, SUBIDA = 3.5;
+export const POR_FALA = 1.3, FALA1 = 2.1, MANOBRA = 2.7, APERTO = 3.3, FALA2 = 3.3, SUBIDA = 3.5, FUGA = 3.1, FOGUETE = 1.45;
 export const SOLO2 = 1.5;   // sozinho, o piloto fala uma segunda frase (o lembrete da esquiva)
 const exE = n => n === 1 ? SOLO2 : (n - 1) * POR_FALA;
-export const duracao = n => ({ entra: FALA1 + exE(n) + MANOBRA, sai: APERTO + FALA2 + (n - 1) * POR_FALA + SUBIDA });
+export const duracao = n => ({ entra: FALA1 + exE(n) + MANOBRA, sai: FUGA + APERTO + FALA2 + (n - 1) * POR_FALA + FOGUETE + SUBIDA });
 
 // ---------- céu, luz e chão de cada paisagem: [lá em cima, lá embaixo] ----------
 const TEMA = [
@@ -24,15 +26,16 @@ const TEMA = [
 const SOL_MUNDO = [-0.52, 0.72, 0.62];
 
 const FUNDO_V = 'varying vec3 vD; uniform mat4 uInvP; uniform mat3 uCamR,uR; void main(){ vec4 q=uInvP*vec4(position.xy,1.,1.); vD=uR*(uCamR*(q.xyz/q.w)); gl_Position=vec4(position.xy,.99999,1.); }';
-const FUNDO_F = `varying vec3 vD; uniform vec3 uTopo,uHor,uNuv,uSom,uBaixo,uP0,uP1,uSolM,uPos; uniform float uNoite,uNev,uPar,uT,uBor; uniform sampler2D uChao,uTinta;
+const FUNDO_F = `varying vec3 vD; uniform vec3 uTopo,uHor,uNuv,uSom,uBaixo,uP0,uP1,uSolM,uPos; uniform float uNoite,uNev,uPar,uT,uBor; uniform sampler2D uChao,uTinta; uniform float uReal; uniform vec3 uAgua,uMarg;
+${GLSL_CHAO}
 float nn(vec2 p){ return texture2D(uTinta,p).g*.62+texture2D(uTinta,p*2.3+.31).g*.38; }
 void main(){ vec3 d=normalize(vD); float h=uPos.y, bx=clamp(1.-h/160.,0.,1.); vec3 hor=mix(uHor,uBaixo,bx*.65), c=mix(hor,uTopo,pow(clamp(d.y*1.15,0.,1.),.62));
  float s=max(dot(d,uSolM),0.); c+=mix(vec3(1.,.86,.62),vec3(.55,.62,.9),uNoite)*(pow(s,9.)*.22+pow(s,240.)*(uNoite>.5?.5:1.4));
  if(uNoite>.5&&d.y>0.){ vec2 g=d.xz/(d.y+.25)*26.; vec2 f=fract(g)-.5; float r=fract(sin(dot(floor(g),vec2(12.9,78.2)))*43758.5); c+=vec3(.8,.85,1.)*smoothstep(.16,.02,length(f))*step(.93,r)*.55*d.y; }
  // duas camadas de nuvens fofas (planos na altura 330 e 760)
  for(int i=0;i<2;i++){ float H=i==0?760.:330., k=(H-h)/(abs(d.y)<.015?.015*sign(d.y+1e-4):d.y); if(k>0.&&k<5200.){ vec2 p=uPos.xz+d.xz*k; float n=nn(p*.00055+float(i)*.37), w=.13*(1.-smoothstep(150.,1100.,k)), a=smoothstep(.50-uBor*.05-w,.66+uBor*.06+w,n)*(1.-smoothstep(2400.,5200.,k)), l=smoothstep(.48,.78,nn(p*.00055+float(i)*.37+vec2(-.012,.010))); vec3 q=mix(uNuv,uSom,(h<H?.62:.18)*(.4+.6*l)); c=mix(c,q,a*.94*smoothstep(30.,220.,abs(H-h))); } }
- if(d.y<0.){ float k=-h/d.y; vec2 p=uPos.xz+d.xz*k; vec3 g=texture2D(uChao,p*.0034,uBor*2.5).rgb; g=mix(g,g*mix(.75,1.2,texture2D(uTinta,p*.02).r),bx); if(h<330.){ c=mix(g,hor,1.-exp(-k*.0011)); } else { float kn=(330.-h)/d.y; vec2 pn=uPos.xz+d.xz*kn; float w=.13*(1.-smoothstep(150.,1100.,kn)), a=smoothstep(.50-uBor*.05-w,.66+uBor*.06+w,nn(pn*.00055+.37)); g=mix(g,hor,1.-exp(-k*.00055)); c=mix(g,mix(uNuv,uSom,.15),a*.94*smoothstep(30.,220.,h-330.)*(1.-smoothstep(2400.,5200.,kn))); }
-   if(uNoite>.5){ vec2 q=p*.055, f=fract(q)-.5; float r=fract(sin(dot(floor(q),vec2(41.3,17.7)))*9341.5); c+=vec3(1.,.70,.34)*smoothstep(.40,.0,length(f))*step(.62,r)*.62*exp(-k*.0016); } }
+ if(d.y<0.){ float k=-h/d.y; vec2 p=uPos.xz+d.xz*k; vec3 g=texture2D(uChao,p*.0034,uBor*2.5).rgb; g=mix(g,g*mix(.75,1.2,texture2D(uTinta,p*.02).r),bx); if(uReal>.5) g=uNoite>.5?chaoCidade(p,k,uT):chaoTerra(p,k,uP0,uP1,uAgua,uMarg,uTinta,uT); if(h<330.){ c=mix(g,hor,1.-exp(-k*.0011)); } else { float kn=(330.-h)/d.y; vec2 pn=uPos.xz+d.xz*kn; float w=.13*(1.-smoothstep(150.,1100.,kn)), a=smoothstep(.50-uBor*.05-w,.66+uBor*.06+w,nn(pn*.00055+.37)); g=mix(g,hor,1.-exp(-k*.00055)); c=mix(g,mix(uNuv,uSom,.15),a*.94*smoothstep(30.,220.,h-330.)*(1.-smoothstep(2400.,5200.,kn))); }
+   if(uNoite>.5&&uReal<.5){ vec2 q=p*.055, f=fract(q)-.5; float r=fract(sin(dot(floor(q),vec2(41.3,17.7)))*9341.5); c+=vec3(1.,.70,.34)*smoothstep(.40,.0,length(f))*step(.62,r)*.62*exp(-k*.0016); } }
  // paredes dos dois lados (prédios, rocha ou gelo), só quando está baixo
  if(uPar>.01) for(int i=0;i<2;i++){ float W=i==0?150.:46., k=W/max(abs(d.x),1e-3), y=h+d.y*k, z=uPos.z+d.z*k; if(k>1600.) continue; float sd=sign(d.x), q=z/(i==0?74.:38.)+sd*7.3+float(i)*3.1, id=floor(q), f=fract(q), r=fract(sin(id*78.233+sd*3.7+float(i))*43758.5), r2=fract(sin((id+1.)*78.233+sd*3.7+float(i))*43758.5);
    float al=(i==0?150.:88.)*mix(r,r2,smoothstep(.5-.02-uBor*.12,.5+.02+uBor*.12,f))*.75+(i==0?70.:42.), B=2.+uBor*7.+k*.012; float a=smoothstep(al+B,al-B,y)*smoothstep(-6.,0.,y)*uPar*(1.-smoothstep(900.,1600.,k)); if(a<.003) continue;
@@ -43,6 +46,7 @@ void main(){ vec3 d=normalize(vD); float h=uPos.y, bx=clamp(1.-h/160.,0.,1.); ve
 
 // ---------- estado ----------
 let T = null, ren = null, P = null, cena = null, fora = null, cam = null, fundo = null, fundoF = null, U = null, ok = false, pedindo = null, D = null, dados = null, erroC = null;
+let massa = null, chefe = null; const clar = [], fios = [];
 let pilotos = [], lixo = [], ap = null, mini = null, naveK = null, tUlt = null, chaveD = '', nQ = 0;
 const minha = o => { lixo.push(o); return o; }, Vv = (...a) => new T.Vector3(...a);
 // o hangar 3D (hangar3d.js) usa o mesmo renderizador, pra não abrir mais uma janela WebGL no celular
@@ -74,18 +78,18 @@ async function montarPiloto(q) {   // q = { look, vis (hangar), kit }
   let bib = null; if (v.mimo && v.mimo !== 'nenhum') { const m = criarBoneco(T, filtrar(dados.mimos, new RegExp('^b_' + v.mimo + '(_c)?$')), P, minha, {}, 1.1), o = new T.Group(); o.add(m.raiz); o.position.set(0.40, 1.12, 1.80); o.rotation.y = -0.25; o.scale.setScalar(0.80); g.add(o); bib = { o, x: 0, z: 0, vx: 0, vz: 0, cab: m.grupos['b_' + v.mimo + '_c'] || null, m }; }
   cena.add(g); return { g, b, c, cx, B, quad, tipo: L.tipo, pend, bib, luz: cor(lz[0]), cab: { x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0 }, q };
 }
-function limpar() { for (const o of lixo) try { o.dispose(); } catch {} lixo = []; pilotos = []; ap = mini = naveK = pedC = null; D = null; }
+function limpar() { for (const o of lixo) try { o.dispose(); } catch {} lixo = []; pilotos = []; ap = mini = naveK = pedC = massa = chefe = null; D = null; }
 // d = { tema, chao (canvas do mapa) ou null, pilotos: [{look, vis, kit, nome}], sai: true se vai precisar das cenas de fora }
 export async function preparar(d) {
-  await iniciar(); if (!ok) return false; const ch = JSON.stringify([d.tema, d.fora, d.eu, !!d.chao, d.pilotos.map(p => [p.look, p.vis, p.kit && [p.kit.m3d, p.kit.cor, p.kit.vis]])]); if (ch === chaveD && D) return true; limpar(); chaveD = ch;
+  await iniciar(); if (!ok) return false; const ch = JSON.stringify([d.tema, d.chefe, d.fora, d.eu, !!d.chao, d.pilotos.map(p => [p.look, p.vis, p.kit && [p.kit.m3d, p.kit.cor, p.kit.vis]])]); if (ch === chaveD && D) return true; limpar(); chaveD = ch;
   const t = TEMA[d.tema] || TEMA[0]; cena = new T.Scene(); P = palco(T, cena, 0, minha, { solDir: SOL_MUNDO, sol: t.solC, sombra: [0.36, 0.33, 0.48], ceuLuz: t.ceu, rebote: [0.12, 0.10, 0.10], ar: t.hor, arK: 0, hemi: [0xffffff, 0x888888, 1] });
   Object.assign(P.sol.shadow.camera, { left: -3.6, right: 3.6, top: 3.6, bottom: -3.6, near: 1, far: 30 }); P.sol.shadow.camera.updateProjectionMatrix(); P.sol.shadow.mapSize.set(1024, 1024); P.sol.shadow.normalBias = 0.03; P.sol.shadow.bias = -0.0008;
   let tx; if (d.chao) { tx = minha(new T.CanvasTexture(d.chao)); } else { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); for (let i = 0; i < 400; i++) { x.fillStyle = i % 2 ? t.par[0] : t.baixo; x.fillRect(hh(i, 1) * 64 - 6, hh(i, 2) * 64 - 6, 14, 14); } tx = minha(new T.CanvasTexture(c)); } tx.wrapS = tx.wrapT = 1002; tx.minFilter = T.LinearMipmapLinearFilter; tx.generateMipmaps = true;
-  const v3 = h => ({ value: Vv(...cor(h)) }); U = { uTopo: v3(t.topo), uHor: v3(t.hor), uNuv: v3(t.nuv), uSom: v3(t.som), uBaixo: v3(t.baixo), uP0: v3(t.par[0]), uP1: v3(t.par[1]), uSolM: { value: Vv(...SOL_MUNDO).normalize() }, uPos: { value: Vv(0, 600, 0) }, uNoite: { value: t.noite || 0 }, uNev: { value: 0 }, uPar: { value: 0 }, uT: { value: 0 }, uBor: { value: 1 }, uChao: { value: tx }, uTinta: { value: P.tinta }, uInvP: { value: new T.Matrix4() }, uCamR: { value: new T.Matrix3() }, uR: { value: new T.Matrix3() } };
+  const v3 = h => ({ value: Vv(...cor(h)) }); U = { uTopo: v3(t.topo), uHor: v3(t.hor), uNuv: v3(t.nuv), uSom: v3(t.som), uBaixo: v3(t.baixo), uP0: v3(t.par[0]), uP1: v3(t.par[1]), uSolM: { value: Vv(...SOL_MUNDO).normalize() }, uPos: { value: Vv(0, 600, 0) }, uNoite: { value: t.noite || 0 }, uNev: { value: 0 }, uPar: { value: 0 }, uT: { value: 0 }, uBor: { value: 1 }, uChao: { value: tx }, uReal: { value: 0 }, uAgua: v3(d.tema === 2 ? '#1f6f86' : '#2a9a92'), uMarg: v3(d.tema === 2 ? '#e4f0f4' : '#e8c48a'), uTinta: { value: P.tinta }, uInvP: { value: new T.Matrix4() }, uCamR: { value: new T.Matrix3() }, uR: { value: new T.Matrix3() } };
   const mf = minha(new T.ShaderMaterial({ uniforms: U, vertexShader: FUNDO_V, fragmentShader: FUNDO_F, depthTest: false, depthWrite: false })), pg = minha(new T.PlaneGeometry(2, 2)); fundo = new T.Mesh(pg, mf); fundo.frustumCulled = false; fundo.renderOrder = -10; cena.add(fundo);
   D = { ...d, t }; const L = []; for (const q of d.pilotos) L.push(await montarPiloto(q)); if (chaveD !== ch) return false; pilotos = L;
   if (d.fora) { fora = new T.Scene(); fundoF = fundo.clone(); fundoF.frustumCulled = false; fora.add(fundoF); await montarFora(d, t); }
-  tUlt = null; ren.setSize(64, 128, false); for (const p of pilotos) p.g.visible = true; pintarDentro(pose('fala', 0.5), 0, 0, 64, 128); return true;   // compila os shaders já aqui, pra não engasgar na hora
+  tUlt = null; ren.setSize(64, 128, false); for (const p of pilotos) p.g.visible = true; pintarDentro(pose('fala', 0.5), 0, 0, 64, 128); if (d.fora && naveK) { pintarFuga(0.6, 0, 64, 128); pintarAsa(3.2, 0, 64, 128); clar.length = fios.length = 0; } return true;   // compila os shaders já aqui, pra não engasgar na hora
 }
 
 // ---------- voo: inclinação da nave e altitude em cada instante de cada cena ----------
@@ -98,7 +102,9 @@ function pose(modo, u) {   // u = segundos dentro do trecho
     rola = Math.sin(0) + Math.PI * 1.0 * ss(0.05, 0.72, u) + Math.PI * ss(0.95, 1.65, u) - 0.22 * bump(u, -0.02, 0.16); cai = 1.22 * ss(0.42, 1.05, u) - 1.36 * ss(1.72, 2.28, u) + 0.14 * ss(2.25, 2.6, u); guina = 0.5 * ss(0.4, 1.4, u);
     const k = ss(0.45, 2.30, u); alt = mix(620, 34, k ** 0.9); par = ss(1.2, 1.9, u); tr = 0.12 + 0.35 * ss(0.4, 1.2, u) + 0.9 * bump(u, 2.02, 0.28); vel = 170;
   } else if (modo === 'alivio') { alt = 46 + u * 3; rola = 0.30 * Math.exp(-u * 1.5) * Math.cos(u * 5) - 0.20 * ss(FALA2 - 0.55, FALA2, u); par = 1 - ss(0.2, 1.1, u) * 0.75; tr = 0.10 + 0.5 * Math.exp(-u * 2.4); cai = -0.05 - 0.30 * ss(FALA2 - 0.5, FALA2, u); vel = 200; }
-  else if (modo === 'subida') { cai = -0.25 - 0.92 * ss(0, 0.7, u) + 1.15 * ss(2.05, 3.0, u); rola = -0.20 - 0.55 * bump(u, 0.9, 0.7) + 0.20 * ss(2, 3, u); const k = ss(0.15, 2.75, u); alt = mix(52, 660, k ** 1.25); par = 0.25 * (1 - ss(0.2, 0.9, u)); tr = 0.30 - 0.22 * ss(2.2, 3, u); vel = 190; }
+  else if (modo === 'fuga') { alt = 44; vel = 120; tr = 0.2; }
+  else if (modo === 'foguete') { alt = 40 + 190 * ss(0.1, FOGUETE, u) ** 1.4; tr = 0.4; vel = 200; cai = -1.2 * ss(0.05, 0.6, u); }
+  else if (modo === 'subida') { cai = -1.17 + 1.13 * ss(2.0, 3.0, u); rola = -0.20 - 0.62 * bump(u, 0.9, 0.75) + 0.20 * ss(2, 3, u); alt = mix(205, 660, ss(-0.9, 2.9, u) ** 1.2); tr = 0.34 - 0.26 * ss(2.0, 2.9, u); vel = 190; }
   return { cai, rola, guina, alt, tr, par, vel, nev: 1.0 * bump(alt, 335, 60) + 0.8 * bump(alt, 560, 26) * (modo === 'subida' || modo === 'mergulho' ? 1 : 0) };
 }
 const quat = p => new T.Quaternion().setFromEuler(new T.Euler(p.cai, p.guina, 0, 'YXZ')).multiply(new T.Quaternion().setFromAxisAngle(Vv(0, 0, 1), p.rola));
@@ -151,7 +157,7 @@ function iluminar(ps, q, t, pal, U_, pq) {
   U_.uSolDir.value.copy(dir); U_.uSol.value.set(...pal.solC).multiplyScalar(forte); const am = 1 + ps.nev * 0.45 - bx * 0.12; U_.uCeu.value.set(...pal.ceu).multiplyScalar(am); U_.uSomb.value.set(0.36, 0.33, 0.48).multiplyScalar(am * (pal.noite ? 0.9 : 1));
   if (pal.noite && bx > 0.01) { const pst = bx * (0.5 + 0.5 * Math.sin(t * 17)) ** 3; U_.uSol.value.x += 0.62 * pst; U_.uSol.value.y += 0.36 * pst; U_.uSol.value.z += 0.10 * pst; } return dir;
 }
-function mundo(ps, q, t, z, bor) { U.uPos.value.set(0, ps.alt, z); U.uNev.value = ps.nev; U.uPar.value = ps.par; U.uT.value = t % 100; U.uBor.value = bor; U.uR.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(q)); U.uInvP.value.copy(cam.projectionMatrixInverse); U.uCamR.value.setFromMatrix4(cam.matrixWorld); }
+function mundo(ps, q, t, z, bor, x = 0, real = 0) { U.uPos.value.set(x, ps.alt, z); U.uReal.value = real; U.uNev.value = ps.nev; U.uPar.value = ps.par; U.uT.value = t % 100; U.uBor.value = bor; U.uR.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(q)); U.uInvP.value.copy(cam.projectionMatrixInverse); U.uCamR.value.setFromMatrix4(cam.matrixWorld); }
 let zAc = 0;
 let ABRE = 1.2;   // quanto a câmera da cabine abre pra mostrar o entorno (1 = enquadramento antigo)
 function pintarDentro(ps, t, i, w, h, x = 0, y = 0, baixo = 0) {
@@ -171,7 +177,7 @@ async function montarFora(d, t) {
   const pal = palcoFora(t), L = doLook(eu.look), quad = ['maltes', 'caramelo', 'gato'].includes(L.tipo), J = await ler(L.tipo + (quad ? '_s' : '')), b = criarBoneco(T, J, pal, minha, L.cores, 1.1, L.modelo), s = 0.60; mini = { b, pal, quad }; const m = new T.Group(); m.add(b.raiz); m.scale.setScalar(s); const cy = quad ? 1.97 : L.tipo === 'morcego' ? 2.2 : 2.38; m.position.set(0, yb + 0.52 - cy * s, zb - (quad ? 0.78 * s : 0)); if (quad) for (const k in b.grupos) if (!['cabeca', 'olhos', 'orelhaE', 'orelhaD'].includes(k)) b.grupos[k].visible = false; g.add(m); mini.g = m;
   const vid = minha(new T.MeshStandardMaterial({ color: 0xbfe6f4, transparent: true, opacity: 0.20, roughness: 0.08, metalness: 0.3, depthWrite: false })), bo = new T.Mesh(minha(new T.SphereGeometry(1, 20, 12, 0, 6.2832, 0, 1.75)), vid); bo.scale.set(r, 1.18, 1.25); bo.position.set(0, yb, zb); bo.renderOrder = 5; g.add(bo);
   const aro = minha(new T.MeshStandardMaterial({ color: 0x3a4058, roughness: 0.5, metalness: 0.4 })), an = new T.Mesh(minha(new T.TorusGeometry(1, 0.055, 6, 28)), aro); an.rotation.x = Math.PI / 2; an.scale.set(r * 1.03, 1.29, 1); an.position.set(0, yb + 0.05, zb); g.add(an); const ar2 = new T.Mesh(minha(new T.TorusGeometry(1, 0.04, 6, 20, Math.PI)), aro); ar2.scale.set(r * 1.01, 1.17, 1); ar2.position.set(0, yb, zb + 0.42); g.add(ar2);
-  ap = montarAperto(d.tema, t, pal);
+  ap = montarAperto(d.tema, t, pal); massa = criarMassa(T, d.tema, U, minha); fora.add(massa); montarChefe(d.chefe);
   const fa = new T.InstancedMesh(minha(new T.IcosahedronGeometry(1, 0)), minha(new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })), 160), po = new T.InstancedMesh(minha(new T.IcosahedronGeometry(1, 0)), minha(new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true })), 90); for (const m2 of [fa, po]) { m2.frustumCulled = false; m2.setColorAt(0, new T.Color(1, 1, 1)); m2.count = 0; fora.add(m2); minha({ dispose: () => m2.dispose() }); } ap.fa = fa; ap.po = po;
 }
 let pF = null; function palcoFora(t) { pF = palco(T, fora, 0, minha, { solDir: SOL_MUNDO, sol: t.solC, sombra: [0.34, 0.31, 0.46], ceuLuz: t.ceu, rebote: [0.14, 0.10, 0.08], ar: t.hor, arK: 0, hemi: [0xffffff, 0x888888, 0.01], solForca: 0.01 }); Object.assign(pF.sol.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 140 }); pF.sol.shadow.camera.updateProjectionMatrix(); pF.sol.shadow.mapSize.set(1024, 1024); pF.sol.shadow.normalBias = 0.15; return pF; }
@@ -179,10 +185,10 @@ let pF = null; function palcoFora(t) { pF = palco(T, fora, 0, minha, { solDir: S
 const vao = z => mix(mix(15, 2.7, ss(10, 46, z)), 17, ss(108, 128, z));
 function montarAperto(tema, t, pal) {
   const M = Malha(), g = new T.Group(), jan = [], cid = tema === 3 || tema == null, r = (a, b) => hh(a, b, 91); const C0 = cor(t.par[0]), C1 = cor(t.par[1]);
-  if (!cid) { const gelo = tema === 2, tp = gelo ? GELO : ROCHA, a = gelo ? cor('#6fb4cc') : C0, b = gelo ? cor('#cdeaf2') : C1; let k = 0; for (let z = -34; z < 190; z += 7) for (const s of [-1, 1]) for (let y = -26, j = 0; y < 34; j++) { const h = 9 + r(k, 1) * 9, rx = 9 + r(k, 2) * 4, x = s * (vao(z) + rx * 0.90 + (j % 2) * 0.5 + r(k, 3) * (z > 40 && z < 110 ? 0.9 : 3)); M.pedra({ x, z: z + (r(k, 4) - 0.5) * 3, y0: y, y1: y + h, rx, rz: 5.6, n: 7, c: mixC(a, b, r(k, 5)), cb: mixC(a, b, r(k, 5) * 0.6), topo: mixC(b, [1, 1, 1], gelo ? 0.5 : 0.12), tipo: tp, bis: 0.9, jit: 0.16, sem: k * 3 + 1, ao0: 0.55 }); y += h - 1; k++; }
+  if (!cid) { const gelo = tema === 2, tp = gelo ? GELO : ROCHA, a = gelo ? cor('#6fb4cc') : C0, b = gelo ? cor('#cdeaf2') : C1; let k = 0; for (let z = -146; z < 190; z += 7) for (const s of [-1, 1]) for (let y = -26, j = 0; y < 34; j++) { const h = 9 + r(k, 1) * 9, rx = 9 + r(k, 2) * 4, x = s * (vao(z) + rx * 0.90 + (j % 2) * 0.5 + r(k, 3) * (z > 40 && z < 110 ? 0.9 : 3)); M.pedra({ x, z: z + (r(k, 4) - 0.5) * 3, y0: y, y1: y + h, rx, rz: 5.6, n: 7, c: mixC(a, b, r(k, 5)), cb: mixC(a, b, r(k, 5) * 0.6), topo: mixC(b, [1, 1, 1], gelo ? 0.5 : 0.12), tipo: tp, bis: 0.9, jit: 0.16, sem: k * 3 + 1, ao0: 0.55 }); y += h - 1; k++; }
     for (const [z, y, x, rx, h] of [[64, 9, 0.4, 7, 7], [86, -17, -0.5, 7, 8], [100, 10, 0.2, 8, 6]]) M.pedra({ x, z, y0: y, y1: y + h, rx, rz: 4, n: 8, c: mixC(a, b, 0.5), topo: b, tipo: tp, bis: 1, jit: 0.2, sem: z, ao0: 0.7 });
   } else { let k = 0; const caixa = (x0, x1, y0, y1, z0, z1, c) => { const Q = (a, b, c_, d, n) => M.quad(a, b, c_, d, c, c, c, c, MACIO, [0.6, 0.6, 1, 1], hh(k++, 2), 0, n); Q([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0]); Q([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [1, 0, 0]); Q([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [0, 0, -1]); Q([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1]); Q([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [0, 1, 0]); };
-    const PA = ['#3a2f3c', '#2f3550', '#44352f', '#2c4048', '#3c3852'].map(cor); for (const s of [-1, 1]) for (let z = -40, i = 0; z < 190; i++) { const L = 15 + r(i, s + 5) * 9, zc = z + L / 2, x = s * vao(zc), al = 20 + r(i, s + 9) * 26, c = PA[Math.floor(r(i, s + 3) * 5)]; caixa(Math.min(x, x + s * 16), Math.max(x, x + s * 16), -34, al, z, z + L - 0.5, c); caixa(Math.min(x - s * 0.3, x + s * 16.2), Math.max(x - s * 0.3, x + s * 16.2), al, al + 0.9, z - 0.2, z + L - 0.3, mixC(c, [1, 1, 1], 0.12));
+    const PA = ['#3a2f3c', '#2f3550', '#44352f', '#2c4048', '#3c3852'].map(cor); for (const s of [-1, 1]) for (let z = -170, i = 0; z < 190; i++) { const L = 15 + r(i, s + 5) * 9, zc = z + L / 2, x = s * vao(zc), al = 20 + r(i, s + 9) * 26, c = PA[Math.floor(r(i, s + 3) * 5)]; caixa(Math.min(x, x + s * 16), Math.max(x, x + s * 16), -34, al, z, z + L - 0.5, c); caixa(Math.min(x - s * 0.3, x + s * 16.2), Math.max(x - s * 0.3, x + s * 16.2), al, al + 0.9, z - 0.2, z + L - 0.3, c.map(v => v * 0.5));
         for (let y = -32; y < al - 2.5; y += 3.3) { caixa(Math.min(x - s * 0.14, x), Math.max(x - s * 0.14, x), y - 0.35, y - 0.1, z, z + L - 0.5, mixC(c, [1, 1, 1], 0.08)); for (let w = z + 1.2; w < z + L - 2; w += 2.5) jan.push([x - s * 0.03, y + 1.2, w + 0.6, s, r(Math.round(w * 7), Math.round(y * 3) + s)]); } z += L; }
     // andaimes, passarela e cabos atravessando o vão
     for (const [z, y] of [[60, 8.5], [83, -9.5], [101, 9.5]]) { caixa(-5, 5, y, y + 0.7, z, z + 2.2, cor('#b06a2c')); caixa(-5, 5, y + 1.8, y + 2.0, z, z + 0.25, cor('#e0b040')); for (let x = -4; x <= 4; x += 2) caixa(x, x + 0.18, y + 0.7, y + 1.9, z, z + 0.2, cor('#e0b040')); }
@@ -197,18 +203,85 @@ function chamas(t, q0) { const a = Vv(0, 0, 0); for (const b of naveK.bocais) { 
 // a passagem apertada: 3 tomadas (atrás da nave, de frente em câmera lenta, e do lado de fora quando ela escapa)
 function pintarAperto(u, t, w, h) {
   const z = u < 1.05 ? mix(-26, 34, (u / 1.05) ** 0.92) : u < 2.35 ? mix(50, 88, (u - 1.05) / 1.30) : mix(96, 186, (u - 2.35) / 0.95), rola = Math.PI / 2 * ss(12, 42, z) * (1 - ss(112, 128, z)) + Math.sin(t * 9) * 0.03, x = 0.35 * Math.sin(z * 0.13) * (1 - ss(108, 125, z)), y = 0.6 * Math.sin(z * 0.09), sub = -0.10 * ss(118, 140, z);
-  const g = naveK.g; g.position.set(x, y, z); g.quaternion.setFromEuler(new T.Euler(sub, 0, rola, 'YXZ')); ap.g.visible = true; cam.aspect = w / h; cam.near = 0.3; cam.far = 420; cam.up.set(0, 1, 0); const j = tremor(t, 0.05 + 0.12 * ss(30, 50, z), 3);
+  const g = naveK.g; g.position.set(x, y, z); g.quaternion.setFromEuler(new T.Euler(sub, 0, rola, 'YXZ')); ap.g.visible = true; cam.aspect = w / h; cam.near = 0.3; cam.far = 1500; cam.up.set(0, 1, 0); const j = tremor(t, 0.05 + 0.12 * ss(30, 50, z), 3);
   if (u < 1.05) { cam.fov = 74; cam.position.set(1.8 + j[0], 3.6 + j[1], z - 12.5); cam.lookAt(x * 0.5, 0.6, z + 14); } else if (u < 2.35) { const k = (u - 1.05) / 1.3; cam.fov = 66; cam.position.set(mix(0.9, -0.7, k) + j[0], mix(-4.6, -1.2, k) + j[1], z + mix(13.5, 10.0, k)); cam.lookAt(x, y + 0.4, z); } else { const k = (u - 2.35) / 0.95; cam.fov = 62; cam.position.set(6.4, 2.2, 142); const q = Vv(x, y, Math.min(z, 176)); cam.lookAt(q.x * 0.6, q.y + 0.2, k < 0.62 ? q.z : mix(q.z, 176, k)); }
-  cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const ps = { alt: 44, nev: 0, par: 0 }, q0 = new T.Quaternion(); mundo(ps, q0, t, z * 2, 0.35); const d = iluminar({ alt: 60, nev: 0, par: 0.25 }, q0, t, D.t, pF.U, 'fora'), F = fora.userData; F.sol.intensity = F.sF * 0.8; F.hemi.intensity = F.hF; pF.sol.target.position.set(0, 0, z + 6); pF.sol.position.copy(d).multiplyScalar(70).add(pF.sol.target.position);
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const ps = { alt: 44, nev: 0, par: 0 }, q0 = new T.Quaternion(); chao(null, 44); mundo({ ...ps, alt: 44 + cam.position.y }, q0, t, cam.position.z, 0.35, cam.position.x, 1); { const k = ss(2.35, 3.3, u); porChefe(t, [0, 5 + 46 * k * k, 214 + 95 * k], -0.7 * k); } const d = iluminar({ alt: 60, nev: 0, par: 0.25 }, q0, t, D.t, pF.U, 'fora'), F = fora.userData; F.sol.intensity = F.sF * 0.8; F.hemi.intensity = F.hF; pF.sol.target.position.set(0, 0, z + 6); pF.sol.position.copy(d).multiplyScalar(70).add(pF.sol.target.position);
   vestirNave(t); ap.fa.count = ap.po.count = 0; g.updateMatrixWorld(true); chamas(t, g.quaternion);
   if (z > 44 && z < 112) for (let i = 0; i < 70; i++) { const v = (t * (u < 2.35 && u > 1.05 ? 1.6 : 3.2) + hh(i, 1)) % 1, s = i % 2 ? 1 : -1, c = Math.floor(t * 1.6 + hh(i, 1)), y0 = (hh(i, c, 2) - 0.5) * 3; por(ap.fa, x + s * (vao(z) - 0.15 - v * hh(i, 5) * 2.2), y + y0 + (hh(i, c, 3) - 0.35) * v * 5, z - 1 - v * 9, 0.075 * (1 - v) + 0.015, 1, 0.80 - v * 0.4, 0.35 - v * 0.3); }   // faíscas raspando
   if (z > 50) for (let i = 0; i < 60; i++) { const v = (t * 0.9 + hh(i, 11)) % 1, s = i % 2 ? 1 : -1, z0 = Math.min(z, 124) - 3 - hh(i, 13) * 16, big = z > 112 ? 1.9 : 1, cz = 0.75 + hh(i, 4) * 0.4, pc = pedC || (pedC = cor(D.t.par[1])); por(ap.po, s * (vao(z0) - 0.5 - v * 1.4) * (z > 118 ? 0.6 : 1), (hh(i, 12) - 0.5) * 14 - v * 5, z0 + (z > 112 ? v * 14 : 0), (0.10 + hh(i, 14) ** 2 * 0.42) * big * (1 - v * 0.55), pc[0] * cz + 0.05, pc[1] * cz + 0.05, pc[2] * cz + 0.05, i + t * 3); }
   fechar(ap.fa); fechar(ap.po); renderFora(w, h, d);
 }
+// ---------- o mundo de verdade em volta das cenas de fora ----------
+// q = inclinação da nave (quando a câmera está presa nela, é o mundo que gira); alt = altura da nave; z = quanto ela já andou
+function chao(q, alt, z = 0) { massa.visible = true; if (q) { const i = q.clone().invert(); massa.quaternion.copy(i); massa.position.set(0, -alt, -z).applyQuaternion(i); } else { massa.quaternion.identity(); massa.position.set(0, -alt, -z); } }
+// chefão das cenas de fora: LARG = largura (a nave tem uns 9)
+const LARG_CH = { fortaleza: 25, tufao: 19, serpente: 11, mae: 28 }, COR_CH = { fortaleza: '#ffab4a', tufao: '#5fe4ff', serpente: '#5fe4ff', mae: '#c77dff' }, NG = 9;
+function montarChefe(tipo) {
+  chefe = null; tipo = tipo || 'fortaleza'; const K = N3.clonar('c_' + (tipo === 'serpente' ? 'serp_cabeca' : tipo)); if (!K) return; const peca = (K_, larg) => { const g = new T.Group(), e = new T.Group(); e.rotation.y = Math.PI; e.add(K_.raiz); K_.raiz.position.set(0, 0, 0); K_.raiz.rotation.set(0, 0, 0); K_.raiz.scale.setScalar(larg / (K_.larg || 10)); g.add(e); g.visible = false; fora.add(g); return { K: K_, g }; };
+  chefe = { tipo, ...peca(K, LARG_CH[tipo]), gomos: [] }; if (tipo === 'serpente') for (let i = 0; i < NG; i++) { const k = N3.clonar('c_serp_gomo'); if (!k) break; chefe.gomos.push(peca(k, 8.2 - i * 0.25)); }
+}
+// põe o chefão em p (null = escondido); pit = nariz (negativo = pra cima); gira = rotação do mundo (câmera na asa); rastro(i) = posição do gomo i
+function porChefe(t, p, pit = 0, gira = null, rastro = null, est = [1, 1, 1], rola = 0) {
+  if (!chefe) return; pit *= { fortaleza: 0.6, tufao: 0.45, serpente: 1, mae: 0.5 }[chefe.tipo]; chefe.g.visible = !!p; for (const g of chefe.gomos) g.g.visible = !!p; if (!p) return; const e = new T.Quaternion().setFromEuler(new T.Euler(pit, 0, rola, 'YXZ')); chefe.g.position.set(...p); chefe.g.quaternion.copy(e); if (gira) chefe.g.quaternion.premultiply(gira); chefe.g.scale.set(...est);
+  N3.ajustarClone(chefe.K, { tempo: t, giro: -t * 0.8, piso: D.t.noite ? 0.24 : 0.12, ocultar: chefe.tipo === 'mae' ? ['Nucleo'] : undefined });
+  chefe.gomos.forEach((g, i) => { let q; if (rastro) q = rastro(i + 1); else { const o = Vv(Math.sin(t * 3 - i * 0.7) * 1.6, Math.sin(t * 2.4 - i * 0.6) * 1.0, 0).add(Vv(0, 0, -(8 + i * 5.6)).applyQuaternion(e)); if (gira) o.applyQuaternion(gira); q = [p[0] + o.x, p[1] + o.y, p[2] + o.z]; } g.g.position.set(...q); g.g.quaternion.copy(chefe.g.quaternion); N3.ajustarClone(g.K, { tempo: t, piso: D.t.noite ? 0.24 : 0.12 }); });
+}
+// clarões desenhados por cima, em 2D: [x, y, z, raio, cor, força, anel]
+const clarao = (x, y, z, r, c, a, anel = 0) => { if (a <= 0.01) return; const v = Vv(x, y, z).project(cam); if (v.z > 1) return; const px = Vv(x, y, z).distanceTo(cam.position); clar.push([v.x * 0.5 + 0.5, 0.5 - v.y * 0.5, r / (2 * px * Math.tan(cam.fov * Math.PI / 360)), c, a, anel]); };
+// fio contínuo (vapor da asa, fogo do motor): pts = [[x, y, z, grossura, força]]
+const fio = (pts, c, add = false) => fios.push([pts.map(([x, y, z, l, a]) => { const v = Vv(x, y, z), px = v.distanceTo(cam.position); v.project(cam); return v.z > 1 ? null : [v.x * 0.5 + 0.5, 0.5 - v.y * 0.5, l / (2 * px * Math.tan(cam.fov * Math.PI / 360)), a]; }), c, add]);
+function pintarClaroes(ctx, W, H) {
+  const ga = ctx.globalAlpha; ctx.save(); ctx.lineCap = 'butt';
+  for (const [L, c, add] of fios) { ctx.globalCompositeOperation = add ? 'lighter' : 'source-over'; ctx.strokeStyle = c; for (let i = 1; i < L.length; i++) { const a = L[i - 1], b = L[i]; if (!a || !b) continue; ctx.globalAlpha = ga * b[3]; ctx.lineWidth = Math.max(0.3, b[2] * H); ctx.beginPath(); ctx.moveTo(a[0] * W, a[1] * H); ctx.lineTo(b[0] * W, b[1] * H); ctx.stroke(); } }
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [x, y, r0, c, a, anel] of clar) { const r = Math.max(1, r0 * H); ctx.globalAlpha = ga * Math.min(1, a); if (anel) { ctx.strokeStyle = c; ctx.lineWidth = Math.max(0.6, r * 0.07); ctx.beginPath(); ctx.ellipse(x * W, y * H, r, r * anel, 0, 0, 7); ctx.stroke(); } else { const g = ctx.createRadialGradient(x * W, y * H, 0, x * W, y * H, r); g.addColorStop(0, '#ffffff'); g.addColorStop(0.22, c); g.addColorStop(1, c + '00'); ctx.fillStyle = g; ctx.fillRect(x * W - r, y * H - r, r * 2, r * 2); } }
+  ctx.restore();
+}
+function luzFora(t, alvo, par = 0.12, q0 = new T.Quaternion(), ps = { alt: 200, nev: 0, par }) { const d = iluminar(ps, q0, t, D.t, pF.U, 'fora'), F = fora.userData; F.sol.intensity = F.sF * 0.9; F.hemi.intensity = F.hF; pF.sol.target.position.set(...alvo); pF.sol.position.copy(d).multiplyScalar(70).add(pF.sol.target.position); return d; }
+
+// a fuga: o chefão não cabe no aperto. Fortaleza, Tufão e Serpente sobem e passam POR CIMA; a Nave-Mãe dá um salto quântico. Depois descem do outro lado, e a sua nave encara o vão.
+const CORTE = 1.45;
+function viaChefe(u) {   // caminho por cima dos prédios
+  if (u < CORTE) { const k = ss(0.30, CORTE, u); return [Math.sin(u * 2.4) * 1.5 * (1 - k), 3 + 74 * k ** 1.5, -66 + 46 * u + 22 * u * u * 0.5]; }
+  const v = (u - CORTE) / (FUGA - CORTE); return [0, 56 + 15 * Math.sin(Math.min(1, v * 1.5) * Math.PI) - 52 * ss(0.50, 0.97, v), mix(-4, 172, v ** 0.94)];
+}
+function pintarFuga(u, t, w, h) {
+  const g = naveK.g, B = u >= CORTE, salto = chefe && chefe.tipo === 'mae', zN = -112 + 38 * u + (B ? 6 : 0), yN = 1.2 * Math.sin(u * 1.9), rN = Math.sin(u * 2.3) * 0.16; g.position.set(Math.sin(u * 1.4) * 1.2, yN, zN); g.quaternion.setFromEuler(new T.Euler(0, 0, rN, 'YXZ')); ap.g.visible = true;
+  const j = tremor(t, B ? 0.05 : 0.10, 4); cam.aspect = w / h; cam.near = 0.4; cam.far = 1500; cam.up.set(0, 1, 0); ap.fa.count = ap.po.count = 0;
+  let p = viaChefe(u), pit = 0, est = [1, 1, 1], luzes = null;
+  if (salto) {
+    if (!B) { const c = ss(0.15, 0.95, u), some = ss(0.98, 1.16, u); p = [Math.sin(u * 2) * 1.5 * (1 - c), 9 + 3 * c + (Math.random() - 0.5) * 0.5 * c, -62 + 34 * u]; est = [1 - 0.96 * some, 1 + 5 * some, 1 - 0.96 * some]; luzes = [c, some, 0]; if (some >= 1) p = null; }
+    else { const v = (u - CORTE) / (FUGA - CORTE), vem = ss(0.20, 0.31, v); p = vem > 0 ? [0, 60 - 54 * ss(0.42, 0.98, v), 132 + 40 * ss(0.4, 1, v)] : null; est = [0.04 + 0.96 * vem, 1 + 5 * (1 - vem), 0.04 + 0.96 * vem]; luzes = [0, 0, v]; }
+  } else { const e = 0.03, a = viaChefe(Math.max(B ? CORTE : 0, u - e)), b = viaChefe(Math.min(B ? FUGA : CORTE - 0.001, u + e)); pit = -Math.atan2(b[1] - a[1], Math.max(1e-3, b[2] - a[2])); }
+  if (!B) { cam.fov = 72; const q = p || [0, 12, -20], k = salto ? 0.35 : ss(0.3, 1.3, u) * 0.80; cam.position.set(3.4 + j[0], 3.2 + j[1], zN - 16); cam.lookAt(1.2, mix(3.5, Math.min(q[1], 62) * 0.72, k), zN + 34); }
+  else { const v = (u - CORTE) / (FUGA - CORTE), q = salto ? [0, 40, 60 + 74 * ss(0, 0.3, v)] : p; cam.fov = 60; cam.position.set(24 - 10 * v + j[0], 104 - 10 * v + j[1], -118 + 26 * v); cam.lookAt(0, mix(4, q[1], 0.42), mix(zN, q[2], 0.55)); }
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const q0 = new T.Quaternion(); chao(null, 44); mundo({ alt: 44 + cam.position.y, nev: 0, par: 0 }, q0, t, cam.position.z, 0.35, cam.position.x, 1);
+  const d = luzFora(t, B ? [0, 20, p ? p[2] - 10 : 90] : [0, 0, zN + 18], 0.12); porChefe(t, p, pit, null, chefe && chefe.tipo === 'serpente' ? i => { const a = u - i * 0.072, b = viaChefe(B ? Math.max(CORTE, a) : Math.max(0, a)); if (B && a < CORTE) b[2] -= (CORTE - a) * 115; if (!B && a < 0) b[2] += a * 60; return [b[0] + Math.sin(t * 4 - i * 0.8) * 1.4, b[1], b[2]]; } : null, est, Math.sin(u * 3) * 0.05);
+  vestirNave(t); g.updateMatrixWorld(true); chamas(t, g.quaternion);
+  const c = COR_CH[(chefe || {}).tipo] || '#ffab4a';
+  if (p && !salto) { clarao(p[0], p[1] - 2, p[2] - 7, 9, c, 0.26 + 0.06 * Math.sin(t * 40)); if (!B) for (let i = 0; i < 26; i++) { const v = (t * 1.5 + hh(i, 41)) % 1, a = viaChefe(Math.max(0, u - v * 0.35)); if (u > 0.35) por(ap.po, a[0] + (hh(i, 42) - 0.5) * 12, a[1] - 3 - v * 12, a[2] - v * 6, (0.5 + v * 1.7) * (1 - v), 0.72, 0.72, 0.80, i); } }
+  if (salto && luzes) { const [cg, some, v] = luzes; if (!B) { const q = [0, 12, -62 + 34 * Math.min(u, 1.1)]; if (some < 1) { for (let i = 0; i < 3; i++) { const f = (u * 1.9 + i / 3) % 1; clarao(q[0], q[1], q[2], 34 * (1 - f) + 4, c, cg * f * 0.9, 0.34); } clarao(q[0], q[1], q[2], 10 + 16 * cg, c, cg * 0.75); } const e = u - 1.10; if (e > 0) { clarao(q[0], q[1], q[2], 40 * (1 - e * 1.6), c, 1.1 - e * 3.2); clarao(q[0], q[1], q[2], 8 + e * 190, '#e6c8ff', 0.9 - e * 2.6, 0.32); } for (let i = 0; i < 40 * cg; i++) { const f = (t * 1.6 + hh(i, 51)) % 1, a = hh(i, 52) * 6.28, r = 30 * (1 - f) + 3; if (some < 1) por(ap.fa, q[0] + Math.cos(a) * r, q[1] + (hh(i, 53) - 0.5) * 16 * (1 - f), q[2] + Math.sin(a) * r, 0.10 + 0.22 * f, 0.86, 0.62, 1); } }
+    else { const e = (v - 0.20) * (FUGA - CORTE), q = [0, 60, 132]; if (e > -0.28 && e < 0) clarao(...q, 12 + 30 * (e / 0.28 + 1), c, (e / 0.28 + 1) * 0.8); if (e >= 0) { clarao(...q, 58 * (1 - e * 0.9), c, 1.2 - e * 1.9); clarao(...q, 10 + e * 170, '#e6c8ff', 1 - e * 1.5, 0.45); clarao(...q, 6 + e * 110, c, 0.9 - e * 1.6, 0.45); } if (p) clarao(p[0], p[1] - 3, p[2], 17, c, 0.30); } }
+  fechar(ap.fa); fechar(ap.po); renderFora(w, h, d);
+}
+// a disparada: a câmera espera em cima dos telhados, a nave sai da rua, passa raspando e some no céu deixando vapor
+const viaFoguete = u => { const k = Math.max(0, u - 0.12), s = 112 * k + 48 * k * k; const ang = 1.24 * ss(0.0, 0.62, u); return [mix(-3, 5, ss(0, 1.2, u)), -14 + s * Math.sin(ang) * 0.94, -72 + s * Math.cos(ang * 0.80) * 0.62, ang]; };
+function pintarFoguete(u, t, w, h) {
+  const g = naveK.g, [x, y, z, ang] = viaFoguete(u), rola = -0.35 * ss(0.2, 0.6, u) + 6.283 * ss(0.55, 1.45, u); g.position.set(x, y, z); g.quaternion.setFromEuler(new T.Euler(-ang, 0.10, 0, 'YXZ')).multiply(new T.Quaternion().setFromAxisAngle(Vv(0, 0, 1), rola)); ap.g.visible = true;
+  const perto = Math.exp(-(((u - 0.62) / 0.20) ** 2)), j = tremor(t, 0.05 + 0.55 * perto, 6); cam.aspect = w / h; cam.near = 0.3; cam.far = 1500; cam.up.set(0, 1, 0); cam.fov = mix(58, 70, perto); cam.position.set(12 + j[0], 41 + j[1], -40 + 4 * u); cam.lookAt(x, y + 2, z); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  chao(null, 44); const q0 = new T.Quaternion(); mundo({ alt: 44 + cam.position.y, nev: 0, par: 0 }, q0, t, cam.position.z, 0.35, cam.position.x, 1); const d = luzFora(t, [x, y, z], 0.0); porChefe(t, null);
+  vestirNave(t); ap.fa.count = ap.po.count = 0; g.updateMatrixWorld(true); chamas(t, g.quaternion); const tr = Vv(0, 0, -1).applyQuaternion(g.quaternion);
+  clarao(x + tr.x * 5, y + tr.y * 5, z + tr.z * 5, 5 + 1.5 * Math.sin(t * 60), '#ff9a3c', D.t.noite ? 0.55 : 0.32);
+  // dois fios de vapor saindo das pontas das asas, e o jato no meio
+  const F = [[], [], []]; for (let i = 0; i < 48; i++) { const a = u - 0.012 - i * 0.012; if (a < 0.10) break; const [px, py, pz, an] = viaFoguete(a), v = i / 48, ro = -0.35 * ss(0.2, 0.6, a) + 6.283 * ss(0.55, 1.45, a), e = Vv(1, 0, 0).applyAxisAngle(Vv(0, 0, 1), ro).applyAxisAngle(Vv(1, 0, 0), -an), at = Vv(0, 0, -1).applyAxisAngle(Vv(1, 0, 0), -an); for (const s of [-1, 1]) F[s < 0 ? 0 : 1].push([px + e.x * s * 4.4, py + e.y * s * 4.4, pz + e.z * s * 4.4, 0.22 + v * 0.9, 0.75 * (1 - v)]); F[2].push([px + at.x * 5, py + at.y * 5, pz + at.z * 5, 1.0 * (1 - v) ** 2 + 0.1, (D.t.noite ? 0.80 : 0.5) * (1 - v) ** 2]); }
+  fio(F[0], '#e8ecf8'); fio(F[1], '#e8ecf8'); fio(F[2], '#ff8a2c', true);
+  fechar(ap.fa); fechar(ap.po); renderFora(w, h, d);
+}
 // GoPro colada na asa, virada pro cockpit
 function pintarAsa(u, t, w, h) {
   const ps = pose('subida', u), q = quat(ps), g = naveK.g; g.position.set(0, 0, 0); g.quaternion.identity(); ap.g.visible = false; const L = naveK.meia || 4, [jx, jy] = tremor(t, ps.tr * 0.05, 5), [, yb, zb] = naveK.cab, ax = -Math.min(L * 0.86, 4.6);
-  cam.fov = 72; cam.aspect = w / h; cam.near = 0.12; cam.far = 400; cam.up.set(0, 1, 0); const alta = naveK.ancoras.asa[1] > yb - 0.15; cam.position.set((alta ? -2.5 : Math.max(ax, -3.3)) + jx, (alta ? naveK.ancoras.asa[1] + 1.75 : yb + 1.25) + jy, zb + (alta ? 2.5 : 1.9)); cam.lookAt(0.30, yb + 0.42, zb - 0.35); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); zAc += 0; mundo(ps, q, t, 4000 + u * 190, 0.5);
+  cam.fov = 72; cam.aspect = w / h; cam.near = 0.12; cam.far = 1500; cam.up.set(0, 1, 0); const alta = naveK.ancoras.asa[1] > yb - 0.15; cam.position.set((alta ? -2.5 : Math.max(ax, -3.3)) + jx, (alta ? naveK.ancoras.asa[1] + 1.75 : yb + 1.25) + jy, zb + (alta ? 2.5 : 1.9)); cam.lookAt(0.30, yb + 0.42, zb - 0.35); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); zAc += 0; const zN = 60 + u * 190, pc = cam.position.clone().applyQuaternion(q); chao(q, ps.alt, zN); mundo({ ...ps, alt: ps.alt + pc.y }, q, t, zN + pc.z, 0.5, pc.x, 1);
+  { const k = ss(1.55, 3.3, u), iq = q.clone().invert(), p = Vv(52 + 14 * k, mix(-88, 21, k), -59 + 22 * k); if (u > 1.5) porChefe(t, p.applyQuaternion(iq).toArray(), -0.9 * (1 - k * 0.7), iq); else porChefe(t, null); }
   const d = iluminar(ps, q, t, D.t, pF.U, 'fora'), F = fora.userData, cl_ = pF.U.uSol.value; F.sol.intensity = F.sF * (cl_.x / D.t.solC[0]); F.hemi.intensity = F.hF * (1 + ps.nev * 0.7); pF.sol.target.position.set(0, 0, 0); pF.sol.position.copy(d).multiplyScalar(60);
   vestirNave(t); const G = forca('subida', u); mini.b.grupos.cabeca.rotation.x += lim(-(G.y + 9.8) * 0.012, 0.35); mini.b.grupos.cabeca.rotation.y += 0.35 * Math.sin(u * 1.6); ap.fa.count = ap.po.count = 0; g.updateMatrixWorld(true); chamas(t, g.quaternion); const nv = 0.25 + ps.nev; for (let i = 0; i < 46 * nv; i++) { const v = (t * 2.6 + hh(i, 21)) % 1, a = hh(i, 22) * 6.283, r = 3.4 + hh(i, 23) * 7; const x = 0.5 + Math.cos(a) * r, y = 1 + Math.sin(a) * r; if (x < ax + 1.2 && Math.abs(y - yb - 1.5) < 2) continue; por(ap.po, x, y, mix(26, -22, v), 0.10 + hh(i, 24) * 0.30 * nv, 0.95, 0.96, 1, i); }
   fechar(ap.fa); fechar(ap.po); renderFora(w, h, d);
@@ -217,15 +290,16 @@ function pintarAsa(u, t, w, h) {
 // ---------- quadro ----------
 // tipo 'entra' | 'sai'; a = segundos desde o começo da cena. Devolve quem está falando ({ i, txt 0..1 }) pro jogo escrever a fala
 export function fala(tipo, a) { const n = D.pilotos.length; if (tipo === 'entra') { if (n === 1) return a > FALA1 + SOLO2 + 0.4 ? null : a < FALA1 ? { i: 0, a } : { i: 0, a: a - FALA1, lembrete: true }; if (a > FALA1 + (n - 1) * POR_FALA) return null; const i = Math.min(n - 1, Math.max(0, Math.floor((a - (FALA1 - POR_FALA)) / POR_FALA))); return { i, a: i ? a - (FALA1 - POR_FALA) - i * POR_FALA : a }; }
-  const b = a - APERTO, tot = FALA2 + (n - 1) * POR_FALA; if (b < 0 || b > tot) return null; if (b < 1.15) return { i: 0, a: b, uau: true }; const c = b - 1.15, i = Math.min(n - 1, Math.floor(Math.max(0, c - (FALA2 - 1.15 - POR_FALA)) / POR_FALA)); return { i, a: i ? c - (FALA2 - 1.15 - POR_FALA) - i * POR_FALA : c }; }
+  const b = a - FUGA - APERTO, tot = FALA2 + (n - 1) * POR_FALA; if (b < 0 || b > tot) return null; if (b < 1.15) return { i: 0, a: b, uau: true }; const c = b - 1.15, i = Math.min(n - 1, Math.floor(Math.max(0, c - (FALA2 - 1.15 - POR_FALA)) / POR_FALA)); return { i, a: i ? c - (FALA2 - 1.15 - POR_FALA) - i * POR_FALA : c }; }
 export const voo = (modo, u) => { const p = pose(modo, u); return { alt: p.alt, tr: p.tr, nev: p.nev }; };   // pro som do motor
-export const trecho = (tipo, a) => { const n = D ? D.pilotos.length : 1, ex = (n - 1) * POR_FALA; if (tipo === 'entra') return a < FALA1 + exE(n) ? ['fala', a] : ['mergulho', a - FALA1 - exE(n)]; if (a < APERTO) return ['aperto', a]; if (a < APERTO + FALA2 + ex) return ['alivio', Math.max(0, a - APERTO - (a - APERTO > 1 ? Math.min(ex, a - APERTO - 1) : 0))]; return ['subida', a - APERTO - FALA2 - ex]; };
+export const trecho = (tipo, a) => { const n = D ? D.pilotos.length : 1, ex = (n - 1) * POR_FALA; if (tipo === 'entra') return a < FALA1 + exE(n) ? ['fala', a] : ['mergulho', a - FALA1 - exE(n)]; if (a < FUGA) return ['fuga', a]; a -= FUGA; if (a < APERTO) return ['aperto', a]; a -= APERTO; if (a < FALA2 + ex) return ['alivio', Math.max(0, a - (a > 1 ? Math.min(ex, a - 1) : 0))]; a -= FALA2 + ex; return a < FOGUETE ? ['foguete', a] : ['subida', a - FOGUETE]; };
 export function desenhar(ctx, tipo, a, tempo, W, H, nit, alpha = 1) {
   if (!pronta() || !pilotos.length) return false; const w = Math.round(W * nit), h = Math.round(H * nit); if (ren.domElement.width !== w || ren.domElement.height !== h) ren.setSize(w, h, false);
   const dt = tUlt == null ? 0.016 : cl(tempo - tUlt, 0, 0.1); tUlt = tempo; nQ++; const [modo, u] = trecho(tipo, a);
-  if (modo === 'aperto' && naveK) pintarAperto(u, tempo, w, h); else if (modo === 'subida' && naveK) pintarAsa(u, tempo, w, h);
+  clar.length = fios.length = 0; const deFora = { fuga: pintarFuga, aperto: pintarAperto, foguete: pintarFoguete, subida: pintarAsa }[modo];
+  if (deFora && naveK) deFora(u, tempo, w, h);
   else { const f = fala(tipo, a), n = pilotos.length; pilotos.forEach((p, i) => { const ui = Math.max(0, u - i * 0.10), ps = pose(modo, ui), G = forca(modo, ui); if (i === 0) zAc += ps.vel * dt * Math.cos(ps.cai); fisica(p, G, dt, ps.tr, tempo, i); aplicar(p, tempo, u, f && f.i === i, modo === 'alivio' ? Math.exp(-u * 0.9) : modo === 'mergulho' ? ss(0.3, 1, u) * (1 - ss(2.2, 2.7, u)) : 0, i); const y0 = Math.round(h * (n - 1 - i) / n), y1 = Math.round(h * (n - i) / n); pintarDentro(ps, tempo, i, w, y1 - y0, 0, y0); }); }
-  ctx.save(); ctx.globalAlpha *= alpha; ctx.imageSmoothingEnabled = true; ctx.drawImage(ren.domElement, 0, 0, W, H); ctx.restore(); return true;
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.imageSmoothingEnabled = true; ctx.drawImage(ren.domElement, 0, 0, W, H); pintarClaroes(ctx, W, H); ctx.restore(); return true;
 }
 // vitrine do hangar: a cabine balançando de leve e, de vez em quando, uma manobra
 export function vitrine(ctx, tempo, w, h, dw = w, dh = h) {

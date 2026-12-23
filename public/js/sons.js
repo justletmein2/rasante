@@ -10,9 +10,13 @@ export const VOLUME = 0.68;   // volume geral das cenas
 export const DEIXAS = {
   fala: [],
   mergulho: [[0.02, 'op/virada_a', 0.85, 1], [0.30, 'op/mergulho_c', 0.85, 1], [1.00, 'op/nuvem_a', 0.85, 1], [1.95, 'op/puxada_a', 0.85, 1]],
+  // o chefão escapa: sobe (jato puxando) ou carrega e salta (quântico); na volta, ele cai do outro lado
+  fuga: [[0.30, 'op/puxada_a', 0.75, 0.80], [1.45, 'op/virada_a', 0.60, 0.85], [2.30, 'op/mergulho_c', 0.55, 1.05]],
+  salto: [[0.05, 'carrega', 0.90, 0.85], [0.98, 'raio', 0.95, 1], [1.72, 'raio', 0.75, 0.80], [2.35, 'op/mergulho_c', 0.45, 0.90]],
   aperto: [[0, 'op/vao_a', 0.85, 1], [1.05, 'op/raspao_a', 0.85, 1], [2.33, 'op/escapa_c', 0.85, 1]],
   alivio: [],
-  subida: [[0.05, 'op/subida_a', 0.85, 1], [1.20, 'op/nuvem_a', 0.85, 1]],
+  foguete: [[0.02, 'op/subida_a', 0.90, 1], [0.42, 'op/virada_a', 0.70, 1.10]],
+  subida: [[0.35, 'op/nuvem_a', 0.80, 1], [1.60, 'op/nuvem_a', 0.70, 0.90]],
 };
 const buf = {}; let pedido = null, saida = null, motor = null;
 export function carregar(ac) {

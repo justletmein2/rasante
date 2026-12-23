@@ -2,10 +2,10 @@
 <script type="module">
 import * as N3 from '../js/nave3d.js'; import * as CB from '../js/cabine.js';
 const Q = new URLSearchParams(location.search), nomes = { naveb: 'nave_b', jatoa: 'jato_a', foguetec: 'foguete_c', discob: 'disco_b', droneb: 'drone_b', monob: 'monomotor_b', morcego: 'morcego' };
-const ks = (Q.get('nave') || 'jatoa').split(','); for (const k of ks) N3.carregar(k, '../modelos/' + nomes[k] + '2.glb'); while (!ks.every(k => N3.pronto(k))) await new Promise(r => setTimeout(r, 50));
+const ks = (Q.get('nave') || 'jatoa').split(','); for (const k of ks) N3.carregar(k, '../modelos/' + nomes[k] + '2.glb'); const CH = Q.get('chefe') || 'tufao', cs = CH === 'serpente' ? ['serp_cabeca', 'serp_gomo'] : [CH]; for (const k of cs) { N3.carregar('c_' + k, '../modelos/chefes/' + k + '2.glb'); ks.push('c_' + k); } const nn = ks.length - cs.length; while (!ks.every(k => N3.pronto(k))) await new Promise(r => setTimeout(r, 50));
 const ps = (Q.get('p') || 'pessoa').split(','), vis = JSON.parse(Q.get('vis') || '{"pend1":"dados","pend2":"pinheiro","mimo":"pato"}');
 const c = document.getElementById('c'), W = 192, H = Math.round(192 * innerHeight / innerWidth), n = 2.6; c.width = W * n; c.height = H * n; const x = c.getContext('2d'); x.scale(n, n);
-window.ok = await CB.preparar({ tema: +(Q.get('tema') || 3), fora: true, chao: null, pilotos: ps.map((t, i) => ({ look: { tipo: t }, vis, kit: { m3d: ks[i % ks.length], cor: ['#e8762c', '#3a7de0', '#3fae5a', '#d03a6a'][i], cor2: '#fff', vis: {} } })) }); window.CB = CB; if (!ok) console.error('CB', CB.erro());
+window.ok = await CB.preparar({ tema: +(Q.get('tema') || 3), fora: true, chefe: CH, chao: null, pilotos: ps.map((t, i) => ({ look: { tipo: t }, vis, kit: { m3d: ks[i % nn], cor: ['#e8762c', '#3a7de0', '#3fae5a', '#d03a6a'][i], cor2: '#fff', vis: {} } })) }); window.CB = CB; if (!ok) console.error('CB', CB.erro());
 window.quadro = (tipo, a, t) => CB.desenhar(x, tipo, a, t, W, H, n);
 if (!Q.has('teste')) { const D = CB.duracao(ps.length), t0 = performance.now(); (function q() { requestAnimationFrame(q); const s = (performance.now() - t0) / 1000 % (D.entra + D.sai + 1); quadro(s < D.entra ? 'entra' : 'sai', s < D.entra ? s : Math.min(s - D.entra, D.sai - 0.01), performance.now() / 1000); })(); }
 </script></html>

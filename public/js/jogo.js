@@ -1122,7 +1122,7 @@ function passoCamera(t) {
   // prepara a cena 3D no alerta do chefão, pra não engasgar na hora
   if (!K.prep && t > ch.t0 - 4.5 && t < tIni) {
     K.prep = true; K.n = J.ids.length; PS.setTempos(CB.duracao(K.n));
-    SN.carregar(audio()); CB.preparar({ tema: J.tema, fora: true, chao: mapaFundo(ch.t0), eu: Math.max(0, J.ids.indexOf(J.eu)), pilotos: J.ids.map(uid => ({ look: uid === J.eu ? PERFIL.look : (M.players[uid] || {}).look, vis: visDe(uid), kit: { ...kitDe(uid) } })) }).then(ok => { K.cab = ok; }, e => { console.warn('cabine', e); });
+    SN.carregar(audio()); CB.preparar({ tema: J.tema, chefe: ch.chefe || 'fortaleza', fora: true, chao: mapaFundo(ch.t0), eu: Math.max(0, J.ids.indexOf(J.eu)), pilotos: J.ids.map(uid => ({ look: uid === J.eu ? PERFIL.look : (M.players[uid] || {}).look, vis: visDe(uid), kit: { ...kitDe(uid) } })) }).then(ok => { K.cab = ok; }, e => { console.warn('cabine', e); });
     PS.preparar({ arte2: ARTE2, tema: J.tema, tipo: ch.chefe || 'fortaleza', semente: J.semente, etapa: J.etapa, naves: J.ids.map(uid => ({ uid, kit: kitDe(uid) })) })
       .then(ok => { if (J && J.cam === K) K.pronto = ok; });
   }
@@ -1292,10 +1292,10 @@ function desenharCena(C_, tempo, alfa) {
 let patAnt = 0;
 function sonsDaCena(tipo, modo, u, feitos) {
   if (!somLigado || J.pausa) { patAnt = CB.patadas.n; return; } const a = audio(); if (!a) return;
-  const v = CB.voo(modo, u), lenta = modo === 'aperto' && u > 1.05 && u < 2.33, fora = modo === 'aperto' || modo === 'subida', sobe = modo === 'subida' ? Math.sin(Math.PI * clamp(u / 3, 0, 1)) : 0, desce = modo === 'mergulho' ? clamp((u - 0.4) / 1.5, 0, 1) : 0;
+  const v = CB.voo(modo, u), lenta = modo === 'aperto' && u > 1.05 && u < 2.33, fora = ['fuga', 'aperto', 'foguete', 'subida'].includes(modo), sobe = modo === 'subida' ? Math.sin(Math.PI * clamp(u / 3, 0, 1)) : modo === 'foguete' ? clamp(u / 0.7, 0, 1) : 0, desce = modo === 'mergulho' ? clamp((u - 0.4) / 1.5, 0, 1) : 0;
   const some = modo === 'aperto' && u > 2.6 ? clamp((u - 2.6) / 0.6, 0, 1) : 0;   // a nave passou pela câmera e foi embora
   SN.ronco(a, (fora ? 0.44 : 0.36 + 0.10 * desce) * (lenta ? 0.7 : 1) * (1 - 0.35 * Math.min(1, v.nev)) * (1 - 0.85 * some), lenta ? 0.55 : 0.9 + 0.5 * desce + 0.45 * sobe + (modo === 'aperto' ? 0.35 * (1 - some) : 0), lenta ? 1100 : fora ? 6000 : 2600 + 2400 * desce, kitDe(J.eu).m3d);
-  SN.deixas(a, feitos, tipo, modo, u);
+  SN.deixas(a, feitos, tipo, modo === 'fuga' && (chefeDoRoteiro() || {}).chefe === 'mae' ? 'salto' : modo, u);
   if (CB.patadas.n !== patAnt) { patAnt = CB.patadas.n; SN.tocar(a, 'chaveiro', 0.35, 0.95 + Math.random() * 0.25); }
 }
 // pular a cena (só sozinho): adianta o relógio da etapa até o fim dela
