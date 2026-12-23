@@ -12,12 +12,13 @@ export const MEDALHAS = [
   { id: 'ima', nome: 'Mão boa', desc: 'Pegue 150 itens no ar', meta: 150, premios: ['k_medalha'], ic: 'item' },
   { id: 'espaco', nome: 'Rumo às estrelas', desc: 'Vença a etapa do espaço', meta: 1, premios: ['p_galaxia'], ic: 'planeta' },
   { id: 'tempestade', nome: 'Domador de tempestades', desc: 'Vença 5 etapas com clima extremo', meta: 5, premios: ['n_tempestade'], ic: 'nuvem' },
-  { id: 'heroi', nome: 'Herói da Terra', desc: 'Destrua a verdadeira Nave-Mãe', meta: 1, premios: ['x_coroa', 'b_trofeu'], ic: 'coroa' },
+  { id: 'heroi', nome: 'Herói da Terra', desc: 'Complete o jogo: destrua a verdadeira Nave-Mãe', meta: 1, premios: ['m_salto', 'x_coroa', 'b_trofeu'], ic: 'coroa' },
   { id: 'anjo', nome: 'Anjo da guarda', desc: 'Resgate um parceiro no ar 5 vezes', meta: 5, grupo: true, premios: ['x_asinhas'], ic: 'paraquedas' },
   { id: 'sintonia', nome: 'Sintonia', desc: 'Faça 15 manobras em dupla', meta: 15, grupo: true, premios: ['r_fita'], ic: 'dupla' },
 ];
 export const porMedalha = Object.fromEntries(MEDALHAS.map(m => [m.id, m]));
 export const tem = (h, id) => ((h.med || {})[id] || 0) >= porMedalha[id].meta;
+export const lista = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1];
 export const quantas = h => MEDALHAS.filter(m => tem(h, m.id)).length;
 export function normalizarMedalhas(o) { const r = {}; if (o && typeof o === 'object') for (const m of MEDALHAS) { const n = Math.min(m.meta, Math.max(0, Math.floor(+o[m.id] || 0))); if (n) r[m.id] = n; } return r; }
 export function juntarMedalhas(a = {}, b = {}) { const r = { ...a }; for (const k in b) r[k] = Math.max(r[k] || 0, b[k]); return r; }

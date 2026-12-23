@@ -33,7 +33,7 @@ export const ITENS = [
   { id: 'm_giro', cat: 'manobra', equip: 'manobra', nome: 'Giro', desc: 'Gira pro lado e fica intocável', niveis: [0] },
   { id: 'm_turbo', cat: 'manobra', equip: 'manobra', nome: 'Turbo', desc: 'Dispara longe na direção em que está indo, atravessando os tiros', niveis: [1500] },
   { id: 'm_looping', cat: 'manobra', equip: 'manobra', nome: 'Looping', desc: 'Sobe, dá uma volta no ar e passa por cima de tudo', niveis: [2000] },
-  { id: 'm_salto', cat: 'manobra', equip: 'manobra', nome: 'Salto quântico', desc: 'Some e reaparece mais à frente', niveis: [2500] },
+  { id: 'm_salto', cat: 'manobra', equip: 'manobra', nome: 'Salto quântico', desc: 'Some e reaparece mais à frente', niveis: [0], med: true, compradoVale: true },
   { id: 'm_reflexo', cat: 'manobra', equip: 'manobra', nome: 'Escudo-reflexo', desc: 'Uma bolha que devolve os tiros nos inimigos', niveis: [3500] },
 
   { id: 'p_lisa', cat: 'visual', equip: 'pintura', nome: 'Pintura lisa', desc: 'O clássico', niveis: [0] },
@@ -97,7 +97,7 @@ export function normalizar(h) {
   if (!h || typeof h !== 'object') return v;
   const antiga = (+h.v || 1) < TEMPORADA, num = x => (antiga ? 0 : Math.max(0, Math.floor(+x || 0)));
   const out = { v: TEMPORADA, cr: num(h.cr), total: num(h.total), itens: normalizarItens(h.itens), med: normalizarMedalhas(h.med), tem: { ...v.tem }, eq: { ...v.eq } }; if (h.mar === 0 || h.mar === 1) out.mar = h.mar;   // escolha da pessoa sobre a perseguição debaixo d'água
-  for (const [k, n] of Object.entries(h.tem || {})) if (porId[k] && !(antiga && !ESTETICO.has(porId[k].cat))) if (!porId[k].med) out.tem[k] = Math.max(out.tem[k] || 0, Math.min(porId[k].niveis.length, Math.max(0, Math.floor(+n || 0))));
+  for (const [k, n] of Object.entries(h.tem || {})) if (porId[k] && !(antiga && !ESTETICO.has(porId[k].cat))) if (!porId[k].med || porId[k].compradoVale) out.tem[k] = Math.max(out.tem[k] || 0, Math.min(porId[k].niveis.length, Math.max(0, Math.floor(+n || 0))));
   { const I = out.itens, ja = k => { out.med[k] = 1; }; if (Object.keys(I).length) ja('primeira'); if (I.n5 || I.livre) ja('espaco'); if (I.livre) ja('heroi'); }   // façanhas de antes das medalhas existirem
   premiar(out);
   for (const [g, id] of Object.entries(h.eq || {})) if (cabeEm(porId[id], g) && out.tem[id]) out.eq[g] = id; else if (id === '' && ['pend1', 'pend2', 'mimo'].includes(g)) out.eq[g] = '';

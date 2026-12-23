@@ -1125,7 +1125,7 @@ function feito(id, n = 1) {
 }
 function avisarMedalha() {
   const m = filaMed[0], d = $('medAviso'); if (!m) return; if (cenaNaTela) { setTimeout(avisarMedalha, 600); return; }
-  d.innerHTML = `${medalha(m.ic, true)}<div><small>Medalha</small><b>${esc(m.nome)}</b><span>Ganhou: ${esc(m.premios.map(p => LJ.porId[p].nome).join(' e '))}</span></div>`; d.hidden = false; d.style.animation = 'none'; void d.offsetWidth; d.style.animation = ''; sn('medalha', 0.9);
+  d.innerHTML = `${medalha(m.ic, true)}<div><small>Medalha</small><b>${esc(m.nome)}</b><span>Ganhou: ${esc(MD.lista(m.premios.map(p => LJ.porId[p].nome)))}</span></div>`; d.hidden = false; d.style.animation = 'none'; void d.offsetWidth; d.style.animation = ''; sn('medalha', 0.9);
   setTimeout(() => { d.hidden = true; filaMed.shift(); if (filaMed.length) setTimeout(avisarMedalha, 350); }, 4200);
 }
 function renascer() {
@@ -2643,7 +2643,7 @@ function animarPorta() {
   if (PORTA.aba === 'cockpit' && CB.pronta()) { mede(); if (CB.vitrine(x, t, w, h)) return; }
   if (H3.pronta()) {
     mede(); const it = LJ.porId[PORTA.sel], { kit: k, vis: vv } = kitVendo(); if (!PORTA.navePronta && N3.pronto(k.m3d)) { PORTA.navePronta = true; H3.trocarNave(k); }
-    H3.desenhar(x, w, h, t, PORTA.aba === 'visual' ? PORTA.sub.visual : PORTA.aba === 'medalhas' ? (it && it.cat === 'visual' ? it.equip : 'itens') : PORTA.aba === 'cockpit' ? 'itens' : PORTA.aba, { manobra: PORTA.aba === 'manobra' ? (it && it.equip === 'manobra' ? it.id : HG.eq.manobra).slice(2) : null, rastro: vv.rastro }); return;
+    H3.desenhar(x, w, h, t, PORTA.aba === 'visual' ? PORTA.sub.visual : PORTA.aba === 'medalhas' ? (it && it.cat === 'visual' ? it.equip : it && it.cat === 'manobra' ? 'manobra' : 'itens') : PORTA.aba === 'cockpit' ? 'itens' : PORTA.aba, { manobra: PORTA.aba === 'manobra' || PORTA.aba === 'medalhas' && it && it.cat === 'manobra' ? (it && it.equip === 'manobra' ? it.id : HG.eq.manobra).slice(2) : null, rastro: vv.rastro }); return;
   }
   if (!H3.falhou()) return;   // ainda montando: fica o degradê do fundo
   if (cvP.width !== 1280) { cvP.width = 1280; cvP.height = 800; }   // sem 3D neste aparelho: a cena antiga em pixel
@@ -2755,8 +2755,8 @@ function listaMedalhas() {
   return `<div class="hgTt">${MD.quantas(HG)} de ${MD.MEDALHAS.length} medalhas</div><div class="vit">${MD.MEDALHAS.map(m => { const ok = MD.tem(HG, m.id), n = (HG.med || {})[m.id] || 0; return `<button class="pc md ${ok ? 'ganha' : ''} ${PORTA.med === m.id ? 'vendo' : ''}" data-med="${m.id}" aria-pressed="${PORTA.med === m.id}"><span class="fg">${medalha(m.ic, ok)}</span><span class="nm">${esc(m.nome)}</span>${ok ? '<span class="st">Conquistada</span>' : `<span class="mdB"><i style="width:${n / m.meta * 100}%"></i></span><span class="mdN">${fmt(n)} de ${fmt(m.meta)}</span>`}</button>`; }).join('')}</div>`;
 }
 function fichaMedalha() {
-  const m = MD.porMedalha[PORTA.med], f = $('hgFicha'), ok = MD.tem(HG, m.id), it = LJ.porId[PORTA.sel]; f.hidden = false; $('hgSelo').hidden = ok || it.cat !== 'visual';
-  f.innerHTML = `<div class="tx"><b>${esc(m.desc)}${m.grupo ? ' (em grupo)' : ''}</b><small>${ok ? 'Prêmio' : 'Dá de prêmio'}: ${esc(m.premios.map(p => LJ.porId[p].nome).join(' e '))}</small></div>${ok ? (emUso(it) ? '<span class="hgUso">Em uso</span>' : `<button class="hgBt forte" data-usar="${it.id}">Usar</button>`) : ''}`;
+  const m = MD.porMedalha[PORTA.med], f = $('hgFicha'), ok = MD.tem(HG, m.id), it = LJ.porId[PORTA.sel]; f.hidden = false; $('hgSelo').hidden = ok || !['visual', 'manobra'].includes(it.cat);
+  f.innerHTML = `<div class="tx"><b>${esc(m.desc)}${m.grupo ? ' (em grupo)' : ''}</b><small>${ok ? 'Prêmio' : 'Dá de prêmio'}: ${m.premios.length > 1 ? '</small><div class="premios">' + m.premios.map(p => `<button data-premio="${p}" aria-pressed="${p === it.id}">${esc(LJ.porId[p].nome)}</button>`).join('') + '</div>' : esc(it.nome) + '</small>'}</div>${ok ? (emUso(it) ? '<span class="hgUso">Em uso</span>' : `<button class="hgBt forte" data-usar="${it.id}">Usar</button>`) : ''}`;
 }
 function listaNave() {
   const auto = A.modeloDoBoneco(PERFIL.look), foto = m => fotoNave(A.aviao(m, MEU_AVIAO.cor, LJ.visual(HG))), nome = m => A.MODELOS[m].nome.replace(' (3D)', '');
@@ -2778,7 +2778,8 @@ $('portaLista').onclick = $('hgFicha').onclick = e => {
     som('item'); desenharComeco(); desenharPortaUI(); return;
   }
   const md = e.target.closest('[data-med],[data-irmed]'); if (md) { const id = md.dataset.med || md.dataset.irmed; PORTA.aba = 'medalhas'; PORTA.med = id; if (!MD.porMedalha[id].premios.includes(PORTA.sel)) PORTA.sel = null; desenharPortaUI(); return; }
-  const us = e.target.closest('[data-usar]'); if (us) { const m = MD.porMedalha[PORTA.med]; for (const id of m.premios) { const it = LJ.porId[id]; if (it.equip) LJ.equipar(HG, id); else if (!emUso(it)) LJ.pendurar(HG, id, it.slots.find(s => !HG.eq[s] || HG.eq[s].endsWith('nenhum')) || it.slots[0]); } salvarHangar(); mudouVisual(); som('item'); H3.comemorar(); desenharPortaUI(); return; }
+  const pr = e.target.closest('[data-premio]'); if (pr) { PORTA.sel = pr.dataset.premio; desenharPortaUI(); return; }
+  const us = e.target.closest('[data-usar]'); if (us) { for (const id of [us.dataset.usar]) { const it = LJ.porId[id]; if (it.equip) LJ.equipar(HG, id); else if (!emUso(it)) LJ.pendurar(HG, id, it.slots.find(s => !HG.eq[s] || HG.eq[s].endsWith('nenhum')) || it.slots[0]); } salvarHangar(); mudouVisual(); som('item'); H3.comemorar(); desenharPortaUI(); return; }
   const pe = e.target.closest('[data-pend]'); if (pe) { LJ.pendurar(HG, pe.dataset.pend, pe.dataset.slot); salvarHangar(); mudouVisual(); som('item'); desenharPortaUI(); return; }
   const m = e.target.closest('[data-m]'), c = e.target.closest('[data-c]'), comp = e.target.closest('[data-comprar]'), pc = e.target.closest('[data-id]');
   if (m) { MEU_AVIAO = { ...MEU_AVIAO, modelo: m.dataset.m }; mudouVisual(); }

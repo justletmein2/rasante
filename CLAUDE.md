@@ -255,4 +255,5 @@
 - `public/js/medalhas.js`: 14 medalhas, progresso em `HG.med`, contado por `feito(id)` no jogo.js. O prêmio é visual e NÃO se compra: itens da loja.js com `med` (pinturas ouro/relâmpago/tigre/galáxia, rastros cometa/fita,
   emblemas asas/caveira, peças faróis/asinhas/coroa, luz aurora, painel tempestade, medalha de pendurar, troféu). Aba Medalhas no hangar: tocar experimenta o prêmio. Aviso na partida: `#medAviso`.
   Medalha nova = uma linha em `MEDALHAS` + o item com o visual + um `feito(...)`. Quem já tinha itens de chefão ganha as medalhas correspondentes (`normalizar`).
+- Salto quântico (`m_salto`): saiu da loja, é prêmio de completar o jogo (medalha Herói da Terra, pedido do Lucas). Quem já tinha comprado continua com ele (`compradoVale`).
 - Testes: `__rs.morrer()` e `__rs.feito('porumfio', 10)`.
