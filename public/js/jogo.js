@@ -1821,9 +1821,8 @@ function desenharJogo0(dt) {
       const go = ctx.globalCompositeOperation;
       // rastro de luz atrás do tiro
       if (B.forma === 'agulha' || B.forma === 'plasma') {
-        ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = B.cor; ctx.lineCap = 'round';
-        const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.45; ctx.lineWidth = B.forma === 'plasma' ? 2.5 : 1.6;
-        ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 0.09, b.y - b.vy * 0.09); ctx.stroke(); ctx.globalAlpha = ga; ctx.globalCompositeOperation = go;
+        const ga = ctx.globalAlpha, lg = B.forma === 'plasma' ? 2.5 : 1.6, cp = Math.hypot(b.vx, b.vy) * 0.09; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ga * 0.45;   // rastro já pronto, só carimbado (traçar na hora custava o dobro)
+        ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2); ctx.drawImage(T2.rastro(B.cor), -lg / 2, -lg / 2, lg, cp + lg); ctx.restore();
       }
       const hd = cimaHD(), im = hd ? T2.inimigo(B.forma, B.cor) : spriteBala(b.k || 'orbe'), t = B.tam * (B.forma === 'acido' ? pulso : 1) * (hd ? 2.0 : 1);
       ctx.save(); ctx.translate(b.x, b.y);

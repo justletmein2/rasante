@@ -15,6 +15,7 @@ const FORMAS = {
   losango(x, c) { brilho(x, 48, 48, 47, c, 'bb'); const L = (r, s) => { x.fillStyle = s; x.beginPath(); x.moveTo(48, 48 - r * 1.25); x.lineTo(48 + r, 48); x.lineTo(48, 48 + r * 1.25); x.lineTo(48 - r, 48); x.fill(); }; L(27, '#ffffff'); L(23.5, c); x.fillStyle = '#c58aff'; x.beginPath(); x.moveTo(48, 19); x.lineTo(71, 48); x.lineTo(48, 48); x.fill(); x.fillStyle = '#5f12c4'; x.beginPath(); x.moveTo(48, 77); x.lineTo(71, 48); x.lineTo(48, 48); x.fill(); L(8, '#ffffff'); },
 };
 export const inimigo = (forma, cor) => tela('i' + forma + cor, 96, 96, x => FORMAS[forma](x, cor));
+export const rastro = cor => tela('ra' + cor, 16, 64, x => { x.strokeStyle = cor; x.lineCap = 'round'; x.lineWidth = 15; x.beginPath(); x.moveTo(8, 8); x.lineTo(8, 56); x.stroke(); });
 // itens: medalhão de seis lados lapidado com a letra
 export const item = I => tela('it' + I.letra + I.cor + (document.fonts && document.fonts.check('700 40px Chakra') ? 1 : 0), 160, 160, x => {
   const P = (r, i) => [80 + Math.cos(i * Math.PI / 3 - Math.PI / 2) * r, 80 + Math.sin(i * Math.PI / 3 - Math.PI / 2) * r], hexa = (r, s) => { x.fillStyle = s; x.beginPath(); for (let i = 0; i < 6; i++) x.lineTo(...P(r, i)); x.fill(); };
