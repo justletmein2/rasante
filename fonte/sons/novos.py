@@ -16,8 +16,6 @@ def grava(nome, x, pico=0.9):
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-b:a', '128k', f'{OUT}/{nome}.mp3'], input=x.astype(np.float32).tobytes(), check=True)
 # tiro raspando: zunido rápido que cai de tom
 t = T(0.34); f = env(t, (0, 2600), (0.12, 1900), (0.34, 700)); grava('zun', varre(R.standard_normal(len(t)), f) * env(t, (0, 0), (0.09, 1), (0.34, 0)) + 0.5 * seno(f * 0.9) * env(t, (0, 0), (0.08, 0.6), (0.3, 0)))
-# pérola: sininho
-t = T(0.7); grava('perola', sum(a * np.sin(2 * np.pi * 1046.5 * m * t) * np.exp(-t * d) for m, a, d in [(1, 1, 7), (2.0, .45, 10), (3.01, .22, 15), (5.4, .10, 24)]) * env(t, (0, 0), (0.004, 1), (0.7, 1)), 0.7)
 # carimbo do nome do chefão: pancada + metal + cauda
 t = T(1.9); p = seno(env(t, (0, 190), (0.10, 70), (1.9, 38))) * np.exp(-t * 3.2) + 0.8 * fx(R.standard_normal(len(t)), 'lowpass', 1500) * np.exp(-t * 9) + 0.22 * sum(np.sin(2 * np.pi * q * t + i) * np.exp(-t * (2.2 + i * .5)) for i, q in enumerate([311, 467, 740, 1109, 1571])) + 0.35 * fx(R.standard_normal(len(t)), 'bandpass', [200, 900]) * np.exp(-t * 2.4); grava('impacto', p)
 # tempo desacelerando: tudo escorrega pro grave, com batida de coração

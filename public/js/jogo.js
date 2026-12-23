@@ -194,8 +194,8 @@ const meuNome = () => PERFIL.tag || ($('nome').value.trim() || 'Piloto');
 // ---------- quem não curte o fundo do mar ----------
 // Se alguém da partida desligou o mergulho (Opções) ou tem a conta nesta lista, a perseguição debaixo d'água é pulada pra todo mundo
 // e a luta segue normal na superfície. A lista guarda só a marca do e-mail (rede.marcaDoEmail), nunca o e-mail: o código é público.
-const SEM_MERGULHO = [];
-let marcaEmail = ''; const euMergulho = () => HG.mar != null ? HG.mar === 1 : !SEM_MERGULHO.includes(marcaEmail);
+const SEM_MERGULHO = ['18f27a68baf934b2afe8494a37f4b3fd9373404341b7e41916ae5c63dad1e35e'];
+let marcaEmail = ''; try { marcaEmail = localStorage.getItem('rs_marca') || ''; } catch {} const euMergulho = () => HG.mar != null ? HG.mar === 1 : !SEM_MERGULHO.includes(marcaEmail);
 const pulaMar = () => J.tema === 0 && J.ids.some(uid => uid === J.eu ? !euMergulho() : !!(M.players[uid] || {}).seco);
 const publico = () => ({ ...(euMergulho() ? { seco: null } : { seco: 1 }), name: meuNome().slice(0, 14), look: PERFIL.look || null, aviao: { ...MEU_AVIAO, ...LJ.visual(HG) } });
 
@@ -971,8 +971,6 @@ function passoDrama(t, dt) {
   }
   if (J.dupla) passoDupla(dt);
 }
-// pérola da trilha: um sininho que vai subindo de nota enquanto você não perde nenhuma
-function perola() { const p = J.p, q = J.perl || (J.perl = { n: 0, ate: 0 }), ag = agoraMs(); q.n = ag < q.ate ? q.n + 1 : 0; q.ate = ag + 900; p.pts += 20; if (somLigado) SN.tocar(audio(), 'perola', 0.42, Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][Math.min(10, q.n)] / 12)); }
 function chegando(tipo, ch, tau) {
   const agua = [0, 1, 2].includes(J.tema), cor = tipo === 'fortaleza' ? '#ffffff' : tipo === 'mae' ? '#d9a8ff' : agua ? '#e4faff' : J.tema === 4 ? '#ffb347' : '#e8d8c0', n = tipo === 'mae' ? (tau < 0.7 ? 3 : 0) : 5;
   for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = 30 + Math.random() * 90, q = tipo === 'mae' ? -1 : 1, r0 = q < 0 ? 60 : 4; J.part.push({ tipo: 'p', x: ch.x + Math.cos(a) * r0, y: ch.y + Math.sin(a) * r0 * 0.7, vx: Math.cos(a) * v * q, vy: Math.sin(a) * v * q * 0.8, vida: 0.6, max: 0.6, cor }); }
@@ -1234,7 +1232,7 @@ function passoCamera(t) {
   }
   // fim do estágio (calculado mesmo por quem ficou sem 3D, pra o comandante sempre avisar)
   if (K.tFim == null) {
-    const perdeu = () => { const fc_ = J.facil && J.tema === 0 && ARTE2; return vidaDe(ch) <= K.hp0 - (fc_ ? PS.FACIL.PERDA : PS.CFG.PERDA) * ch.hp || (fc_ && t > tIni + PS.tempos().entra + PS.FACIL.TEMPO); };
+    const perdeu = () => { const fc_ = J.facil && J.tema === 0 && ARTE2; return vidaDe(ch) <= K.hp0 - (fc_ ? PS.FACIL.PERDA : PS.CFG.PERDA) * ch.hp; };
     let fim = null;
     if (morto) fim = t;
     else if (J.online) {
@@ -1638,7 +1636,7 @@ function atualizar(dt) {
   };
   moveBalas(J.balas, true);
   moveBalas(J.balasRem, false);
-  if (CC) PS.atualizar(dt, cenaPS(t, performance.now() / 1000), { danificar, som, pontos: n => { p.pts += n; }, acertouMe: () => { if (p.vivo && agoraMs() > p.inv) morrer(); }, vento: ventoDaParede, quase: lado => raspou(lado, p.x + lado * 9, p.y), corrente: d => { p.h = clamp((p.h || 0) + d, -1, 1); }, perola });
+  if (CC) PS.atualizar(dt, cenaPS(t, performance.now() / 1000), { danificar, som, pontos: n => { p.pts += n; }, acertouMe: () => { if (p.vivo && agoraMs() > p.inv) morrer(); }, vento: ventoDaParede, quase: lado => raspou(lado, p.x + lado * 9, p.y) });
   passoDrama(t, dt);
 
   // quem morreu (pelo dano somado de todo mundo)
@@ -2783,11 +2781,11 @@ async function iniciar() {
   try { AV = await import(new URL('../../forma-palavras/js/avatar.js', import.meta.url).href); } catch { AV = null; }
   if (!PREVIA) try {
     await rede.conectar();
-    marcaEmail = await rede.marcaDoEmail().catch(() => '');
+    marcaEmail = await rede.marcaDoEmail().catch(() => marcaEmail); try { localStorage.setItem('rs_marca', marcaEmail); } catch {}
     const p = await rede.lerPerfil();
     if (p && p.tag) PERFIL = { ...PERFIL, ...p };
     if (p && p.rasante) { HG = LJ.juntar(HG, LJ.normalizar(p.rasante)); BONUS = LJ.bonus(HG); if (JSON.stringify(LJ.normalizar(HG)) !== JSON.stringify(p.rasante)) salvarHangar(); else try { localStorage.setItem('rs_hangar', JSON.stringify(HG)); } catch {} }
-    desenharOpcoes();
+    desenharOpcoes(); if (M.code) rede.atualizarEu(M.code, publico()).catch(() => {});
   } catch (e) { console.warn('Sem conexão com o servidor', e); }
   $('linkPortal').hidden = PREVIA; $('notaPrevia').hidden = !PREVIA;
   desenharEu();

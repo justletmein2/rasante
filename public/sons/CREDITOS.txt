@@ -15,4 +15,4 @@ Alternativas em public/sons/op (fonte/sons/opcoes.py): a maior parte é sintetiz
 - Kenney, rubberduck e bart (acima)
 - bosslevelaudio - Starship Take Off - https://opengameart.org/content/starship-take-off
 
-zun, perola, impacto, lento, dupla, tchbum e saiagua: sintetizados do zero por fonte/sons/novos.py.
+zun, impacto, lento, dupla, tchbum e saiagua: sintetizados do zero por fonte/sons/novos.py.

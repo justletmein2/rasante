@@ -118,8 +118,8 @@ function padrao(tipo, i, semente, etapa) {
   return O;
 }
 // 1ª perseguição do jogo (Arquipélago, volta normal): ensina sozinha, sem nenhuma palavra. Poucos ataques, lentos e com aviso comprido;
-// os arcos não machucam (a corrente leva a nave pro lado certo) e uma trilha de pérolas mostra o caminho. Pedido do Lucas, 23/12/2026
-export const FACIL = { ESPERA: 4.2, PERIODO: 4.4, VOO: 2.1, AVISO_PERTO: 1.05, PERDA: 0.15, TEMPO: 21 };   // TEMPO: segundos no máximo (sem contar as cenas)
+// e bater num arco só solta bolhas. Sem limite de tempo e sem trilha/guia no caminho: o Lucas achou demais (23/12/2026)
+export const FACIL = { ESPERA: 4.2, PERIODO: 4.4, VOO: 2.1, AVISO_PERTO: 1.05, PERDA: 0.15 };
 const facil = () => !!(D && D.facil), per = () => facil() ? FACIL.PERIODO : CFG.PERIODO, voo = () => facil() ? FACIL.VOO : CFG.VOO, avisoPerto = () => facil() ? FACIL.AVISO_PERTO : CFG.AVISO_PERTO;
 // primeiro uma bola no meio (saia do meio), depois a metade de um lado, depois a parte de baixo (suba), depois a de cima (desça)
 const LICOES = [[[0, 0, 1.5]], [[-0.8, 0, 1.3], [-0.15, 0, 1.3]], [[0.8, 0, 1.3], [0.15, 0, 1.3]], [[-0.7, -0.7, 1.2], [0, -0.7, 1.2], [0.7, -0.7, 1.2]], [[-0.7, 0.7, 1.2], [0, 0.7, 1.2], [0.7, 0.7, 1.2]]];
@@ -764,10 +764,6 @@ export function atualizar(dt, S, cb) {
       if (bate && eu.vivo && !eu.inv && !acertou) { acertou = true; quebrarRocha(mx * 0.5, my, ZS, cb, true); }
     }
   }
-  // a corrente do mar leva a nave pro vão certo quando o arco se aproxima (1ª perseguição)
-  if (facil() && MAPA && MAPA.obst && cb.corrente) { const o = MAPA.obst.find(q => q.s > sNow); if (o) { const f = (o.s - sNow) / velAtual(), quer = o.tipo === 'alto' ? -0.72 : 0.72; if (f < 1.7 && (o.tipo === 'alto' ? eu.h > quer : eu.h < quer)) cb.corrente(Math.sign(quer) * dt * (0.5 + 1.5 * (1 - f / 1.7))); } }
-  // pérolas da trilha
-  if (MAPA && MAPA.perolas && eu.vivo && cb.perola) for (const p of MAPA.perolas) { if (p.s < sNow - 3) continue; if (p.s > sNow + 4) break; if (p.ok && Math.hypot(mx - p.u * lat, my - (ALT + p.v * ALTV_)) < 3.4 * esc) { p.ok = false; borbulhar(p.u * lat, ALT + p.v * ALTV_, ZS - 1, 4, 6, 0.6); cb.perola(); } }
   // trincheira: bateu num pilar, numa viga ou numa torre
   if (MAPA && MAPA.pilares) {
     const sA = sObsPrev == null ? sNow : sObsPrev; sObsPrev = sNow; const pu = mx / lat, pv = (my - ALT) / ALTV_, ru = R_NAVE_ * 0.72 / lat, rv = R_NAVE_ * 0.5 / ALTV_;
@@ -1106,7 +1102,7 @@ const vP = { v: null };
 export function desenhar(ctx, S, alpha) {
   if (!ok || perdido || !cena) return false;
   medirQuadro(); dimensionar(); if (MAPA && MAPA.folgar) MAPA.folgar(qual < 1);
-  const dist = E ? andou(S.t - E.tIni) : 0; if (MAPA && MAPA.quadro) Object.assign(MAPA.quadro, { lat, altv: ALTV_, alt: ALT });
+  const dist = E ? andou(S.t - E.tIni) : 0;
   tmpA.pos = null;
   posicionar(S, dist);
   if (arte2()) for (const m of tintas) { m.uniforms.uTela.value.set(ren.domElement.width, ren.domElement.height); m.uniforms.uPx.value = ren.domElement.width / 480 * 1.15; }
@@ -1138,7 +1134,7 @@ export function desenhar(ctx, S, alpha) {
 export const telaEu = () => ultTela; export const noMar = () => mar();
 // placa piscando quando um arco de pedra está chegando: SOBE (ponte baixa) ou DESCE (arco alto)
 function avisoArco(ctx, S, alpha) {
-  if (!MAPA || !MAPA.obst || !E || S.k < 0.9 || facil()) return;   // na 1ª perseguição quem avisa é a trilha de pérolas
+  if (!MAPA || !MAPA.obst || !E || S.k < 0.9 || facil()) return;   // a 1ª perseguição não tem nenhum texto
   const o = MAPA.obst.find(q => q.s > s0 - 2); if (!o) return;
   const falta = (o.s - s0) / velAtual(); if (falta > 1.7 || falta < -0.05) return;
   const sobe = o.tipo === 'baixo', ok = sobe ? S.eu.h >= CA.ARCO.H_LIMITE : S.eu.h <= -CA.ARCO.H_LIMITE;

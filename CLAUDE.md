@@ -240,7 +240,7 @@
   - `recife3d.js` (tema 0): DEBAIXO D'ÁGUA, referência do Lucas = abismo azul sem chão, lajes escuras com topo de areia, corais só nas prateleiras, jatos azuis. ESCALA: a nave tem ~12 m (1 unidade = ~1,7 m),
     então peixe e coral são MIÚDOS (o Lucas reclamou de peixe gigante); quem dá o tamanho é a baleia. NADA de fogo aqui (`mar()` no perseguicao.js troca tudo por bolhas/ondas; os tiros fervem a água e deixam rastro de bolhas).
   - `lava3d.js` (tema 4): garganta de basalto, rio e cascatas de lava, vulcões em erupção no céu.
-- A 1ª perseguição do jogo (Arquipélago, volta normal) é a MAIS FÁCIL e ensina SEM TEXTO: `FACIL`/`LICOES` no perseguicao.js (poucos ataques, lentos, dura no máximo ~21 s), arcos não machucam, a corrente ajuda, trilha de pérolas mostra o caminho.
+- A 1ª perseguição do jogo (Arquipélago, volta normal) é a MAIS FÁCIL e ensina SEM TEXTO: `FACIL`/`LICOES` no perseguicao.js (poucos ataques, lentos; acaba com 15% da vida do chefão). Bater num arco só solta bolhas. SEM limite de tempo e SEM trilha/guia/piloto automático: o Lucas achou demais.
   Nada de placa SOBE/DESCE nem "PERSEGUIÇÃO!" nela.
 - Opção "Mergulho no mar" (menu, `HG.mar`): desligada por qualquer um da partida, a perseguição debaixo d'água é pulada pra todos (`pulaMar`). `SEM_MERGULHO` = marcas (SHA-256) de contas que já vêm com ela desligada; gerar com
   `printf 'rasante:email' | sha256sum`. NUNCA escrever e-mail no código (repositório público).
