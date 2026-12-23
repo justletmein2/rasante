@@ -220,3 +220,5 @@
   (`VAGAS`); ao jogar, todos decolam (`lancar()`, 1,55 s por cima do começo da contagem, não atrasa a partida). O enquadramento segue a área sem interface (`livreMenu` no jogo.js). Sem 3D, fica só o degradê do céu.
 - Interface toda no mesmo estilo do hangar: variáveis de cor no `:root` do style.css, fonte Chakra, botões `.btn` com pontas em diagonal, `.folha` = bloco de botões embaixo (vira coluna à esquerda em tela larga/deitada).
 - Opções (música, efeitos, gráficos, lado dos botões): qualquer botão com `data-op` (menu e pause), textos em `OPCOES`. O contador de bombas fica só no botão B.
+- CUIDADO (23/12/2026): `chaoY`/`chaoDe` com posição fora da tela REFAZ um pedaço do mapa que já saiu da memória (~12 ms cada, todo quadro). Era isso que derrubava os quadros perto do chefão e na vitória: as crateras velhas ficavam
+  na lista. Agora `chaoY` devolve 0 fora da tela e as crateras que passaram são apagadas. Teste da fase inteira: medir JS por quadro derrubando os canhões do chão.

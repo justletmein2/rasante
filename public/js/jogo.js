@@ -1149,7 +1149,7 @@ function passoCamera(t) {
       if (mc && mc.r === M.rodadaVista && mc.e === J.etapa && typeof mc.fim === 'number') fim = mc.fim;
       else if (M.host && perdeu()) { fim = t + PS.CFG.LIDER; rede.atualizarMeta(M.code, { camChefe: { r: M.rodadaVista, e: J.etapa, fim } }).catch(() => {}); }
     } else if (perdeu()) fim = t;
-    if (fim != null) { K.tFim = Math.max(fim, tIni); K.curta = morto; }
+    if (fim != null) { K.tFim = Math.max(fim, tIni); K.curta = morto || vidaDe(ch) <= 0; }
   }
   if (K.on && !K.avisou && K.tFim == null && t > tIni + PS.tempos().entra) { K.avisou = true; banner('PERSEGUIÇÃO!', 'arraste pros lados e pra cima/baixo', 2200); }
   K.k = PS.janela(t, K.tIni, K.tFim, K.curta);
@@ -1887,7 +1887,7 @@ function desenharCima(t, S, tempo, dt, vivos) {
   if (J.tema === 5) {} else if (partes.length) J.ultPartes = { L: partes.map(q => ({ ...q })), u: 0 }; else if (J.ultPartes) { const q = J.ultPartes; q.u += dt / 3.1; if (J.chefeMorto && q.u < 1) for (const a of q.L) partes.push({ ...a, y: a.y + q.u * q.u * 26, cai: Math.min(0.999, q.u) }); }
   J.quedas = (J.quedas || []).filter(q => (q.id += dt) < V3.QUEDA * 1.25 + V3.POSQUEDA);
   const chao = []; for (const g of J.chao.values()) { if (J.mortos.has(g.id) || g.y == null || g.y < topo || g.y > H + 14) continue; const [tx, ty] = alvoPara(g.id, 0); chao.push({ g, tipo: g.tipo, x: g.x, y: g.y, ang: g.ang, base: A.hash2(Math.floor(g.wx), Math.floor(g.wy), 11) < 0.45, mira: anguloPara(g.x, g.y, tx, ty), flash: J.flash[g.id] > pf }); }
-  for (const c of J.crateras) c.idade = (c.idade || 0) + dt;
+  J.crateras = J.crateras.filter(c => telaY(c.wy, S) < H + 40); for (const c of J.crateras) c.idade = (c.idade || 0) + dt;   // as que já passaram somem da lista
   const naves = []; for (const uid of J.ids) {
     if (uid === J.eu) { const gir = agora < p.giroAte; naves.push({ uid, eu: true, kit: kitDe(uid), x: p.x, y: p.y, vivo: p.vivo, pisca: !gir && agora < p.inv && Math.floor(tempo * 14) % 2, bank: p.bank, giro: gir ? Math.max(0.001, 1 - (p.giroAte - agora) / (p.giroAte - p.giroIni)) : 0, giroDir: p.giroDir, mn: p.giroTipo, escudo: p.escudo, ala: agora < p.alaAte ? p.ala : null, furia: agora < p.furiaAte }); continue; }
     const r = J.rem[uid]; if (!r || !r.v) continue; const dr = (LJ.MANOBRAS[r.mn] || LJ.MANOBRAS.giro).dur, gp = r.g && r.giroIni ? clamp((pf - r.giroIni) / dr, 0, 1) : 1; naves.push({ uid, kit: kitDe(uid), x: r.x, y: r.y, vivo: true, bank: r.bank, giro: gp < 1 ? Math.max(0.001, gp) : 0, giroDir: r.giroDir, mn: r.mn, escudo: r.es, ala: r.al ? [{ x: r.x - 16, y: r.y + 6 }, { x: r.x + 16, y: r.y + 6 }] : null, furia: r.fu });
