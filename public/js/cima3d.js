@@ -237,9 +237,17 @@ const rampa = (u, r) => { const L = [[1.6, 1.5, 1.1], [1.5, 1.05, 0.35], [1.30, 
 
 // poças de luz dos postes, deitadas na rua (uma malha só por trecho)
 function pocasDe(L) { const g = new T.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2); const m = new T.InstancedMesh(g, matPoca, Math.max(1, L.length)); L.forEach((p, i) => { m.setMatrixAt(i, tmp.m.compose(tmp.p.set(p[0] - W / 2, p[2], -p[1]), tmp.q.identity(), tmp.s.set(p[3], 1, p[3]))); m.setColorAt(i, tmp.c.setRGB(p[4], p[5], p[6])); }); m.count = L.length; m.frustumCulled = false; m.renderOrder = 3; minha({ dispose: () => m.dispose() }); return m; }
+// placas arrancadas do chefão: rodopiam, soltam fumaça e caem
+function placas(q, F) {
+  const { ALT, zDe, t } = F, c = cor(q.cor || '#77788a'), h = z => hh(q.sem, z, 23);
+  for (let i = 0; i < 9; i++) { const d = 1.5 + h(i) * 0.9; if (q.id > d) continue; const a = h(20 + i) * 6.283, f = 18 + h(30 + i) * 46, fr = (1 - Math.exp(-q.id * 1.6)) / 1.6, w = q.id / d, em = (s, w2) => [q.x + Math.cos(a) * f * s, q.y + Math.sin(a) * f * s * 0.8 + F.vel * q.id * w2 * 0.6], [x, y] = em(fr, w), Y = v => mix(ALT + 5 * Math.sin(Math.min(1, v * 3) * 3.14), 1, Math.pow(v, 1.7)), r = (1.5 + h(40 + i) * 3.0) * (1 - w * 0.35), g = 1.25 - w * 0.55;
+    por(puffs, x - W / 2, Y(w), zDe(y), q.id * (4 + h(50 + i) * 7), q.id * 3 + i, q.id * (3 + h(60 + i) * 6), r * 1.5, r * 0.22, r, c[0] * g, c[1] * g, c[2] * g);
+    if (i % 2 === 0) for (let j = 1; j < 7; j++) { const a2 = q.id - j * 0.055; if (a2 < 0) break; const [qx, qy] = em((1 - Math.exp(-a2 * 1.6)) / 1.6, a2 / d); por(puffs, qx - W / 2, Y(a2 / d), zDe(qy), i, j, t, r * (0.62 - j * 0.07), undefined, undefined, ...rampa(0.08 + j * 0.15, h(70 + j))); } }
+}
 // um destroço: q = { tipo, x, y, ang, vx, vy, id (s de vida), sem }
 export const QUEDA = 1.9, POSQUEDA = 0.9; const CORPO = { caca: '#6a6488', port: '#90404a', kami: '#5a4a90', heli: '#7a7058', bomb: '#66688a' };
 function destroco(q, F) {
+  if (q.tipo === 'placa') return placas(q, F);
   const { ALT, zDe, chaoY, din, luz, t } = F, s = LARG[q.tipo] / LMOD[q.tipo], dur = QUEDA * (q.tipo === 'bomb' ? 1.25 : 1), h = z => hh(q.sem, z, 21), giro = h(1) < 0.5 ? -1 : 1;
   const em = (a, vx = 0, vy = 0) => { const u = cl(a / dur, 0, 1), f = (1 - Math.exp(-a * 1.3)) / 1.3; return [q.x + (q.vx * 0.8 + vx) * f, q.y + (q.vy * 0.8 + vy) * f + F.vel * a * u * 0.7, u]; };
   const [x, y, u] = em(Math.min(q.id, dur)), base = chaoY(cl(x, -M + 2, W + M - 2), y), alt = v => mix(ALT, base + 0.6, Math.pow(v, 1.75));

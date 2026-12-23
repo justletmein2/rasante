@@ -48,7 +48,7 @@ export function Malha() {
     }
     const T = A[N - 1], m = [0, 1, 2].map(e => T.reduce((s, p) => s + p[e], 0) / n);
     for (let i = 0; i < n; i++) { const v = 0.97 + hh(sem, i, 11) * 0.06, k = escC(topo, v); tri(m, T[i], T[(i + 1) % n], k, k, k, tipoTopo, 1, hh(sem, i, 12), 0, [0, 1, 0]); }
-    return { topo: T, meio: m };
+    return { topo: T, meio: m, base: A[0] };
   }
   // tubo facetado ao longo de uma linha de seções (arcos)
   function fita(secs, f) {   // secs: [[pontos]], f(i, m, normalY) => [corA, corB, tipo, quina]
@@ -73,12 +73,12 @@ export function texTinta(T) {
     const c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#808080'; x.fillRect(0, 0, N, N);
     for (let i = 0; i < 2600; i++) { const px = hh(i, 1, 3) * N, py = hh(i, 2, 3) * N, l = 14 + hh(i, 3, 3) * 46, w = 3 + hh(i, 4, 3) * 9, a = (hh(i, 5, 3) - 0.5) * 1.1 + (hh(i, 7, 3) < 0.3 ? 1.3 : 0), g = 88 + hh(i, 6, 3) * 80 | 0; x.fillStyle = `rgba(${g},${g},${g},.34)`; for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { if (px + ox < -60 || px + ox > N + 60 || py + oy < -60 || py + oy > N + 60) continue; x.save(); x.translate(px + ox, py + oy); x.rotate(a); x.fillRect(-l / 2, -w / 2, l, w); x.restore(); } }
     const pin = x.getImageData(0, 0, N, N).data, d = (dadosTinta = new Uint8Array(N * N * 4));
-    const gr = (X, Y, p, s) => { const xi = Math.floor(X), yi = Math.floor(Y), fx = X - xi, fy = Y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = (i, j) => hh((xi + i) % p, (yi + j) % p, s); return mix(mix(w(0, 0), w(1, 0), u), mix(w(0, 1), w(1, 1), u), v); };
+    const gr = (X, Y, p, s, px = p) => { const xi = Math.floor(X), yi = Math.floor(Y), fx = X - xi, fy = Y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = (i, j) => hh((xi + i) % px, (yi + j) % p, s); return mix(mix(w(0, 0), w(1, 0), u), mix(w(0, 1), w(1, 1), u), v); };
     const V = 9, pt = []; for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) pt.push([i + hh(i, j, 51), j + hh(i, j, 52)]);
     for (let y = 0; y < N; y++) for (let X = 0; X < N; X++) {
       const i = (y * N + X) * 4, u = X / N, v = y / N; d[i] = pin[i];
       d[i + 1] = 255 * (gr(u * 5, v * 5, 5, 21) * 0.5 + gr(u * 11, v * 11, 11, 22) * 0.28 + gr(u * 23, v * 23, 23, 23) * 0.22);
-      d[i + 2] = 255 * (gr(u * 4, v * 32, 32, 31) * 0.6 + gr(u * 8, v * 80, 80, 32) * 0.4);
+      d[i + 2] = 255 * (gr(u * 4, v * 32, 32, 31, 4) * 0.6 + gr(u * 8, v * 80, 80, 32, 8) * 0.4);
       const wu = u * V + (gr(u * 9, v * 9, 9, 41) - 0.5) * 0.9, wv = v * V + (gr(u * 9, v * 9, 9, 42) - 0.5) * 0.9, ci = Math.floor(wu), cj = Math.floor(wv); let a = 9, b = 9;
       for (let q = -1; q < 2; q++) for (let r = -1; r < 2; r++) { const I = ci + q, J = cj + r, p = pt[((J + V) % V) * V + (I + V) % V], dx = p[0] + Math.floor(I / V) * V - wu, dy = p[1] + Math.floor(J / V) * V - wv, e = dx * dx + dy * dy; if (e < a) { b = a; a = e; } else if (e < b) b = e; }
       const bo = Math.sqrt(b) - Math.sqrt(a); d[i + 3] = 255 * Math.pow(cl(1 - bo / 0.34, 0, 1), 2.4);

@@ -32,7 +32,7 @@ async function backendFirebase() {
   const u = auth.currentUser;
   return {
     uid: u.uid,
-    logado: u.providerData.length > 0,
+    logado: u.providerData.length > 0, email: u.email || (u.providerData.find(p => p.email) || {}).email || '',
     get: async p => (await D.get(ref(p))).val(),
     set: (p, v) => D.set(ref(p), v),
     update: (p, v) => D.update(ref(p), v),
@@ -92,6 +92,8 @@ export function conectar() {
 export const conectado = () => !!B;
 export const agora = () => Date.now() + offset;
 export const meuId = () => uid;
+// impressão digital do e-mail de quem está neste aparelho (o e-mail em si nunca sai daqui nem fica escrito no código, que é público)
+export async function marcaDoEmail() { const e = B && B.email && B.email.trim().toLowerCase(); if (!e || !(window.crypto && crypto.subtle)) return ''; const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('rasante:' + e)); return [...new Uint8Array(h)].map(v => v.toString(16).padStart(2, '0')).join(''); }
 export const logado = () => !!(B && B.logado);
 
 // ---------- perfil (o mesmo do Forma Palavras) ----------

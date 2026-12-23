@@ -32,16 +32,17 @@ export function ritmo(tempo, fase = 0) {
   return { ponta: pulso, estalo, turbina: 0.65 + 0.2 * Math.sin(tempo * 31 + fase) };
 }
 // pts = { esq, dir, cima, cauda }: cada um [x, y] na tela; e = pixels por unidade; r = raio base
-export function nave(ctx, pts, r, tempo, fase = 0, forca = 1) {
+export function nave(ctx, pts, r, tempo, fase = 0, forca = 1, frio = false) {
   const L = ritmo(tempo, fase);
-  ponto(ctx, pts.cauda[0], pts.cauda[1], r * 1.25, FOGO, L.turbina * 0.75 * forca);
+  ponto(ctx, pts.cauda[0], pts.cauda[1], r * 1.25, frio ? '#7fe9ff' : FOGO, L.turbina * 0.75 * forca);
   ponto(ctx, pts.esq[0], pts.esq[1], r, VERM, L.ponta * forca);
   ponto(ctx, pts.dir[0], pts.dir[1], r, VERDE, L.ponta * forca);
   if (L.estalo) ponto(ctx, pts.cima[0], pts.cima[1], r * 2, BRANCO, forca);
 }
 // chama da turbina: núcleo claro que afina e some, com um rastro comprido e fraco
-export function chama(ctx, a, b, larg, k = 1) {
+const JATO = { q: [['rgba(255,150,70,.55)', 'rgba(255,120,50,0)', 1.25, 1, 0.8], ['rgba(255,236,200,1)', 'rgba(255,170,90,0)', 0.7, 0.42, 1]], f: [['rgba(30,130,255,.60)', 'rgba(20,110,255,0)', 1.5, 2.6, 0.85], ['rgba(60,190,255,.80)', 'rgba(40,150,255,0)', 1.0, 1.4, 0.9], ['rgba(240,252,255,1)', 'rgba(120,220,255,0)', 0.8, 0.40, 1]] };
+export function chama(ctx, a, b, larg, k = 1, frio = false) {   // frio: debaixo d'água o motor vira hidrojato
   const go = ctx.globalCompositeOperation, ga = ctx.globalAlpha, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l; ctx.globalCompositeOperation = 'lighter';
-  for (const [c0, c1, w, t, al] of [['rgba(255,150,70,.55)', 'rgba(255,120,50,0)', 1.25, 1, 0.8], ['rgba(255,236,200,1)', 'rgba(255,170,90,0)', 0.7, 0.42, 1]]) { const ex = a[0] + dx * t, ey = a[1] + dy * t, g = ctx.createLinearGradient(a[0], a[1], ex, ey); g.addColorStop(0, c0); g.addColorStop(1, c1); ctx.fillStyle = g; ctx.globalAlpha = ga * al * k; ctx.beginPath(); ctx.moveTo(a[0] + nx * larg * w, a[1] + ny * larg * w); ctx.lineTo(ex + nx * larg * 0.25, ey + ny * larg * 0.25); ctx.lineTo(ex - nx * larg * 0.25, ey - ny * larg * 0.25); ctx.lineTo(a[0] - nx * larg * w, a[1] - ny * larg * w); ctx.fill(); }
+  for (const [c0, c1, w, t, al] of JATO[frio ? 'f' : 'q']) { const ex = a[0] + dx * t, ey = a[1] + dy * t, g = ctx.createLinearGradient(a[0], a[1], ex, ey); g.addColorStop(0, c0); g.addColorStop(1, c1); ctx.fillStyle = g; ctx.globalAlpha = ga * al * k; ctx.beginPath(); ctx.moveTo(a[0] + nx * larg * w, a[1] + ny * larg * w); ctx.lineTo(ex + nx * larg * 0.25, ey + ny * larg * 0.25); ctx.lineTo(ex - nx * larg * 0.25, ey - ny * larg * 0.25); ctx.lineTo(a[0] - nx * larg * w, a[1] - ny * larg * w); ctx.fill(); }
   ctx.globalCompositeOperation = go; ctx.globalAlpha = ga;
 }

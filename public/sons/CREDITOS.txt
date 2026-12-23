@@ -14,3 +14,5 @@ As misturas finais foram feitas por fonte/sons/montar.py.
 Alternativas em public/sons/op (fonte/sons/opcoes.py): a maior parte é sintetizada por código; usam também, em CC0:
 - Kenney, rubberduck e bart (acima)
 - bosslevelaudio - Starship Take Off - https://opengameart.org/content/starship-take-off
+
+zun, perola, impacto, lento, dupla, tchbum e saiagua: sintetizados do zero por fonte/sons/novos.py.

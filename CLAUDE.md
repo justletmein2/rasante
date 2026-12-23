@@ -227,3 +227,22 @@
 - SAÍDA DA PERSEGUIÇÃO (23/12/2026, pedido do Lucas): fuga (o chefão não cabe no vão: Fortaleza/Tufão/Serpente passam por cima, a Nave-Mãe dá um salto quântico, e descem do outro lado) -> aperto -> alívio (fala) -> foguete (a nave dispara
   pra cima, vista de fora) -> subida (GoPro, com o chefão furando as nuvens atrás). Durações: `FUGA`, `APERTO`, `FALA2`, `FOGUETE`, `SUBIDA` no cabine.js. Total 14,65 s sozinho. O mundo dessas cenas é de verdade: `public/js/massa3d.js`
   (cidade, mesas de rocha ou gelo numa malha só) + chão no shader (`GLSL_CHAO`). Ver solto: `estudo/cabine.html?tema=3&chefe=tufao&p=gato&nave=naveb`. Teste dentro do jogo: relógio parado (`__trava`/`__passo`) em /tmp/jsai.py.
+
+## Momentos de cinema, recife e vulcão (23/12/2026, pedidos do Lucas)
+
+- `public/js/drama.js` (contas e desenhos) + seção "momentos de cinema" do jogo.js:
+  - Raspão: tiro que passa a menos de `RASPAO.PERTO` dá zunido, luz e pontos (emendar vale mais). Na perseguição vale pros ataques do chefão (`cb.quase`).
+  - Chefão se despedaça: `AVARIA` (pontos que pegam fogo por faixa de vida), `torto` (inclina), placas (`placas` no cima3d.js, `despedacar` no perseguicao.js).
+  - Entrada do chefão: nome gigante (`desenharNome`), jeito de chegar de cada um (`chegada`), ninguém morre nos 2,5 s (`J.apresenta`).
+  - Golpe final: `pintarGolpe` no cabine.js (cena 'golpe', `GOLPE`/`ESTOURO`), só visual, em cada aparelho; o último chefão tem o fim dele próprio.
+  - Manobra em dupla (só em grupo): quem esquiva acende um anel por `DUPLA.CONVITE` ms; se outro esquivar nesse tempo, `comecarDupla`. Rede: `estado/{uid}` manda `du` (contador) e `dc` (parceiro). Só quem completou conta o dano.
+- `public/js/vale3d.js`: base comum dos cenários novos da perseguição (trajeto/arcos do canion3d.js, carimbos, montagem aos pedaços). Usada por:
+  - `recife3d.js` (tema 0): DEBAIXO D'ÁGUA, referência do Lucas = abismo azul sem chão, lajes escuras com topo de areia, corais só nas prateleiras, jatos azuis. ESCALA: a nave tem ~12 m (1 unidade = ~1,7 m),
+    então peixe e coral são MIÚDOS (o Lucas reclamou de peixe gigante); quem dá o tamanho é a baleia. NADA de fogo aqui (`mar()` no perseguicao.js troca tudo por bolhas/ondas; os tiros fervem a água e deixam rastro de bolhas).
+  - `lava3d.js` (tema 4): garganta de basalto, rio e cascatas de lava, vulcões em erupção no céu.
+- A 1ª perseguição do jogo (Arquipélago, volta normal) é a MAIS FÁCIL e ensina SEM TEXTO: `FACIL`/`LICOES` no perseguicao.js (poucos ataques, lentos, dura no máximo ~21 s), arcos não machucam, a corrente ajuda, trilha de pérolas mostra o caminho.
+  Nada de placa SOBE/DESCE nem "PERSEGUIÇÃO!" nela.
+- Opção "Mergulho no mar" (menu, `HG.mar`): desligada por qualquer um da partida, a perseguição debaixo d'água é pulada pra todos (`pulaMar`). `SEM_MERGULHO` = marcas (SHA-256) de contas que já vêm com ela desligada; gerar com
+  `printf 'rasante:email' | sha256sum`. NUNCA escrever e-mail no código (repositório público).
+- Cenas do cockpit no tema 0: a nave entra no mar em `TCHBUM` do mergulho e salta pra fora no foguete (`respingo`); fundo `mar()` no FUNDO_F; paredes por `cenaDeSaida` do recife3d.js.
+- Sons novos sintetizados em `fonte/sons/novos.py`. Testes: `?recorte=recife` e `?recorte=vulcao`.

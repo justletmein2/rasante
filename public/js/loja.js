@@ -85,14 +85,14 @@ export function normalizar(h) {
   const v = VAZIO();
   if (!h || typeof h !== 'object') return v;
   const antiga = (+h.v || 1) < TEMPORADA, num = x => (antiga ? 0 : Math.max(0, Math.floor(+x || 0)));
-  const out = { v: TEMPORADA, cr: num(h.cr), total: num(h.total), itens: normalizarItens(h.itens), tem: { ...v.tem }, eq: { ...v.eq } };
+  const out = { v: TEMPORADA, cr: num(h.cr), total: num(h.total), itens: normalizarItens(h.itens), tem: { ...v.tem }, eq: { ...v.eq } }; if (h.mar === 0 || h.mar === 1) out.mar = h.mar;   // escolha da pessoa sobre a perseguição debaixo d'água
   for (const [k, n] of Object.entries(h.tem || {})) if (porId[k] && !(antiga && !ESTETICO.has(porId[k].cat))) out.tem[k] = Math.max(out.tem[k] || 0, Math.min(porId[k].niveis.length, Math.max(0, Math.floor(+n || 0))));
   for (const [g, id] of Object.entries(h.eq || {})) if (cabeEm(porId[id], g) && out.tem[id]) out.eq[g] = id; else if (id === '' && ['pend1', 'pend2', 'mimo'].includes(g)) out.eq[g] = '';
   return out;
 }
 // junta o que está no aparelho com o que está no perfil: vale quem jogou mais, e nenhum visual já conquistado se perde
 export function juntar(a, b) {
-  const m = b.total >= a.total ? b : a, o = m === a ? b : a, r = { ...m, tem: { ...m.tem }, eq: { ...m.eq }, itens: { ...m.itens } }; if (o.itens && o.itens.livre) r.itens.livre = 1;
+  const m = b.total >= a.total ? b : a, o = m === a ? b : a, r = { ...m, tem: { ...m.tem }, eq: { ...m.eq }, itens: { ...m.itens } }; if (o.itens && o.itens.livre) r.itens.livre = 1; if (b.mar != null) r.mar = b.mar; else if (a.mar != null) r.mar = a.mar;
   for (const [k, n] of Object.entries(o.tem)) if (ESTETICO.has(porId[k].cat) && n > (r.tem[k] || 0)) r.tem[k] = n;
   return r;
 }

@@ -1,6 +1,6 @@
 // Sons gravados das cenas do cockpit (arquivos em public/sons, montados por fonte/sons/montar.py com sons livres CC0).
 // Cada som tem hora marcada dentro da cena (DEIXAS); o motor é um laço que muda de tom e volume a cada quadro.
-const NOMES = ['motor', 'tchunf1', 'tchunf2', 'swoosh', 'nuvem', 'mergulho', 'puxada', 'raspa', 'escapa', 'entravao', 'arranca', 'chaveiro', 'carrega', 'raio', 'explosao',
+const NOMES = ['motor', 'tchunf1', 'tchunf2', 'swoosh', 'nuvem', 'mergulho', 'puxada', 'raspa', 'escapa', 'entravao', 'arranca', 'chaveiro', 'carrega', 'raio', 'explosao', 'zun', 'perola', 'impacto', 'lento', 'dupla', 'tchbum', 'saiagua',
   'op/virada_a', 'op/mergulho_c', 'op/nuvem_a', 'op/puxada_a', 'op/vao_a', 'op/raspao_a', 'op/escapa_c', 'op/subida_a', 'op/motor_a', 'op/motor_b', 'op/motor_c', 'op/motor_d', 'op/esquina_1', 'op/esquina_2', 'op/esquina_3', 'op/pronta'];   // op/ = escolhidos pelo Lucas em estudo/sons.html (22/12)
 // motor de fundo de cada nave: a turbina, b zumbido de energia, c ronco grave de foguete, d motor de arcade. [arquivo, afinação]
 const MOTOR = { jatoa: ['a', 1], naveb: ['a', 1], morcego: ['a', 1], discob: ['b', 1], droneb: ['b', 1.4], foguetec: ['c', 1], monob: ['d', 1] };
@@ -15,6 +15,8 @@ export const DEIXAS = {
   salto: [[0.05, 'carrega', 0.90, 0.85], [0.98, 'raio', 0.95, 1], [1.72, 'raio', 0.75, 0.80], [2.35, 'op/mergulho_c', 0.45, 0.90]],
   aperto: [[0, 'op/vao_a', 0.85, 1], [1.05, 'op/raspao_a', 0.85, 1], [2.33, 'op/escapa_c', 0.85, 1]],
   alivio: [],
+  // Arquipélago: a nave entra no mar no meio do mergulho e salta pra fora na disparada
+  mar_mergulho: [[1.76, 'tchbum', 1, 1]], mar_foguete: [[0.44, 'saiagua', 1, 1]],
   foguete: [[0.02, 'op/subida_a', 0.90, 1], [0.42, 'op/virada_a', 0.70, 1.10]],
   subida: [[0.35, 'op/nuvem_a', 0.80, 1], [1.60, 'op/nuvem_a', 0.70, 0.90]],
 };

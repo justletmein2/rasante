@@ -34,6 +34,7 @@ import * as CV3 from './conves3d.js';
 import { ICONE, figura } from './icones.js';
 import * as PS from './perseguicao.js';
 import * as LZ from './luzes.js';
+import * as DR from './drama.js';
 
 const PREVIA = !rede.LOCAL && !/(^|\.)github\.io$|^localhost$|^127\./.test(location.hostname);
 const $ = id => document.getElementById(id);
@@ -47,7 +48,7 @@ const CH = 128;                 // altura de cada pedaço de chão
 const VEL = 24;                 // rolagem do chão (px/s)
 // recorte de teste (?recorte=cidade): começa direto na etapa da Serpente, na cidade, com o chefão chegando rápido
 // ?recorte=cidade (Serpente na cidade) ou ?recorte=canion (Nave-Mãe no cânion)
-const RECORTES = { cidade: { tema: 3, etapa: 3 }, canion: { tema: 1, etapa: 4 }, fiorde: { tema: 2, etapa: 2 } }, RECORTE = RECORTES[PARAMS.get('recorte')] || null;
+const RECORTES = { cidade: { tema: 3, etapa: 3 }, canion: { tema: 1, etapa: 4 }, fiorde: { tema: 2, etapa: 2 }, recife: { tema: 0, etapa: 1 }, vulcao: { tema: 4, etapa: 3 } }, RECORTE = RECORTES[PARAMS.get('recorte')] || null;
 // arte nova da perseguição (aprovada pelo Lucas em 22/12/2026): ligada pra todo mundo; ?arte=1 mostra a antiga
 const ARTE2 = PARAMS.get('arte') !== '1';
 // vista de cima em 3D (cima3d.js): ligada pra todo mundo desde 22/12/2026. ?visao=1 mostra a antiga; ?visao=2 força a nova.
@@ -190,7 +191,13 @@ let toastT = 0;
 function toast(msg, ms = 2200) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms); }
 const bonecoSVG = (look, tam) => (AV && look ? AV.avatarSVG(look, tam, {}) : '');
 const meuNome = () => PERFIL.tag || ($('nome').value.trim() || 'Piloto');
-const publico = () => ({ name: meuNome().slice(0, 14), look: PERFIL.look || null, aviao: { ...MEU_AVIAO, ...LJ.visual(HG) } });
+// ---------- quem não curte o fundo do mar ----------
+// Se alguém da partida desligou o mergulho (Opções) ou tem a conta nesta lista, a perseguição debaixo d'água é pulada pra todo mundo
+// e a luta segue normal na superfície. A lista guarda só a marca do e-mail (rede.marcaDoEmail), nunca o e-mail: o código é público.
+const SEM_MERGULHO = [];
+let marcaEmail = ''; const euMergulho = () => HG.mar != null ? HG.mar === 1 : !SEM_MERGULHO.includes(marcaEmail);
+const pulaMar = () => J.tema === 0 && J.ids.some(uid => uid === J.eu ? !euMergulho() : !!(M.players[uid] || {}).seco);
+const publico = () => ({ ...(euMergulho() ? { seco: null } : { seco: 1 }), name: meuNome().slice(0, 14), look: PERFIL.look || null, aviao: { ...MEU_AVIAO, ...LJ.visual(HG) } });
 
 // ---------- carteira e desbloqueios do porta-aviões ----------
 let HG = LJ.VAZIO();
@@ -241,9 +248,11 @@ function medirTela(q) {
 // opções (na tela inicial e no pause são os mesmos botões, marcados com data-op)
 const OPCOES = {
   musica: () => ['Música', musicaLigada ? 'Ligada' : 'Desligada', musicaLigada], som: () => ['Efeitos sonoros', somLigado ? 'Ligados' : 'Desligados', somLigado],
+  mar: () => ['Mergulho no mar', euMergulho() ? 'Ligado' : 'Desligado', euMergulho()],
   graf: () => ['Gráficos', VISAO2 ? 'Novos' : 'Antigos', VISAO2], lados: () => ['Botões na tela', document.body.classList.contains('trocados') ? 'Bomba à esquerda' : 'Bomba à direita', true],
 };
 function desenharOpcoes() { for (const b of document.querySelectorAll('[data-op]')) { const [n, v, on] = OPCOES[b.dataset.op](); b.innerHTML = `<span>${n}</span><em class="${on ? 'on' : ''}">${v}</em>`; } $('btnMusicaJogo').classList.toggle('desligado', !musicaLigada); }
+function trocarMar() { HG.mar = euMergulho() ? 0 : 1; salvarHangar(); desenharOpcoes(); if (M.code) rede.atualizarEu(M.code, publico()).catch(() => {}); }
 function trocarGraficos() {
   VISAO2 = !VISAO2; try { localStorage.setItem('rs_graficos', VISAO2 ? 'novos' : 'antigos'); localStorage.removeItem('rs_fundo_leve'); } catch {}
   if (VISAO2) V3.preparar(); desenharOpcoes(); if (J) { nitidezDaTela(); document.body.classList.toggle('hd', cimaHD()); atualizarHud(true); }
@@ -624,7 +633,7 @@ function comecarEtapa(etapa, inicio, clima = J.clima) {
   if (etapa === ETAPAS) J.fin = FN.novo(DUR + FN.CHEGADA);
   J.roteiro = gerarRoteiro(J.semente, etapa, J.ids.length, J.facil, J.clima);
   J.cena = { semente: J.semente + etapa * 101, tema: J.tema, pedacos: new Map(), onPedaco: (k, p) => criarTerrestres(k, p) };
-  J.chao.clear(); J.mortos.clear(); J.itens.clear(); J.balasInim = []; J.crateras = []; J.quedas = []; J.ultPartes = null;
+  J.chao.clear(); J.mortos.clear(); J.itens.clear(); J.balasInim = []; J.crateras = []; J.quedas = []; J.ultPartes = null; J.avaria = 0; J.entrou = 0; J.golpe = null; J.dupla = null; J.apresenta = false; J.raspao = { n: 0, ate: 0, txt: 0 };
   J.climaTipo = J.clima ? CL.climaDaEtapa(J.semente, etapa, J.tema) : null; J.avisouClima = false; J.raioVisto = 0;
   J.chefeMorto = 0; J.alertou = false; J.tUlt = null; J.fade = 1; J.mostrouEtapa = false;
   J.cam = {}; J.p.h = 0; PS.terminar();   // estágio de perseguição: zera a cada etapa
@@ -863,7 +872,7 @@ function matar(e, x, y) {
     J.chefeMorto = agoraMs();
     for (let i = 0; i < 9; i++) setTimeout(() => { if (J) explodir(x + (Math.random() - 0.5) * 60, y + (Math.random() - 0.5) * 40, 2); }, i * 220);
     J.p.pts += 5000; J.balasInim = [];
-    vencerChefe(e, x, y);
+    vencerChefe(e, x, y); golpeFinal();
     return;
   }
   if (e.tipo === 'arma') { for (let i = 0; i < 5; i++) setTimeout(() => { if (J) explodir(x + (Math.random() - 0.5) * 22, y + (Math.random() - 0.5) * 18, 1.8); }, i * 130); J.tremer = 0.6; som('bomba'); }
@@ -883,7 +892,7 @@ function vencerChefe(e, x, y) {
 function atualizarVitoria(t, dt) {
   const V = J.vit, u = t - V.t0, p = J.p, Q = J.premio, falta = V.dur - u;
   if (FINAL_()) atualizarFimDela(t, u, V);
-  const ti = FINAL_() ? V.dur * 0.66 : 2.6;
+  const ti = FINAL_() ? V.dur * 0.66 : J.golpe ? CB.GOLPE + 0.3 : 2.6;
   if (Q && !Q.pego && u > ti) {   // o item sai dos destroços e vem até a nave
     const a = u - ti, tx = p.vivo ? p.x : W / 2, ty = p.vivo ? p.y - 12 : H * 0.6, k = Math.min(1, dt * (a < 1 ? 1.2 : 1 + a * a * 1.4)); Q.vis = true;
     Q.x += ((a < 1 ? W / 2 : tx) - Q.x) * k; Q.y += ((a < 1 ? H * 0.42 : ty) - Q.y) * k;
@@ -925,6 +934,8 @@ function esquivar() {
     brilho(p.x, p.y, '#ffffff');
   }
   som('giro');
+  // manobra em dupla: se um amigo acabou de esquivar (o anel dele ainda está aceso), as duas naves se juntam
+  if (J.online && !J.vit && agora > (J.duCd || 0) && !cenaNaTela) { const par = J.ids.find(uid => uid !== J.eu && J.rem[uid] && convidando(uid)); if (par) { p.duN = (p.duN || 0) + 1; p.duC = par; J.envT = 0; comecarDupla(J.eu, par, true); } }
 }
 function brilho(x, y, cor) { for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; J.part.push({ tipo: 'p', x, y, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, vida: 0.35, max: 0.35, cor }); } }
 // rastro atrás do avião (aparência comprada no porta-aviões)
@@ -936,6 +947,86 @@ function soltarRastro(tipo, x, y) {
   else if (tipo === 'coracoes') { q.cor = '#ff3d7f'; q.vida = q.max = 0.9; q.vx = (Math.random() - 0.5) * 12; }
   else q.cor = '#e8eef5';
   J.part.push(q);
+}
+
+// ---------- momentos de cinema (contas e desenhos em drama.js) ----------
+const COR_NOME = { fortaleza: '#ff8a2a', tufao: '#36c8f0', serpente: '#3ad6b8', mae: '#b86bff', final: '#ff4a3c' };
+// tiro passou raspando: zunido do lado certo, risco de luz e pontos (emendou outro em seguida, vale mais)
+function raspou(lado, x, y) {
+  const p = J.p, R = J.raspao, ag = agoraMs(); if (!p.vivo || J.vit || J.treino) return;
+  R.n = ag < R.ate ? Math.min(DR.RASPAO.MAX, R.n + 1) : 1; R.ate = ag + DR.RASPAO.JANELA; const g = DR.RASPAO.PONTOS * R.n; p.pts += g; J.zuns = (J.zuns || []).filter(z => z.v > 0); J.zuns.push({ lado, v: 1 }); if (J.zuns.length > 6) J.zuns.shift();
+  if (somLigado) SN.tocar(audio(), 'zun', 0.55 + 0.08 * R.n, 0.94 + 0.06 * R.n + Math.random() * 0.06, clamp(lado, -1, 1) * 0.8);
+  if (ag > R.txt) { R.txt = ag + 260; texto(clamp(p.x + lado * 16, 30, W - 30), p.y - 13, `RASPOU! +${g}`); }
+}
+// cada degrau de vida perdido arranca placas do chefão
+function passoDrama(t, dt) {
+  const ch = chefeDoRoteiro(); for (const z of J.zuns || []) z.v -= dt * 3.4;
+  if (ch && !J.chefeMorto && t > ch.t0 - 0.05) {
+    const tipo = ch.chefe || 'fortaleza', tau = t - ch.t0, f = vidaDe(ch) / ch.hp;
+    J.apresenta = tau < 2.5 && tipo !== 'final';   // na apresentação ninguém morre
+    if (!J.entrou && tau < 1.5) { J.entrou = 1; }
+    if (J.entrou === 1 && tau > 0.42) { J.entrou = 2; sn('impacto', 0.95); J.tremer = Math.max(J.tremer, 0.5); if (tipo === 'mae') J.clarao = 0.7; }
+    if (tau < 1.3 && tipo !== 'final' && ch.x != null && !camLigada()) chegando(tipo, ch, tau);
+    if (tipo !== 'final') { const n = DR.nivelAvaria(f); if (n > J.avaria) { J.avaria = n; soltarPlacas(ch, tipo, n); } }
+  }
+  if (J.dupla) passoDupla(dt);
+}
+// pérola da trilha: um sininho que vai subindo de nota enquanto você não perde nenhuma
+function perola() { const p = J.p, q = J.perl || (J.perl = { n: 0, ate: 0 }), ag = agoraMs(); q.n = ag < q.ate ? q.n + 1 : 0; q.ate = ag + 900; p.pts += 20; if (somLigado) SN.tocar(audio(), 'perola', 0.42, Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][Math.min(10, q.n)] / 12)); }
+function chegando(tipo, ch, tau) {
+  const agua = [0, 1, 2].includes(J.tema), cor = tipo === 'fortaleza' ? '#ffffff' : tipo === 'mae' ? '#d9a8ff' : agua ? '#e4faff' : J.tema === 4 ? '#ffb347' : '#e8d8c0', n = tipo === 'mae' ? (tau < 0.7 ? 3 : 0) : 5;
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = 30 + Math.random() * 90, q = tipo === 'mae' ? -1 : 1, r0 = q < 0 ? 60 : 4; J.part.push({ tipo: 'p', x: ch.x + Math.cos(a) * r0, y: ch.y + Math.sin(a) * r0 * 0.7, vx: Math.cos(a) * v * q, vy: Math.sin(a) * v * q * 0.8, vida: 0.6, max: 0.6, cor }); }
+  if (tipo !== 'mae' && Math.random() < dt60()) J.ondas.push({ x: ch.x, y: ch.y, r: 6, vida: 0.5, choque: true });
+}
+const dt60 = () => 0.14;
+function soltarPlacas(ch, tipo, n) {
+  const x = ch.x || W / 2, y = ch.y || 70, L = (DR.AVARIA[tipo] || [])[Math.min(n, DR.AVARIA[tipo].length) - 1] || [0, 0]; sn('explosao', 0.55, 1.15);
+  if (camLigada()) { PS.despedacar(n); return; }
+  for (let i = 0; i < 3; i++) setTimeout(() => { if (J && !J.chefeMorto) explodir((ch.x || x) + L[0] + (Math.random() - 0.5) * 16, (ch.y || y) + L[1] + (Math.random() - 0.5) * 12, 1.2); }, i * 110);
+  J.tremer = Math.max(J.tremer, 0.35); if (cimaHD()) (J.quedas = J.quedas || []).push({ tipo: 'placa', x: x + L[0], y: y + L[1], ang: 0, vx: 0, vy: 0, id: 0, sem: Math.floor(Math.random() * 9999), cor: { fortaleza: '#8a7a4a', tufao: '#5f7a72', serpente: '#5c6684', mae: '#6a5a86' }[tipo] });
+}
+// acrescenta fogo, inclinação e o jeito de chegar às peças 3D do chefão
+function drama3D(e, partes, t, tempo) {
+  const tipo = e.chefe || 'fortaleza', f = clamp(vidaDe(e) / e.hp, 0, 1), tau = t - e.t0, T_ = DR.torto(f, tempo, tipo), gs = partes.filter(q => q.parte === 'gomo'), ng = gs.length || 1; let j = 0;
+  for (const q of partes) { const o = q.o = { ...(q.o || {}) }, gomo = q.parte === 'gomo', id = gomo ? ++j : 0; o.k = o.k ?? 1; o.rola = (o.rola || 0) + T_.rola * (gomo ? Math.sin(id * 1.3) : 1); o.incl = (o.incl || 0) + T_.incl; o.dy = (o.dy || 0) + T_.dy * (gomo ? 0.4 : 1); q.x += T_.dx * (gomo ? 0.3 : 1);
+    o.fumo = gomo ? (DR.gomoQueima(ng - id, ng, f) ? [[0, 0, 0.55]] : o.fumo) : DR.fumos(tipo, f, tipo === 'serpente' ? 0.7 : 1).concat(o.fumo || []);
+    const C_ = DR.chegada(tipo, tau, id); if (C_) { o.k *= C_.some ? 0.001 : C_.k; o.dy += C_.dy; o.rola += C_.rola; o.incl += C_.incl; } }
+}
+function golpeFinal() {   // o último tiro: câmera lenta girando em volta do chefão (cena em cabine.js)
+  const K = J.cam || {}; if (FINAL_() || !K.cab || !CB.pronta()) return; J.golpe = { t0: performance.now(), mar: J.tema === 0 && camLigada() };
+}
+// ---------- manobra em dupla ----------
+const convidando = uid => { const r = J.rem[uid]; return !!(r && r.v && r.giroIni && performance.now() - r.giroIni < DR.DUPLA.CONVITE) && agoraMs() > (J.duCd || 0); };
+function comecarDupla(a, b, minha) {
+  if (!J || !J.ids.includes(a) || !J.ids.includes(b) || J.vit) return; const ag = agoraMs();
+  if (J.dupla && J.dupla.u < 1.5) { if (J.dupla.dono && a !== J.eu && a < J.eu) J.dupla.dono = false; return; }   // os dois apertaram juntos: vale uma só
+  const P = q => q === J.eu ? J.p : J.rem[q] || J.p; J.dupla = { a, b, u: 0, dono: minha, ca: corHex(a), cb: corHex(b), x: (P(a).x + P(b).x) / 2, y: (P(a).y + P(b).y) / 2, ax: P(a).x, ay: P(a).y, bx: P(b).x, by: P(b).y, bateu: new Set() };
+  if (J.dupla.ca === J.dupla.cb) J.dupla.cb = '#7fe3ff'; sn('dupla', 0.95);
+  if (a === J.eu || b === J.eu) { J.duCd = ag + DR.DUPLA.RECARGA; J.p.inv = Math.max(J.p.inv, ag + 1300); banner('MANOBRA EM DUPLA!', '', 1100); }
+}
+function cruzando(uid) { const D_ = J && J.dupla; if (!D_ || (uid !== D_.a && uid !== D_.b)) return [0, 0]; const s = uid === D_.a ? 1 : -1, q = DR.cruzar(D_.u, (D_.bx - D_.ax) * s, (D_.by - D_.ay) * s, s); return q ? [q.x, q.y] : [0, 0]; }
+function passoDupla(dt) {
+  const D_ = J.dupla, u0 = D_.u; D_.u += dt; const v = D_.u - DR.DUPLA.ONDA; if (D_.u > DR.DUPLA.ONDA + DR.DUPLA.DURA) { J.dupla = null; return; } if (v < 0) return;
+  if (u0 < DR.DUPLA.ONDA) { J.tremer = Math.max(J.tremer, 0.45); if (camLigada()) { PS.bomba(tempoEtapa()); PS.estouroNoPlano(D_.x, D_.y, J.p.h || 0, 2.4); } }
+  const R = DR.DUPLA.RAIO * Math.sqrt(clamp(v / 0.42, 0, 1)), yF = D_.y - 6 - v * DR.DUPLA.VEL, larg = 34 + v * 60;
+  J.balasInim = J.balasInim.filter(b => { if (Math.hypot(b.x - D_.x, b.y - D_.y) > R && !(Math.abs(b.x - D_.x) < larg && b.y > yF && b.y < D_.y)) return true; J.part.push({ tipo: 'p', x: b.x, y: b.y, vx: 0, vy: -40, vida: 0.3, max: 0.3, cor: Math.random() < 0.5 ? D_.ca : D_.cb }); return false; });
+  if (!D_.dono) return; const t = tempoEtapa();   // só quem completou a dupla conta o dano (senão contaria duas vezes)
+  for (const e of ativos(t)) { if (D_.bateu.has(e.id)) continue; const [ex, ey] = pos(e, t - e.t0), r = e.r + 6; if (ey < -10) continue; const cam_ = camLigada() && e.tipo === 'chefe'; if (cam_ ? v > 0.32 : Math.abs(ex - D_.x) < larg + r && ey + r > yF && ey < D_.y + 10) { D_.bateu.add(e.id); danificar(e, e.tipo === 'chefe' ? DR.DUPLA.DANO_CHEFE : DR.DUPLA.DANO); J.part.push({ tipo: 'exp', x: ex, y: ey, vida: 0.5, max: 0.5, tam: 1.4, vy: 0 }); } }
+  const S = rolagem(t); for (const g of J.chao.values()) { const gy = telaY(g.wy, S); if (J.mortos.has(g.id) || D_.bateu.has(g.id) || gy < yF || gy > D_.y || Math.abs((g.x || 0) - D_.x) > larg) continue; D_.bateu.add(g.id); danificar(g, DR.DUPLA.DANO); }
+}
+function desenharDrama(t, tempo, cA) {
+  const ALT = C.CAM.ALT, p = J.p, naTela = (x, y) => C.proj(x, y, ALT), pf = performance.now();
+  // riscos de luz do raspão, dos lados da nave
+  if (p.vivo) for (const z of J.zuns || []) if (z.v > 0) { const [x, y, e] = cA > 0.5 ? [...PS.telaEu(), 1.6] : naTela(p.x, p.y), X = x + z.lado * (9 + 4 * (1 - z.v)) * e, h = 15 * e * (0.5 + z.v); LZ.risco(ctx, X, y - h, X, y + h, 1.6 * e, '#7ff0ff', z.v); LZ.ponto(ctx, X, y, 9 * e, '#bff8ff', z.v * 0.7); }
+  { const ch = chefeDoRoteiro(), tau = ch ? t - ch.t0 : -1; if (ch && cA < 0.5 && tau >= 0 && tau < 1.7 && ch.x != null && ch.chefe !== 'final') { const [x, y, e] = naTela(ch.x, ch.y), q = ch.chefe || 'fortaleza'; DR.espirro(ctx, x, y, e, q, tau, q !== 'serpente' ? '#ffffff' : J.tema === 4 ? '#ff9a3c' : J.tema === 3 ? '#c8c2d4' : '#e6f8ff'); } }
+  if (!J.online) return;
+  // convite pra manobra em dupla (some se a recarga ainda não voltou)
+  if (!J.vit && agoraMs() > (J.duCd || 0) && !J.dupla) for (const uid of J.ids) {
+    const eu = uid === J.eu, r = eu ? p : J.rem[uid]; if (!r || !(eu ? p.vivo : r.v)) continue; const k = 1 - (eu ? (agoraMs() - (p.giroIni || -1e9)) : pf - (r.giroIni || -1e9)) / DR.DUPLA.CONVITE; if (k <= 0 || k > 1) continue;
+    const q = cA > 0.5 ? PS.telaDe(uid) : naTela(r.x, r.y); if (q) DR.convite(ctx, q[0], q[1], cA > 0.5 ? 1.25 : q[2], k, corHex(uid), eu); }
+  const D_ = J.dupla; if (D_) { const v = D_.u - DR.DUPLA.ONDA, pr = cA > 0.5 ? PS.projPlano : naTela;
+    if (v < 0) { for (const uid of [D_.a, D_.b]) { const r = uid === J.eu ? p : J.rem[uid] || p, o = cruzando(uid), q = cA > 0.5 ? PS.telaDe(uid) : naTela(r.x + o[0], r.y + o[1]); if (q) { const c = uid === D_.a ? D_.ca : D_.cb; D_['r' + uid] = (D_['r' + uid] || []).concat([[q[0], q[1]]]).slice(-14); const L = D_['r' + uid]; for (let i = 1; i < L.length; i++) LZ.risco(ctx, L[i - 1][0], L[i - 1][1], L[i][0], L[i][1], 3 * i / L.length, c, i / L.length); LZ.ponto(ctx, q[0], q[1], 17, c, 0.8); } } }
+    else DR.onda(ctx, pr, D_.x, D_.y, v, D_.ca, D_.cb); }
 }
 
 // ---------- bomba ----------
@@ -976,6 +1067,7 @@ function morrer() {
   if (rede.LOCAL && PARAMS.has('imortal')) { p.inv = agoraMs() + 500; return; }
   // chefão já caiu: ninguém morre no caminho de volta pro porta-aviões
   if (J.chefeMorto) { p.inv = agoraMs() + 500; return; }
+  if (J.apresenta) return;
   if (p.escudo) {
     p.escudo = false; p.inv = agoraMs() + 1200; som('item');
     for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; J.part.push({ tipo: 'p', x: p.x + Math.cos(a) * 11, y: p.y + Math.sin(a) * 11, vx: Math.cos(a) * 50, vy: Math.sin(a) * 50, vida: 0.4, max: 0.4, cor: '#7fe3ff' }); }
@@ -1007,7 +1099,7 @@ function renascer() {
 // todo mundo acaba no mesmo instante.
 const GATILHO = (rede.LOCAL && +PARAMS.get('gatilho')) || (RECORTE ? 3 : PS.CFG.GATILHO);
 // paisagens onde a perseguição já está pronta (as outras entram conforme forem refeitas no capricho)
-const TEMAS_PERSEGUICAO = new Set([3, 1, 2]);   // 3 = Cidade à noite, 1 = Cânion, 2 = Fiorde
+const TEMAS_PERSEGUICAO = new Set(ARTE2 ? [0, 1, 2, 3, 4] : [1, 2, 3]);   // 0 = Arquipélago (debaixo d'água), 1 = Cânion, 2 = Fiorde, 3 = Cidade à noite, 4 = Vulcão
 const camLigada = () => !!(J && J.cam && J.cam.on);
 const chefeDoRoteiro = () => J.roteiro.find(e => e.tipo === 'chefe');
 // ---------- o último chefão: fases de luta e corridas pelas trincheiras (contas em final.js) ----------
@@ -1122,8 +1214,9 @@ function passoCamera(t) {
   // prepara a cena 3D no alerta do chefão, pra não engasgar na hora
   if (!K.prep && t > ch.t0 - 4.5 && t < tIni) {
     K.prep = true; K.n = J.ids.length; PS.setTempos(CB.duracao(K.n));
-    SN.carregar(audio()); CB.preparar({ tema: J.tema, chefe: ch.chefe || 'fortaleza', fora: true, chao: mapaFundo(ch.t0), eu: Math.max(0, J.ids.indexOf(J.eu)), pilotos: J.ids.map(uid => ({ look: uid === J.eu ? PERFIL.look : (M.players[uid] || {}).look, vis: visDe(uid), kit: { ...kitDe(uid) } })) }).then(ok => { K.cab = ok; }, e => { console.warn('cabine', e); });
-    PS.preparar({ arte2: ARTE2, tema: J.tema, tipo: ch.chefe || 'fortaleza', semente: J.semente, etapa: J.etapa, naves: J.ids.map(uid => ({ uid, kit: kitDe(uid) })) })
+    const seco = pulaMar(); SN.carregar(audio()); CB.preparar({ seco, tema: J.tema, chefe: ch.chefe || 'fortaleza', fora: true, chao: mapaFundo(ch.t0), eu: Math.max(0, J.ids.indexOf(J.eu)), pilotos: J.ids.map(uid => ({ look: uid === J.eu ? PERFIL.look : (M.players[uid] || {}).look, vis: visDe(uid), kit: { ...kitDe(uid) } })) }).then(ok => { K.cab = ok; }, e => { console.warn('cabine', e); });
+    if (seco) K.acabou = true;   // sem mergulho: não tem perseguição (o cockpit fica pronto só pro golpe final, que é no céu)
+    else PS.preparar({ facil: J.facil && J.tema === 0 && ARTE2, arte2: ARTE2, tema: J.tema, tipo: ch.chefe || 'fortaleza', semente: J.semente, etapa: J.etapa, naves: J.ids.map(uid => ({ uid, kit: kitDe(uid) })) })
       .then(ok => { if (J && J.cam === K) K.pronto = ok; });
   }
   if (t < tIni) return false;
@@ -1141,7 +1234,7 @@ function passoCamera(t) {
   }
   // fim do estágio (calculado mesmo por quem ficou sem 3D, pra o comandante sempre avisar)
   if (K.tFim == null) {
-    const perdeu = () => vidaDe(ch) <= K.hp0 - PS.CFG.PERDA * ch.hp;
+    const perdeu = () => { const fc_ = J.facil && J.tema === 0 && ARTE2; return vidaDe(ch) <= K.hp0 - (fc_ ? PS.FACIL.PERDA : PS.CFG.PERDA) * ch.hp || (fc_ && t > tIni + PS.tempos().entra + PS.FACIL.TEMPO); };
     let fim = null;
     if (morto) fim = t;
     else if (J.online) {
@@ -1151,7 +1244,7 @@ function passoCamera(t) {
     } else if (perdeu()) fim = t;
     if (fim != null) { K.tFim = Math.max(fim, tIni); K.curta = morto || vidaDe(ch) <= 0; }
   }
-  if (K.on && !K.avisou && K.tFim == null && t > tIni + PS.tempos().entra) { K.avisou = true; banner('PERSEGUIÇÃO!', 'arraste pros lados e pra cima/baixo', 2200); }
+  if (K.on && !K.avisou && K.tFim == null && t > tIni + PS.tempos().entra) { K.avisou = true; if (!(J.facil && J.tema === 0)) banner('PERSEGUIÇÃO!', 'arraste pros lados e pra cima/baixo', 2200); }
   K.k = PS.janela(t, K.tIni, K.tFim, K.curta);
   const acabou = K.tFim != null && t >= K.tFim + (K.curta ? PS.CURTA : PS.tempos().sai);
   if (acabou || (K.on && PS.falhou())) {   // câmera de volta (ou o 3D caiu no meio): segue a luta normal
@@ -1260,6 +1353,7 @@ function desenharFenda(t, tempo) {   // plano B: só aparece se o cockpit 3D nã
 }
 // ---------- cenas do cockpit (cabine.js): qual está passando agora, desenho, fala, sons e o botão de pular ----------
 function cenaAgora(t) {
+  if (J && J.golpe) { const a = (performance.now() - J.golpe.t0) / 1000; if (a < CB.GOLPE) return { tipo: 'golpe', a, dur: CB.GOLPE }; }
   const K = J && J.cam; if (!K || !K.on || !K.cab || J.treino || K.tIni == null) return null; const TP = PS.tempos();
   if (K.tFim != null && t >= K.tFim) { const a = t - K.tFim; return !K.curta && a < TP.sai ? { tipo: 'sai', a, dur: TP.sai } : null; }
   const a = t - K.tIni; return a >= 0 && a < TP.entra ? { tipo: 'entra', a, dur: TP.entra } : null;
@@ -1270,9 +1364,10 @@ function mapaFundo(t0) {
 }
 const cobre = C => Math.min(1, C.a / 0.20, (C.dur - C.a) / 0.28);   // quanto a cena tapa o jogo (entra e sai com um corte rápido)
 function desenharCena(C_, tempo, alfa) {
-  const { tipo, a } = C_, K = J.cam, ch = chefeDoRoteiro(); if (!CB.desenhar(ctx, tipo, a, tempo, W, H, Math.min(QT, 2.6), alfa)) return;
+  const { tipo, a } = C_, K = J.cam || {}, ch = chefeDoRoteiro(); if (tipo === 'golpe') CB.golpeEm(J.golpe.mar); if (!CB.desenhar(ctx, tipo, a, tempo, W, H, Math.min(QT, 2.6), alfa)) return;
   const [modo, u] = CB.trecho(tipo, a), s = K.sons || (K.sons = {}), toca = (k, som_, f) => { if (!s[tipo + k]) { s[tipo + k] = 1; som(som_, f); } };
-  if (SN.pronto()) sonsDaCena(tipo, modo, u, s);
+  if (tipo === 'golpe') { const g_ = J.golpe; for (const [q, n, v, r] of [[0, 'lento', 0.95, 1], [0.05, 'explosao', 0.9, 0.7], [CB.ESTOURO, 'impacto', 1, 1], [CB.ESTOURO + 0.05, 'explosao', 1, 0.85], [CB.ESTOURO + 0.15, 'op/escapa_c', 0.9, 1]]) if (a >= q && !g_['s' + q]) { g_['s' + q] = 1; if (a - q < 0.35) sn(n, v, r); } }
+  else if (SN.pronto()) sonsDaCena(tipo, modo, u, s);
   else if (modo === 'mergulho') toca('m', 'mergulho'); else if (modo === 'aperto') { toca('a', 'mergulho', 0.7); if (u > 1.05) toca('r', 'raspa'); if (u > 2.4) toca('b', 'boom', 1.4); } else if (modo === 'subida') toca('s', 'subida');
   // faixas pretas de cinema
   const fx = H * 0.045 * Math.min(1, a / 0.4, (C_.dur - a) / 0.3); ctx.save(); ctx.globalAlpha = alfa; ctx.fillStyle = '#07060f'; ctx.fillRect(0, 0, W, fx); ctx.fillRect(0, H - fx, W, fx);
@@ -1296,13 +1391,16 @@ function sonsDaCena(tipo, modo, u, feitos) {
   const some = modo === 'aperto' && u > 2.6 ? clamp((u - 2.6) / 0.6, 0, 1) : 0;   // a nave passou pela câmera e foi embora
   SN.ronco(a, (fora ? 0.44 : 0.36 + 0.10 * desce) * (lenta ? 0.7 : 1) * (1 - 0.35 * Math.min(1, v.nev)) * (1 - 0.85 * some), lenta ? 0.55 : 0.9 + 0.5 * desce + 0.45 * sobe + (modo === 'aperto' ? 0.35 * (1 - some) : 0), lenta ? 1100 : fora ? 6000 : 2600 + 2400 * desce, kitDe(J.eu).m3d);
   SN.deixas(a, feitos, tipo, modo === 'fuga' && (chefeDoRoteiro() || {}).chefe === 'mae' ? 'salto' : modo, u);
+  if (J.tema === 0) SN.deixas(a, feitos, tipo, 'mar_' + modo, u);
   if (CB.patadas.n !== patAnt) { patAnt = CB.patadas.n; SN.tocar(a, 'chaveiro', 0.35, 0.95 + Math.random() * 0.25); }
 }
 // pular a cena (só sozinho): adianta o relógio da etapa até o fim dela
-$('btnPular').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!J || J.online || J.pausa) return; const C_ = cenaAgora(tempoEtapa()); if (C_ && C_.dur - C_.a > 0.5) SN.parar(AC, true); if (C_ && C_.dur - C_.a > 0.5) J.inicio -= (C_.dur - C_.a - 0.30) * 1000; });
+$('btnPular').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!J || J.online || J.pausa) return; const C_ = cenaAgora(tempoEtapa()); if (C_ && C_.dur - C_.a > 0.5) SN.parar(AC, true); if (C_ && C_.tipo === 'golpe') { J.golpe.t0 -= 9000; return; } if (C_ && C_.dur - C_.a > 0.5) J.inicio -= (C_.dur - C_.a - 0.30) * 1000; });
 let cenaNaTela = false;
-function marcarCena(on, semPular) { if (on === cenaNaTela) return; cenaNaTela = on; document.body.classList.toggle('cena', on); $('btnPular').hidden = !on || !J || J.online || semPular; if (!on) SN.parar(AC, false); abafarMusica(on && !semPular); }
+function marcarCena(on, semPular) { if (on === cenaNaTela) return; cenaNaTela = on; document.body.classList.toggle('cena', on); $('btnPular').hidden = !on || !J || J.online || semPular; if (!on) SN.parar(AC, false); abafarMusica(on && !semPular && !(J && J.golpe)); }
 
+// clima extremo debaixo d'água: não chove nem tem névoa ali; a água fica turva e escura em volta da nave
+function turvar(px, py, f, tempo) { const r = 74 + 4 * Math.sin(tempo * 1.3), g = ctx.createRadialGradient(px, py - 12, r * 0.55, px, py - 12, r * 2.3); g.addColorStop(0, 'rgba(4,40,62,0)'); g.addColorStop(1, `rgba(4,36,58,${(0.66 * f).toFixed(2)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
 // o que a cena 3D precisa saber neste instante
 function cenaPS(t, tempo) {
   const K = J.cam, ch = chefeDoRoteiro(), p = J.p, agora = agoraMs();
@@ -1313,18 +1411,18 @@ function cenaPS(t, tempo) {
     const kit = kitDe(uid);
     if (uid === J.eu) {
       const girando = agora < p.giroAte;
-      naves.push({ uid, eu: true, kit, x: p.x, y: p.y, h: p.h || 0, vivo: p.vivo, pisca: !girando && agora < p.inv && Math.floor(tempo * 14) % 2, bank: p.bank, giro: girando ? Math.max(0.001, 1 - (p.giroAte - agora) / (p.giroAte - p.giroIni)) : 0, giroDir: p.giroDir, mn: p.giroTipo, escudo: p.escudo });
+      const D_ = cruzando(uid); naves.push({ uid, eu: true, kit, x: p.x + D_[0], y: p.y, h: clamp((p.h || 0) + D_[1] / 26, -1.3, 1.3), vivo: p.vivo, pisca: !girando && agora < p.inv && Math.floor(tempo * 14) % 2, bank: p.bank, giro: girando ? Math.max(0.001, 1 - (p.giroAte - agora) / (p.giroAte - p.giroIni)) : 0, giroDir: p.giroDir, mn: p.giroTipo, escudo: p.escudo });
     } else {
       const r = J.rem[uid]; if (!r) continue;
       const durR = (LJ.MANOBRAS[r.mn] || LJ.MANOBRAS.giro).dur, gp = r.g && r.giroIni ? clamp((performance.now() - r.giroIni) / durR, 0, 1) : 1;
-      naves.push({ uid, kit, nome: ((M.players[uid] || {}).name || '').slice(0, 10), x: r.x, y: r.y, h: r.h || 0, vivo: !!r.v, bank: r.bank, giro: gp < 1 ? Math.max(0.001, gp) : 0, giroDir: r.giroDir, mn: r.mn, escudo: r.es });
+      naves.push({ uid, kit, nome: ((M.players[uid] || {}).name || '').slice(0, 10), x: r.x + cruzando(uid)[0], y: r.y, h: clamp((r.h || 0) + cruzando(uid)[1] / 26, -1.3, 1.3), vivo: !!r.v, bank: r.bank, giro: gp < 1 ? Math.max(0.001, gp) : 0, giroDir: r.giroDir, mn: r.mn, escudo: r.es });
     }
   }
   const ajudantes = [];
   if (tipo !== 'trincheira') for (const e of ativos(t)) if (e.tipo !== 'chefe' && e.x != null && !(e.doChefe && J.mortos.has(e.doChefe)) && e.y > -30 && e.y < H + 20) ajudantes.push({ e, x: e.x, y: e.y, tipo: e.tipo });
   return {
     t, tFim: K.tFim, k: K.k, tempo, semente: J.semente, etapa: J.etapa, maeAberta: CF.maeAberta,
-    chefe: { e: ch, tipo, x: ch.x, y: ch.y, tau, morto: J.mortos.has(ch.id) || !!J.chefeMorto, aberta: tipo === 'mae' && CF.maeAberta(tau), gomos: tipo === 'serpente' ? CF.gomos(tau, W, H) : null },
+    chefe: { f: clamp(vidaDe(ch) / ch.hp, 0, 1), e: ch, tipo, x: ch.x, y: ch.y, tau, morto: J.mortos.has(ch.id) || !!J.chefeMorto, aberta: tipo === 'mae' && CF.maeAberta(tau), gomos: tipo === 'serpente' ? CF.gomos(tau, W, H) : null },
     clima: J.climaTipo ? J.fc || 0 : 0,
     eu: { x: p.x, h: p.h || 0, vivo: p.vivo, inv: agora < p.inv, reflexo: agora < p.giroAte && p.giroTipo === 'reflexo' },
     naves, ajudantes,
@@ -1540,7 +1638,8 @@ function atualizar(dt) {
   };
   moveBalas(J.balas, true);
   moveBalas(J.balasRem, false);
-  if (CC) PS.atualizar(dt, cenaPS(t, performance.now() / 1000), { danificar, som, pontos: n => { p.pts += n; }, acertouMe: () => { if (p.vivo && agoraMs() > p.inv) morrer(); }, vento: ventoDaParede });
+  if (CC) PS.atualizar(dt, cenaPS(t, performance.now() / 1000), { danificar, som, pontos: n => { p.pts += n; }, acertouMe: () => { if (p.vivo && agoraMs() > p.inv) morrer(); }, vento: ventoDaParede, quase: lado => raspou(lado, p.x + lado * 9, p.y), corrente: d => { p.h = clamp((p.h || 0) + d, -1, 1); }, perola });
+  passoDrama(t, dt);
 
   // quem morreu (pelo dano somado de todo mundo)
   for (const e of alvosTiro) if (!J.mortos.has(e.id) && vidaDe(e) <= 0) matar(e, e.x, e.y);
@@ -1556,7 +1655,8 @@ function atualizar(dt) {
       continue;
     }
     if (!b.preso && (b.x < -8 || b.x > W + 8 || b.y < -8 || b.y > H + 8)) { J.balasInim.splice(i, 1); continue; }
-    if (p.vivo && agora > p.inv && Math.abs(b.x - p.x) < 3.2 && Math.abs(b.y - (p.y + 1)) < 3.2) { J.balasInim.splice(i, 1); morrer(); }
+    if (p.vivo && agora > p.inv && Math.abs(b.x - p.x) < 3.2 && Math.abs(b.y - (p.y + 1)) < 3.2) { J.balasInim.splice(i, 1); morrer(); continue; }
+    if (p.vivo && !b.rasp) { const d = Math.hypot(b.x - p.x, b.y - p.y - 1); if (d < DR.RASPAO.PERTO && agora > p.inv && agora > p.giroAte) { b.perto = true; b.lado = Math.sign(b.x - p.x) || 1; } else if (b.perto && d > DR.RASPAO.PERTO + 2) { b.rasp = true; raspou(b.lado, b.x, b.y); } }
   }
 
   // itens
@@ -1587,7 +1687,7 @@ function atualizar(dt) {
     J.envT -= dt; J.danoT -= dt;
     if (J.envT <= 0) {
       J.envT = 0.1;
-      rede.enviarEstado(M.code, { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, v: p.vivo ? 1 : 0, vi: p.vidas, pts: p.pts, a: ARMAS.indexOf(p.arma), n: p.nivel, bo: p.bombaN, k: p.kills, e: J.etapa, es: p.escudo ? 1 : 0, al: agora < p.alaAte ? 1 : 0, fu: agora < p.furiaAte ? 1 : 0, g: agora < p.giroAte ? 1 : 0, gd: p.giroDir, mn: p.giroTipo, ...(CC ? { h: Math.round((p.h || 0) * 100) / 100 } : {}) }).catch(() => {});
+      rede.enviarEstado(M.code, { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, v: p.vivo ? 1 : 0, vi: p.vidas, pts: p.pts, a: ARMAS.indexOf(p.arma), n: p.nivel, bo: p.bombaN, k: p.kills, e: J.etapa, es: p.escudo ? 1 : 0, al: agora < p.alaAte ? 1 : 0, fu: agora < p.furiaAte ? 1 : 0, g: agora < p.giroAte ? 1 : 0, gd: p.giroDir, mn: p.giroTipo, ...(p.duN ? { du: p.duN, dc: p.duC } : {}), ...(CC ? { h: Math.round((p.h || 0) * 100) / 100 } : {}) }).catch(() => {});
     }
     if (J.danoT <= 0 && Object.keys(J.danoPend).length) { J.danoT = 0.15; rede.enviarDano(M.code, J.danoPend).catch(() => {}); J.danoPend = {}; }
   }
@@ -1798,7 +1898,7 @@ function desenharJogo0(dt) {
   if (cA > 0) PS.desenhar(ctx, cenaPS(t, tempo), cA);
   // clima por cima do mundo (na perseguição, o "buraco" da neblina fica onde o avião aparece na cena 3D)
   const [ppx, ppy] = cA > 0.5 ? PS.telaEu() : C.proj(p.x, p.y, ALT);
-  if (J.climaTipo && J.fc > 0) CL.desenhar(ctx, J.climaTipo, t, J.fc, tempo, W, H, ppx, ppy, J.semente, VEL, cA > 0.5);
+  if (J.climaTipo && J.fc > 0 && cA > 0.5 && PS.noMar()) turvar(ppx, ppy, J.fc, tempo); else if (J.climaTipo && J.fc > 0) CL.desenhar(ctx, J.climaTipo, t, J.fc, tempo, W, H, ppx, ppy, J.semente, VEL, cA > 0.5);
   luzesPorCima(t, tempo, cA);
   // tiros inimigos por cima de tudo (os que saem do chão vão subindo até a altura dos aviões)
   const nebl = (J.climaTipo === 'neblina' || J.climaTipo === 'areia' || J.climaTipo === 'cinzas') && J.fc > 0;
@@ -1847,6 +1947,7 @@ function desenharJogo0(dt) {
   ctx.font = '700 8px Chakra, monospace'; ctx.textAlign = 'center';
   for (const q of J.part) if (q.tipo === 'txt') { const [sx, sy] = cA > 0.5 ? [PS.telaEu()[0], PS.telaEu()[1] - 16 - (q.max - q.vida) * 18] : C.proj(q.x, q.y, ALT); ctx.globalAlpha = Math.min(1, q.vida * 2); ctx.fillStyle = '#000'; ctx.fillText(q.s, sx + 0.5, sy + 0.5); ctx.fillStyle = '#ffd27a'; ctx.fillText(q.s, sx, sy); }
   ctx.globalAlpha = 1;
+  desenharDrama(t, tempo, cA);
   // o item do chefão flutuando até a nave
   if (J.premio && J.premio.vis) { const Q = J.premio; if (!Q.im) { Q.im = new Image(); Q.im.src = 'data:image/svg+xml,' + encodeURIComponent(iconeItem(Q.it).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" ')); } const [x, y, k] = C.proj(Q.x, Q.y + Math.sin(tempo * 4) * 2, ALT), R = 13 * k; LZ.ponto(ctx, x, y, R * 2.3 * (1 + 0.1 * Math.sin(tempo * 7)), Q.it.cor, 0.9); if (Q.im.complete && Q.im.naturalWidth) ctx.drawImage(Q.im, x - R, y - R, R * 2, R * 2); }
   // barra de vida do chefão
@@ -1861,6 +1962,7 @@ function desenharJogo0(dt) {
     ctx.font = '700 8px Chakra, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2 + 0.5, H - 10.5); ctx.fillStyle = '#f3ead8'; ctx.fillText(CF.NOME[chefe.chefe || 'fortaleza'].toUpperCase(), W / 2, H - 11); }
   }
   ctx.restore();
+  { const c = chefe && !J.vit && !J.treino ? t - chefe.t0 : -1; if (chefe && c < DR.ENTRADA) DR.desenharNome(ctx, W, H, c, CF.NOME[chefe.chefe || 'fortaleza'], CF.DICA[chefe.chefe || 'fortaleza'], COR_NOME[chefe.chefe || 'fortaleza']); }
   desenharFenda(t, tempo); if (J.fin) balaoCorrida();
   if (J.clarao > 0) { ctx.globalAlpha = Math.min(1, J.clarao); ctx.fillStyle = '#fffaf0'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   if (J.fade > 0) { ctx.globalAlpha = J.fade; ctx.fillStyle = '#0b1226'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
@@ -1877,7 +1979,7 @@ function desenharCima(t, S, tempo, dt, vivos) {
     if (e.tipo === 'chefe') {
       const rot = {}; if (!e.chefe || e.chefe === 'fortaleza') { [[-15, -1], [15, -1], [-5, -9], [5, -9]].forEach(([dx, dy], i) => { const [tx, ty] = alvoPara(e.id, i); rot['Torre' + i] = Math.PI / 2 - Math.atan2(ty - e.y - dy, tx - e.x - dx); }); partes.push({ parte: 'fortaleza', x: e.x, y: e.y, o: { flash: fl, rot } }); }
       else { CF.usar3D((parte, x, y, o) => { partes.push({ parte, x, y, o }); return true; }); CF.desenhar(telaFalsa, e.chefe, e, t - e.t0, tempo, fl, W, H); CF.usar3D(chefe3D); }
-      continue;
+      drama3D(e, partes, t, tempo); continue;
     }
     if (e.y < topo - 20) continue; const a = angSuave(e, t), a2 = angSuave(e, t + 0.12); let d = Math.atan2(Math.sin(a2 - a), Math.cos(a2 - a)); voando.push({ tipo: e.tipo, r: e.r, sem: e.sem, x: e.x, y: e.y, ang: a, rola: clamp(d * 3 + Math.sin(a) * 0.25, -0.8, 0.8), flash: fl });
   }
@@ -1888,8 +1990,8 @@ function desenharCima(t, S, tempo, dt, vivos) {
   const chao = []; for (const g of J.chao.values()) { if (J.mortos.has(g.id) || g.y == null || g.y < topo || g.y > H + 14) continue; const [tx, ty] = alvoPara(g.id, 0); chao.push({ g, tipo: g.tipo, x: g.x, y: g.y, ang: g.ang, base: A.hash2(Math.floor(g.wx), Math.floor(g.wy), 11) < 0.45, mira: anguloPara(g.x, g.y, tx, ty), flash: J.flash[g.id] > pf }); }
   J.crateras = J.crateras.filter(c => telaY(c.wy, S) < H + 40); for (const c of J.crateras) c.idade = (c.idade || 0) + dt;   // as que já passaram somem da lista
   const naves = []; for (const uid of J.ids) {
-    if (uid === J.eu) { const gir = agora < p.giroAte; naves.push({ uid, eu: true, kit: kitDe(uid), x: p.x, y: p.y, vivo: p.vivo, pisca: !gir && agora < p.inv && Math.floor(tempo * 14) % 2, bank: p.bank, giro: gir ? Math.max(0.001, 1 - (p.giroAte - agora) / (p.giroAte - p.giroIni)) : 0, giroDir: p.giroDir, mn: p.giroTipo, escudo: p.escudo, ala: agora < p.alaAte ? p.ala : null, furia: agora < p.furiaAte }); continue; }
-    const r = J.rem[uid]; if (!r || !r.v) continue; const dr = (LJ.MANOBRAS[r.mn] || LJ.MANOBRAS.giro).dur, gp = r.g && r.giroIni ? clamp((pf - r.giroIni) / dr, 0, 1) : 1; naves.push({ uid, kit: kitDe(uid), x: r.x, y: r.y, vivo: true, bank: r.bank, giro: gp < 1 ? Math.max(0.001, gp) : 0, giroDir: r.giroDir, mn: r.mn, escudo: r.es, ala: r.al ? [{ x: r.x - 16, y: r.y + 6 }, { x: r.x + 16, y: r.y + 6 }] : null, furia: r.fu });
+    if (uid === J.eu) { const gir = agora < p.giroAte; const D_ = cruzando(uid); naves.push({ uid, eu: true, kit: kitDe(uid), x: p.x + D_[0], y: p.y + D_[1], vivo: p.vivo, pisca: !gir && agora < p.inv && Math.floor(tempo * 14) % 2, bank: p.bank, giro: gir ? Math.max(0.001, 1 - (p.giroAte - agora) / (p.giroAte - p.giroIni)) : 0, giroDir: p.giroDir, mn: p.giroTipo, escudo: p.escudo, ala: agora < p.alaAte ? p.ala : null, furia: agora < p.furiaAte }); continue; }
+    const r = J.rem[uid]; if (!r || !r.v) continue; const dr = (LJ.MANOBRAS[r.mn] || LJ.MANOBRAS.giro).dur, gp = r.g && r.giroIni ? clamp((pf - r.giroIni) / dr, 0, 1) : 1; const D_ = cruzando(uid); naves.push({ uid, kit: kitDe(uid), x: r.x + D_[0], y: r.y + D_[1], vivo: true, bank: r.bank, giro: gp < 1 ? Math.max(0.001, gp) : 0, giroDir: r.giroDir, mn: r.mn, escudo: r.es, ala: r.al ? [{ x: r.x - 16, y: r.y + 6 }, { x: r.x + 16, y: r.y + 6 }] : null, furia: r.fu });
   }
   const alvos = chao, zTiro = b => { let z = ALT; for (const g of alvos) { const d = b.y - g.y; if (d > -4 && d < 80 && Math.abs(g.x - b.x) < 15) z = Math.min(z, mistura(g.alt || 2, ALT, clamp(d / 80, 0, 1))); } return z; };
   const misseis = []; for (const L of [J.balasRem, J.balas]) for (const b of L) if (b.tipo === 'm') misseis.push({ x: b.x, y: b.y, z: ALT, vx: b.vx, vy: b.vy });
@@ -1944,7 +2046,7 @@ function luzesPorCima(t, tempo, cA) {
     if (eu && !girando && agora < p.inv && Math.floor(tempo * 14) % 2) return;   // piscando depois de renascer: as luzes piscam junto
     const k = kitDe(uid), larg = (k.m3d && N3.largura(k.m3d) || 7) * 21.6 / 10.4 * (k.tam3d || 1) / 2 * 0.9;
     const giro = girando && p.giroTipo === 'giro' ? (1 - (p.giroAte - agora) / (p.giroAte - p.giroIni)) * Math.PI * 2 * (p.giroDir || 1) : (r.bank || 0) * 1.3;
-    const dx = Math.cos(giro) * larg, dz = Math.sin(giro) * larg, em = (x, y, z) => C.proj(r.x + x, r.y + y, ALT + z);
+    const dx = Math.cos(giro) * larg, dz = Math.sin(giro) * larg, D_ = cruzando(uid), em = (x, y, z) => C.proj(r.x + D_[0] + x, r.y + D_[1] + y, ALT + z);
     LZ.nave(ctx, { esq: em(-dx, 2, dz), dir: em(dx, 2, -dz), cima: em(0, -1, 1), cauda: em(0, 9, 0) }, 3.4, tempo, i, 0.9);
   });
   ctx.globalAlpha = ga;
@@ -2374,6 +2476,7 @@ function recebeuPartida(k) {
       if (r.v && !e.v) explodir(r.x, r.y, 2);
       if (r.bo != null && e.bo > r.bo) efeitoBomba(e.x, e.y, false);
       if (e.g && !r.g) r.giroIni = performance.now();
+      if (e.du && e.du !== r.du) { if (r.du != null || e.du === 1) comecarDupla(uid, e.dc, false); r.du = e.du; } else if (r.du == null) r.du = e.du || 0;
       Object.assign(r, { tx: e.x, ty: e.y, v: e.v, vi: e.vi, pts: e.pts, arma: ARMAS[e.a] || 'laranja', nivel: e.n || 1, bo: e.bo, k: e.k, es: e.es, al: e.al, fu: e.fu, g: e.g, giroDir: e.gd || 1, mn: e.mn || 'giro', th: e.h || 0 });
     }
   } else if (k === 'pegos') {
@@ -2652,7 +2755,7 @@ $('codigo').addEventListener('keydown', e => { if (e.key === 'Enter') entrar($('
 $('btnComo').onclick = () => mostrar('telaComo');
 $('btnComoOk').onclick = () => mostrar('telaInicio');
 function alternarSom() { somLigado = !somLigado; if (!somLigado) SN.parar(AC, true); try { localStorage.setItem('rs_som', somLigado ? '1' : '0'); } catch {} desenharOpcoes(); }
-document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-op]'); if (b) ({ musica: alternarMusica, som: alternarSom, graf: trocarGraficos, lados: trocarLados })[b.dataset.op](); });
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-op]'); if (b) ({ musica: alternarMusica, som: alternarSom, graf: trocarGraficos, lados: trocarLados, mar: trocarMar })[b.dataset.op](); });
 $('btnOpc').onclick = () => mostrar('telaOpc'); $('btnOpcOk').onclick = () => mostrar('telaInicio');
 // trocar os botões de esquiva e bomba de lado (salvo no aparelho)
 function aplicarLados() {
@@ -2680,9 +2783,11 @@ async function iniciar() {
   try { AV = await import(new URL('../../forma-palavras/js/avatar.js', import.meta.url).href); } catch { AV = null; }
   if (!PREVIA) try {
     await rede.conectar();
+    marcaEmail = await rede.marcaDoEmail().catch(() => '');
     const p = await rede.lerPerfil();
     if (p && p.tag) PERFIL = { ...PERFIL, ...p };
     if (p && p.rasante) { HG = LJ.juntar(HG, LJ.normalizar(p.rasante)); BONUS = LJ.bonus(HG); if (JSON.stringify(LJ.normalizar(HG)) !== JSON.stringify(p.rasante)) salvarHangar(); else try { localStorage.setItem('rs_hangar', JSON.stringify(HG)); } catch {} }
+    desenharOpcoes();
   } catch (e) { console.warn('Sem conexão com o servidor', e); }
   $('linkPortal').hidden = PREVIA; $('notaPrevia').hidden = !PREVIA;
   desenharEu();
@@ -2694,7 +2799,7 @@ iniciar();
 // pra testes automáticos
 window.__rs = { get faixa() { return faixa; }, V3, andarBala, CB, get BONUS() { return BONUS; }, esquivar, get HG() { return HG; }, abrirPorta, CP, FN, get FO() { return BONUS; }, contar, comecarEtapa, get COMECO() { return COMECO; }, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, terminar, CV3, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
 if (RECORTE) {
-  setTimeout(() => toast('RECORTE DE TESTE: toque em Decolar · perseguição ' + (RECORTE.tema === 1 ? 'no cânion' : RECORTE.tema === 2 ? 'no fiorde' : 'na cidade'), 7000), 1500);
+  setTimeout(() => toast('RECORTE DE TESTE: toque em Decolar · perseguição ' + ['no recife', 'no cânion', 'no fiorde', 'na cidade', 'no vulcão'][RECORTE.tema], 7000), 1500);
   // diagnóstico no canto: versão e se o 3D ligou (se falhar, mostra o motivo)
   const dg = Object.assign(document.createElement('div'), { id: 'diag' });
   Object.assign(dg.style, { position: 'fixed', left: '4px', bottom: '2px', zIndex: 99, font: '10px monospace', color: '#9fe', background: 'rgba(0,0,0,.55)', padding: '1px 4px', pointerEvents: 'none', maxWidth: '96vw' });
