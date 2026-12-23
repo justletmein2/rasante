@@ -100,14 +100,21 @@ function peca(M, tipo) {
   }
   return (M.extras[tipo] = g.children.length ? g : null);
 }
-const EMB = { estrela: [['.w.', 'www', '.w.'], { w: '#fff08a' }], raio: [['.yy', '.y.', 'yy.'], { y: '#fff08a' }], coracao: [['r.r', 'rrr', '.r.'], { r: '#ff3d7f' }], patinha: [['w.w', '.w.', 'www'], { w: '#ffffff' }] };
+const EMB = { estrela: '#ffe27a', raio: '#ffe27a', coracao: '#ff3d7f', patinha: '#ffffff' };
+// desenha o emblema em tamanho grande (x, y = centro; r = raio): serve pra asa e pra lista do hangar
+export function desenharEmblema(x, tipo, cx, cy, r) {
+  const p = new Path2D(), P = (a, b) => [cx + a * r, cy + b * r];
+  if (tipo === 'estrela') { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? 0.42 : 0.95; p.lineTo(...P(Math.cos(a) * k, Math.sin(a) * k)); } p.closePath(); }
+  else if (tipo === 'raio') { [[0.30, -0.98], [-0.62, 0.14], [-0.06, 0.14], [-0.30, 0.98], [0.64, -0.24], [0.08, -0.24]].forEach(q => p.lineTo(...P(...q))); p.closePath(); }
+  else if (tipo === 'coracao') { p.moveTo(...P(0, 0.88)); p.bezierCurveTo(...P(-1.25, 0.02), ...P(-0.92, -0.92), ...P(-0.40, -0.78)); p.bezierCurveTo(...P(-0.16, -0.74), ...P(0, -0.52), ...P(0, -0.36)); p.bezierCurveTo(...P(0, -0.52), ...P(0.16, -0.74), ...P(0.40, -0.78)); p.bezierCurveTo(...P(0.92, -0.92), ...P(1.25, 0.02), ...P(0, 0.88)); }
+  else if (tipo === 'patinha') { const e = (a, b, u, v, g) => { const q = new Path2D(); q.ellipse(...P(a, b), u * r, v * r, g, 0, 7); p.addPath(q); }; e(0, 0.36, 0.50, 0.42, 0); e(-0.66, -0.10, 0.20, 0.29, -0.4); e(0.66, -0.10, 0.20, 0.29, 0.4); e(-0.25, -0.56, 0.21, 0.31, -0.12); e(0.25, -0.56, 0.21, 0.31, 0.12); }
+  else return; x.lineJoin = 'round'; x.strokeStyle = '#15131f'; x.lineWidth = r * 0.30; x.stroke(p); x.fillStyle = EMB[tipo]; x.fill(p);
+}
+function texEmblema(tipo) { const c = document.createElement('canvas'); c.width = c.height = 128; desenharEmblema(c.getContext('2d'), tipo, 64, 64, 50); const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace; tx.generateMipmaps = true; tx.minFilter = T.LinearMipmapLinearFilter; return tx; }
 function emblema(M, tipo) {
   const ch = 'emb_' + tipo; if (M.extras[ch] !== undefined) return M.extras[ch];
-  const e = EMB[tipo]; if (!e) return (M.extras[ch] = null);
-  const c = document.createElement('canvas'); c.width = c.height = 5; const x = c.getContext('2d');
-  e[0].forEach((l, j) => [...l].forEach((k, i) => { if (k === '.') return; x.fillStyle = '#14161c'; x.fillRect(i, j, 3, 3); }));
-  e[0].forEach((l, j) => [...l].forEach((k, i) => { if (k === '.') return; x.fillStyle = e[1][k]; x.fillRect(i + 1, j + 1, 1, 1); }));
-  const tx = new T.CanvasTexture(c); tx.magFilter = tx.minFilter = T.NearestFilter; tx.colorSpace = T.SRGBColorSpace;
+  if (!EMB[tipo]) return (M.extras[ch] = null);
+  const tx = texEmblema(tipo);
   const mat = new T.MeshBasicMaterial({ map: tx, transparent: true, side: T.DoubleSide, depthWrite: false });
   const g = new T.Group(), A = M.ancoras, s = Math.min(1.2, Math.max(0.6, A.meia / 3.4)) * 1.05;
   for (const lado of [1, -1]) { const o = new T.Mesh(new T.PlaneGeometry(s, s), mat); o.rotation.x = -Math.PI / 2; o.position.set(A.emblema[0] * lado, A.emblema[1], A.emblema[2]); g.add(o); }
@@ -137,7 +144,7 @@ function prepararPintura(m, novo) {
         else if (uPad == 2) { if (mod(floor(q.x * 1.6) + floor(q.z * 1.6), 2.0) < 1.0) c = vec3(0.92); else c = vec3(0.08); }
         else if (uPad == 3) { float n = sin(q.x * 2.3 + sin(q.z * 1.7)) + sin(q.z * 2.9 + q.x * 1.1) + 0.6 * sin((q.x + q.z) * 4.1);
           c = n > 0.9 ? vec3(0.17,0.24,0.12) : n > -0.2 ? vec3(0.33,0.42,0.2) : n > -1.0 ? vec3(0.45,0.38,0.22) : vec3(0.22,0.2,0.14); }
-        else if (uPad == 4) { float f = q.z + 0.45 * sin(q.x * 5.0) + 0.2 * sin(q.x * 11.0); if (f > 0.4) c = mix(vec3(1.0,0.85,0.2), vec3(0.95,0.18,0.05), clamp((f - 0.4) * 0.9, 0.0, 1.0)); }
+        else if (uPad == 4) { float l = q.x * 2.6 + .35 * sin(q.z * 2.2), li = abs(fract(l) - .5) * 2.0, alt = .55 + .75 * hh(vec2(floor(l), 3.0)), f = q.z + .10 + alt * (1.0 - li * li) - .55; if (f > 0.0) c = f < .16 ? vec3(.42,.02,.02) : mix(vec3(1.0,.20,.03), vec3(1.0,.84,.16), clamp((f - .16) * .85, 0.0, 1.0)); }
         else if (uPad == 5) { c = vec3(0.07,0.1,0.28); vec2 cel = floor(q.xz * 3.0); if (hh(cel) > 0.82 && length(fract(q.xz * 3.0) - 0.5) < 0.16) c = vec3(1.0,0.97,0.8); }
         ${novo ? 'vec2 k = chapa(vPL, vNL, 1.0); c *= k.y * (1. - .45 * k.x) * vColor.rgb;' : ''} diffuseColor.rgb = c; }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uPiso;');
   };
@@ -202,6 +209,11 @@ export function clonar(nome) {
   return { raiz, pintura, luzes, rotores, giros, nomeados, larg: M.larg, meia: M.ancoras.meia, ancoras: M.ancoras, foscos, novo: M.novo, bocais: nomeados.filter(o => /^Bocal/.test(o.name)) };
 }
 // atualiza cor/pintura/hélices de um clone (chamar antes de renderizar)
+// põe peça e emblema do hangar num clone (o jogo desenha os dele em 'desenhar'); chame de novo quando mudar
+export function vestirClone(K, nome, vis = {}, cor = '#ff8a2a') {
+  const M = modelos[nome]; if (!M) return; for (const e of K.extras || []) K.raiz.remove(e); K.extras = [];
+  for (const g of [vis.peca && vis.peca !== 'nenhum' ? peca(M, vis.peca) : null, vis.emblema && vis.emblema !== 'nenhum' ? emblema(M, vis.emblema) : null]) { if (!g) continue; const c = g.clone(true); c.traverse(o => { if (!o.isMesh) return; o.castShadow = true; if (o.material === materiais().tinta) { o.material = materiais().tinta.clone(); o.material.color.set(cor); } }); K.raiz.add(c); K.extras.push(c); }
+}
 export function ajustarClone(K, o = {}) {
   if (o.cor) for (const m of K.pintura) m.color.set(o.cor);
   const t = o.tempo || 0;

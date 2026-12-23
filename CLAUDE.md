@@ -206,3 +206,10 @@
 - AVISO da esquiva: `op/pronta` toca quando a manobra recarrega (não toca nas cenas). Na entrada, quem joga sozinho fala uma 2ª frase (`LEMBRETE`, +1,5 s = `SOLO2` no cabine.js); em grupo o lembrete é a fala do 2º piloto.
 - DESEMPENHO da vista de cima (22/12/2026, o celular do Lucas engasgava): sombra só refeita quando a lista de objetos muda (`refaz`/`chaoAnt`), objetos fora do alto da tela cortados, modelos enxugados no `empacotar.py` (`ALVO`),
   pedaço novo do mapa montado aos poucos (`montarTrecho` é gerador; `A.adiantar` calcula as alturas antes), qualidade desce sozinha até 0,48 (nunca troca pro antigo). Medir com triângulos e JS por quadro, não com FPS daqui.
+
+## Hangar novo (23/12/2026, pedido do Lucas: mais bonito e com os bonequinhos 3D)
+
+- Cena: `public/js/hangar3d.js` (mesmo renderizador do cockpit, via `CB.base()`): nave flutuando na plataforma, piloto 3D do lado (tocar = acena), porta aberta pro pôr do sol; em grupo, os amigos com as naves deles ao fundo.
+  Câmera por aba em `VISTAS`; `manobra` mostra a manobra na nave; `rastro` desenha o rastro. Sem 3D, cai na cena antiga em pixel (`porta.js`).
+- Interface no jogo.js ("porta-aviões"): abas com ícone, subabas (`SUBS`), vitrine em quadradinhos (`cartao`), ficha embaixo (`desenharFicha`). Tocar num item EXPERIMENTA na nave/cockpit antes de comprar (`PORTA.sel`, `kitVendo`); se já é dele, equipa na hora.
+- Desenhos das abas, melhorias, manobras e amostras: `public/js/icones.js`. Emblemas agora são desenhados em alta (`desenharEmblema`, nave3d.js) e a pintura Chamas foi refeita.

@@ -85,20 +85,23 @@
   </section>
 
   <!-- PORTA-AVIÕES (entre as etapas e o hangar do menu) -->
-  <section id="telaPorta" class="tela porta" hidden>
-    <div class="portaBox">
-      <div class="portaTopo">
-        <div class="portaNome"><b id="portaTitulo">PORTA-AVIÕES</b><small id="portaSub"></small></div>
-        <div class="cred" title="Créditos"><i></i><span id="portaCred">0</span></div>
+  <section id="telaPorta" class="tela hangar" hidden>
+    <div class="hg">
+      <div class="hgCena">
+        <canvas id="portaCv" aria-label="Sua nave e seu piloto no hangar"></canvas>
+        <div class="hgTopo"><div class="hgNome"><b id="portaTitulo">Hangar</b><small id="portaSub"></small></div><div class="cred" title="Créditos"><i></i><span id="portaCred">0</span></div></div>
+        <div id="portaGanho" class="ganho" hidden></div>
+        <div id="hgSelo" hidden>Experimentando</div>
       </div>
-      <div class="portaCena"><canvas id="portaCv" width="320" height="200"></canvas><div id="portaGanho" class="ganho" hidden></div></div>
-      <div id="portaAbas" class="abas"></div>
-      <div id="portaLista" class="lojaLista"></div>
+      <nav id="portaAbas" aria-label="Partes do hangar"></nav>
+      <div id="hgSubs" role="group" aria-label="Tipo de item"></div>
+      <div id="portaLista"></div>
+      <div id="hgFicha" aria-live="polite" hidden></div>
       <div class="portaAcoes">
-        <button id="btnPortaSair" class="btn">Sair</button>
-        <button id="btnPortaOk" class="btn laranja grande">Decolar</button>
+        <button id="btnPortaSair" class="hgBt">Sair</button>
+        <button id="btnPortaOk" class="hgBt forte">Decolar</button>
+        <p id="portaEspera" hidden></p>
       </div>
-      <p id="portaEspera" class="peq" hidden></p>
     </div>
   </section>
 

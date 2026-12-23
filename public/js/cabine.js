@@ -45,6 +45,8 @@ void main(){ vec3 d=normalize(vD); float h=uPos.y, bx=clamp(1.-h/160.,0.,1.); ve
 let T = null, ren = null, P = null, cena = null, fora = null, cam = null, fundo = null, fundoF = null, U = null, ok = false, pedindo = null, D = null, dados = null, erroC = null;
 let pilotos = [], lixo = [], ap = null, mini = null, naveK = null, tUlt = null, chaveD = '', nQ = 0;
 const minha = o => { lixo.push(o); return o; }, Vv = (...a) => new T.Vector3(...a);
+// o hangar 3D (hangar3d.js) usa o mesmo renderizador, pra não abrir mais uma janela WebGL no celular
+export async function base() { await iniciar(); return ok ? { T, ren } : null; }
 export const pronta = () => ok && !!D; export const erro = () => erroC;
 
 async function iniciar() {
@@ -232,5 +234,5 @@ export function vitrine(ctx, tempo, w, h, dw = w, dh = h) {
 // figurinha de um penduricalho pra lista do hangar
 export function icone(id) {
   if (!pronta()) return ''; const m = criarBoneco(T, filtrar(dados.mimos, new RegExp('^' + id + '(_c)?$')), P, minha, {}, 1.6), k = id[0] === 'k'; for (const p of pilotos) p.g.visible = false; fundo.visible = false; cena.add(m.raiz); m.raiz.rotation.y = 0.35;
-  ren.setSize(96, 96, false); cam.fov = 30; cam.aspect = 1; cam.near = 0.1; cam.far = 20; cam.position.set(0, k ? -0.35 : 0.42, 1.75); cam.lookAt(0, k ? -0.46 : 0.26, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); iluminar({ alt: 600, nev: 0, par: 0 }, new T.Quaternion(), 0, D.t, P.U, 'dentro'); ren.setViewport(0, 0, 96, 96); ren.setClearColor(0x2a3a66, 1); ren.clear(); ren.render(cena, cam); const c = document.createElement('canvas'); c.width = c.height = 96; c.getContext('2d').drawImage(ren.domElement, 0, 0); cena.remove(m.raiz); fundo.visible = true; return c.toDataURL();
+  ren.setSize(96, 96, false); cam.fov = 30; cam.aspect = 1; cam.near = 0.1; cam.far = 20; cam.position.set(0, k ? -0.35 : 0.42, 1.75); cam.lookAt(0, k ? -0.46 : 0.26, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); iluminar({ alt: 600, nev: 0, par: 0 }, new T.Quaternion(), 0, D.t, P.U, 'dentro'); ren.setViewport(0, 0, 96, 96); ren.setClearColor(0x242142, 1); ren.clear(); ren.render(cena, cam); const c = document.createElement('canvas'); c.width = c.height = 96; c.getContext('2d').drawImage(ren.domElement, 0, 0); cena.remove(m.raiz); fundo.visible = true; return c.toDataURL();
 }

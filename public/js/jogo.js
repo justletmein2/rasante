@@ -29,6 +29,8 @@ import * as CL from './clima.js';
 import * as LJ from './loja.js';
 import * as PL from './pilotos.js';
 import * as PO from './porta.js';
+import * as H3 from './hangar3d.js';
+import { ICONE, figura } from './icones.js';
 import * as PS from './perseguicao.js';
 import * as LZ from './luzes.js';
 
@@ -2444,7 +2446,7 @@ async function personalizar() {
 }
 
 // ---------- porta-aviões ----------
-const PORTA = { modo: 'menu', aba: 'nave', ganho: 0, ptsEtapa: 0, volta: 'inicio' };
+const PORTA = { modo: 'menu', aba: 'nave', ganho: 0, ptsEtapa: 0, volta: 'inicio', sub: { visual: 'pintura', cockpit: 'pend1' }, sel: null };
 const TELA_DA_FASE = { inicio: 'telaInicio', sala: 'telaSala', fim: 'telaFim' };
 // telas de história (depois que a Nave-Mãe foge e no final de verdade)
 function contar(qual, depois) {
@@ -2467,26 +2469,41 @@ function abrirPorta(modo) {
   }
   fase = 'porta'; mostrar('telaPorta');
   if (modo !== 'menu') dicaHangar();
-  $('telaPorta').scrollTop = 0;
+  PORTA.sel = null; $('portaLista').scrollTop = 0;
   desenharPortaUI(true);
   requestAnimationFrame(animarPorta);
 }
+// a nave como ela fica com o item que está sendo experimentado (mesmo sem comprar)
+function kitVendo() {
+  const it = LJ.porId[PORTA.sel], v = LJ.visual(HG); if (!it || !['visual', 'cockpit'].includes(it.cat)) return { kit: meuKit(), vis: v };
+  const id = it.id.slice(2), vis = { ...v }; if (it.equip) vis[it.equip] = id; else if (!it.slots.some(s => vis[s] === id)) vis[it.slots.find(s => vis[s] === 'nenhum') || it.slots[0]] = id;
+  return { kit: A.aviao(modeloReal(MEU_AVIAO.modelo, PERFIL.look), MEU_AVIAO.cor, vis), vis };
+}
+function vestirHangar() {
+  const amigos = J && J.online && PORTA.modo === 'campanha' ? J.ids.filter(u => u !== J.eu).map(u => ({ look: (M.players[u] || {}).look, kit: kitDe(u) })) : [];
+  H3.vestir({ look: PERFIL.look, kit: kitVendo().kit, amigos }).catch(e => console.warn('hangar', e));
+}
 function animarPorta() {
-  if (fase !== 'porta') return;
-  const cvP = $('portaCv'); if (cvP.width !== 1280) { cvP.width = 1280; cvP.height = 800; }
-  if (PORTA.aba === 'cockpit' && CB.vitrine(cvP.getContext('2d'), performance.now() / 1000, 768, 480, 1280, 800)) { requestAnimationFrame(animarPorta); return; }
+  if (fase !== 'porta') return; requestAnimationFrame(animarPorta); if (document.hidden) return;
+  const cvP = $('portaCv'), d = Math.min(devicePixelRatio || 1, 2), w = Math.round(cvP.clientWidth * d), h = Math.round(cvP.clientHeight * d), t = performance.now() / 1000; if (!w || !h) return;
+  const x = cvP.getContext('2d'), mede = () => { if (cvP.width !== w || cvP.height !== h) { cvP.width = w; cvP.height = h; } };
+  if (PORTA.aba === 'cockpit' && CB.pronta()) { mede(); if (CB.vitrine(x, t, w, h)) return; }
+  if (H3.pronta()) {
+    mede(); const it = LJ.porId[PORTA.sel], { kit: k, vis: vv } = kitVendo(); if (!PORTA.navePronta && N3.pronto(k.m3d)) { PORTA.navePronta = true; H3.trocarNave(k); }
+    H3.desenhar(x, w, h, t, PORTA.aba === 'visual' ? PORTA.sub.visual : PORTA.aba === 'cockpit' ? 'itens' : PORTA.aba, { manobra: PORTA.aba === 'manobra' ? (it && it.equip === 'manobra' ? it.id : HG.eq.manobra).slice(2) : null, rastro: vv.rastro }); return;
+  }
+  if (!H3.falhou()) return;   // ainda montando: fica o degradê do fundo
+  if (cvP.width !== 1280) { cvP.width = 1280; cvP.height = 800; }   // sem 3D neste aparelho: a cena antiga em pixel
   if (!PORTA.cv) PORTA.cv = Object.assign(document.createElement('canvas'), { width: 320, height: 200 });
-  const x = PORTA.cv.getContext('2d'), t = performance.now() / 1000;
   const amigos = J && J.online ? J.ids.filter(u => u !== J.eu).map((u, i) => ({ kit: kitDe(u), piloto: PL.piloto((M.players[u] || {}).look), quadro: PL.quadro(t + i * 1.3 + 0.7) })) : [];
-  // naves 3D estacionadas no convés (com sombra suave embaixo), girando devagarinho
-  const n3 = (c, kit, X, Y, L, i) => {
-    if (!kit.m3d || !N3.pronto(kit.m3d)) return false;
-    c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(X, Y + L * 0.16, L * 0.42, L * 0.1, 0, 0, 7); c.fill();
-    return N3.desenhar(c, kit.m3d, X, Y, L * (kit.tam3d || 1), { cor: kit.cor, cor2: kit.cor2, ...kit.vis, tempo: t + i, cam: 64, yaw: Math.sin(t * 0.5 + i) * 0.35 });
-  };
-  PO.desenhar(x, t, { kit: meuKit(), piloto: PL.piloto(PERFIL.look), quadro: PL.quadro(t), amigos, n3 });
-  A.alisarCena(PORTA.cv, cvP.getContext('2d'));
-  requestAnimationFrame(animarPorta);
+  PO.desenhar(PORTA.cv.getContext('2d'), t, { kit: meuKit(), piloto: PL.piloto(PERFIL.look), quadro: PL.quadro(t), amigos, n3: () => false });
+  A.alisarCena(PORTA.cv, x);
+}
+{ // arrastar gira a nave; tocar no piloto faz ele acenar
+  const c = $('portaCv'); let px = null, andou = 0;
+  c.addEventListener('pointerdown', e => { px = e.clientX; andou = 0; try { c.setPointerCapture(e.pointerId); } catch {} });
+  c.addEventListener('pointermove', e => { if (px == null) return; const d = e.clientX - px; px = e.clientX; andou += Math.abs(d); H3.girar(d * 0.012); });
+  c.addEventListener('pointerup', e => { if (px != null && andou < 8 && PORTA.aba !== 'cockpit') { const r = c.getBoundingClientRect(); if (H3.tocarEm((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)) som('item'); } px = null; }); c.addEventListener('pointercancel', () => { px = null; });
 }
 const fmt = n => Math.floor(n).toLocaleString('pt-BR');
 function prontos() { return J.ids.filter(u => u === (M.meta && M.meta.host) || ((M.players[u] || {}).pronto === J.etapa)).length; }
@@ -2496,21 +2513,23 @@ function desenharPortaUI(ganhoNovo) {
   $('portaCred').textContent = fmt(HG.cr);
   if (camp) {
     const px = CP.proxima(J.etapa, J.clima), prox = px.etapa, q = CF.chefeDaEtapa(prox);
-    $('portaTitulo').textContent = `ETAPA ${J.etapa} CONCLUÍDA`;
-    $('portaSub').textContent = `Próxima: ${CP.rotulo(prox, px.clima).toLowerCase()} · ${A.TEMAS[A.temaDaEtapa(J.semente, prox)].nome} · chefão: ${CF.NOME[q]}`;
-  } else { $('portaTitulo').textContent = 'HANGAR DO PORTA-AVIÕES'; $('portaSub').textContent = 'Gaste os créditos que você ganhou voando (1 a cada 10 pontos)'; }
+    $('portaTitulo').textContent = `Etapa ${J.etapa} concluída`;
+    $('portaSub').textContent = `A seguir: ${A.TEMAS[A.temaDaEtapa(J.semente, prox)].nome}${px.clima ? ' com clima extremo' : ''}. Chefão: ${CF.NOME[q]}`;
+  } else { $('portaTitulo').textContent = 'Hangar'; $('portaSub').textContent = ''; }
   if (ganhoNovo && camp) { const g = $('portaGanho'); g.innerHTML = `+${fmt(PORTA.ganho)} créditos<small>${fmt(PORTA.ptsEtapa)} pontos nesta etapa</small>`; g.hidden = false; g.style.animation = 'none'; void g.offsetWidth; g.style.animation = ''; }
   else if (!camp) $('portaGanho').hidden = true;
-  // abas
-  $('portaAbas').innerHTML = LJ.CATEGORIAS.map(c => `<button data-aba="${c.id}" class="${c.id === PORTA.aba ? 'sel' : ''}">${c.nome}</button>`).join('');
-  $('portaLista').innerHTML = PORTA.aba === 'nave' ? listaNave() : PORTA.aba === 'itens' ? listaItens(camp) : PORTA.aba === 'visual' ? listaVisual() : PORTA.aba === 'cockpit' ? listaCockpit() : LJ.ITENS.filter(i => i.cat === PORTA.aba).map(cartao).join('');
-  $('telaPorta').classList.toggle('noCockpit', PORTA.aba === 'cockpit');
-  if (PORTA.aba === 'cockpit') prepararVitrine();
+  const nIt = Object.keys(HG.itens).filter(k => k !== 'livre').reduce((a, k) => a + HG.itens[k], 0), pos = $('portaLista').scrollTop, mesma = PORTA.vista === PORTA.aba + (PORTA.sub[PORTA.aba] || '');
+  $('portaAbas').innerHTML = LJ.CATEGORIAS.map(c => `<button data-aba="${c.id}" class="${c.id === PORTA.aba ? 'sel' : ''}" aria-pressed="${c.id === PORTA.aba}">${ICONE[c.id]}${c.nome}${c.id === 'itens' && nIt ? `<em>${nIt}</em>` : ''}</button>`).join('');
+  const subs = SUBS[PORTA.aba]; $('hgSubs').innerHTML = subs ? subs.map(([k, n]) => `<button data-sub="${k}" class="${PORTA.sub[PORTA.aba] === k ? 'sel' : ''}" aria-pressed="${PORTA.sub[PORTA.aba] === k}">${n}</button>`).join('') : '';
+  if (PORTA.aba === 'nave' || PORTA.aba === 'itens') PORTA.sel = null; else if (!itensDaVista().some(i => i.id === PORTA.sel)) PORTA.sel = (itensDaVista().find(emUso) || itensDaVista()[0]).id;
+  $('portaLista').innerHTML = PORTA.aba === 'nave' ? listaNave() : PORTA.aba === 'itens' ? listaItens(camp) : `<div class="vit">${itensDaVista().map(cartao).join('')}</div>`;
+  $('portaLista').scrollTop = mesma ? pos : 0; PORTA.vista = PORTA.aba + (PORTA.sub[PORTA.aba] || '');
+  desenharFicha(); if (PORTA.aba === 'cockpit') prepararVitrine(); PORTA.navePronta = N3.pronto(meuKit().m3d); vestirHangar();
   // botões de baixo
   const ok = $('btnPortaOk'), sair = $('btnPortaSair'), espera = $('portaEspera');
   espera.hidden = true; ok.disabled = false; sair.hidden = false;
   if (!camp) { ok.textContent = 'Pronto'; sair.hidden = true; }
-  else if (!J.online) { ok.textContent = `Decolar ▸ etapa ${CP.proxima(J.etapa, J.clima).etapa}`; sair.textContent = 'Sair'; }
+  else if (!J.online) { ok.textContent = `Decolar pra etapa ${CP.proxima(J.etapa, J.clima).etapa}`; sair.textContent = 'Sair'; }
   else if (M.host) { ok.textContent = `Decolar (${prontos()}/${J.ids.length} prontos)`; sair.textContent = 'Sair'; }
   else {
     const eu = (M.players[rede.meuId()] || {}).pronto === J.etapa;
@@ -2518,41 +2537,37 @@ function desenharPortaUI(ganhoNovo) {
     espera.hidden = !eu; espera.textContent = 'Esperando o comandante decolar…';
   }
 }
-function pips(it, n) { return it.niveis.length > 1 ? `<div class="pips">${it.niveis.map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>` : ''; }
-function botaoItem(it) {
-  const n = LJ.nivel(HG, it.id), preco = LJ.precoProximo(HG, it.id);
-  if (it.equip && n) return HG.eq[it.equip] === it.id ? '<button class="btn equipado" disabled>Equipado</button>' : `<button class="btn" data-equipar="${it.id}">Equipar</button>`;
-  if (preco == null) return '<button class="btn equipado" disabled>Máximo</button>';
-  return `<button class="btn laranja ${HG.cr < preco ? 'caro' : ''}" data-comprar="${it.id}">◆ ${fmt(preco)}</button>`;
+const SUBS = { visual: LJ.GRUPOS_VISUAIS.map(([k, n]) => [k, n]), cockpit: [['pend1', 'Pendurar'], ['mimo', 'Mascote'], ...LJ.GRUPOS_COCKPIT] };
+const itensDaVista = () => { const g = PORTA.sub[PORTA.aba]; return LJ.ITENS.filter(i => i.cat === PORTA.aba && (!SUBS[PORTA.aba] || i.equip === g || (i.slots && i.slots[0] === g))); };
+const emUso = it => it.equip ? HG.eq[it.equip] === it.id : !!it.slots && it.slots.some(s => HG.eq[s] === it.id);
+const pips = (it, n) => `<span class="pips">${it.niveis.map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+const AMOSTRA = { a_vermelha: '#d23c3c', a_azul: '#3f78d0', a_verde: '#4aa765', a_amarela: '#f2c230', a_rosa: '#ff4fa8', a_roxa: '#8a5ad0', a_branca: '#f2ede2', a_preta: '#3a3844', a_dourada: '#e0ac34', c_marrom: '#7a4a30', c_preto: '#33313c', c_vermelho: '#a8323a', c_azul: '#3a5a94', c_creme: '#e6d3b0', c_rosa: '#f08fb4', n_cinza: '#3a4058', n_madeira: '#7a4a26', n_carbono: '#22242c', n_branco: '#d9dde6', n_roxo: '#4a3278', n_dourado: '#b88a24', l_ambar: '#ffb13d', l_azul: '#46c8ff', l_verde: '#5dff8a', l_rosa: '#ff6fb8', l_arcoiris: 'linear-gradient(90deg,#ffd23a,#36e7ff,#ff5ad2)' };
+// foto da nave com um item, pra vitrine (guardada, porque desenhar as naves de novo a cada toque engasga)
+const fotos = {};
+function fotoNave(kt, extra = '') {
+  const ch = JSON.stringify([kt.m3d, kt.cor, kt.vis, extra]); if (fotos[ch]) return fotos[ch]; if (!kt.m3d || !N3.pronto(kt.m3d)) return kt.img.toDataURL();
+  const c = document.createElement('canvas'); c.width = 224; c.height = 150; N3.desenhar(c.getContext('2d'), kt.m3d, 112, 80, 214 * Math.min(1.1, kt.tam3d || 1), { cor: kt.cor, cor2: kt.cor2, ...kt.vis, cam: 48, yaw: 2.6 }); return (fotos[ch] = c.toDataURL());
 }
-function previa(it) {
-  if (!['pintura', 'emblema', 'peca'].includes(it.equip)) return '';
-  const vis = { ...LJ.visual(HG), [it.equip]: it.id.slice(2) };
-  const kt = A.aviao(modeloReal(MEU_AVIAO.modelo, PERFIL.look), MEU_AVIAO.cor, vis);
-  if (kt.m3d && N3.pronto(kt.m3d)) { const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d');
-    N3.desenhar(x, kt.m3d, 48, 48, 96 * 0.95, { cor: kt.cor, cor2: kt.cor2, ...kt.vis, cam: 50, yaw: 0.5 }); return `<img alt="" src="${c.toDataURL()}">`; }
-  return `<img alt="" src="${kt.img.toDataURL()}">`;
+function fig(it) {
+  if (['pintura', 'emblema', 'peca'].includes(it.equip) && !it.id.endsWith('_nenhum')) return `<img alt="" src="${fotoNave(A.aviao(modeloReal(MEU_AVIAO.modelo, PERFIL.look), MEU_AVIAO.cor, { pintura: 'lisa', emblema: 'nenhum', peca: 'nenhum', [it.equip]: it.id.slice(2) }))}">`;
+  if (it.slots) { const ic = PORTA.icones && PORTA.icones[it.id]; return ic ? `<img class="mimo" alt="" src="${ic}">` : ''; }
+  return figura(it.id, AMOSTRA[it.id]) || '';
 }
 function cartao(it) {
-  const n = LJ.nivel(HG, it.id), eq = it.equip && HG.eq[it.equip] === it.id;
-  return `<div class="item ${n ? 'tem' : ''} ${eq ? 'eq' : ''}">${previa(it)}<div class="info"><b>${esc(it.nome)}</b>${it.desc ? `<small>${esc(it.desc)}</small>` : ''}${pips(it, n)}</div>${botaoItem(it)}</div>`;
+  const n = LJ.nivel(HG, it.id), preco = LJ.precoProximo(HG, it.id), uso = emUso(it), cosm = it.equip || it.slots;
+  const st = cosm ? (uso ? '<span class="st">Em uso</span>' : n ? '<span class="st meu">Seu</span>' : `<span class="st"><i></i>${fmt(preco)}</span>`) : `<span class="st">${it.niveis.length > 1 ? pips(it, n) : ''}${preco == null ? (it.niveis.length > 1 ? '' : 'Instalado') : `<span><i></i>${fmt(preco)}</span>`}</span>`;
+  return `<button class="pc ${uso ? 'uso' : ''} ${PORTA.sel === it.id && !uso ? 'vendo' : ''} ${preco != null && !(cosm && n) && HG.cr < preco ? 'semCr' : ''}" data-id="${it.id}" aria-pressed="${PORTA.sel === it.id}"><span class="fg">${fig(it)}</span><span class="nm">${esc(it.nome.replace(/^(Pintura|Rastro de|Rastro|Emblema|Almofada|Painel|Couro|Luzes) (.)/, (_, a, b) => b.toUpperCase()))}</span>${st}</button>`;
 }
-// ---- aba Cockpit: a cena de cima do hangar vira a cabine de verdade, e os penduricalhos vão pra esquerda ou pra direita ----
-const AMOSTRA = { a_vermelha: '#d23c3c', a_azul: '#3f78d0', a_verde: '#4aa765', a_amarela: '#f2c230', a_rosa: '#ff4fa8', a_roxa: '#8a5ad0', a_branca: '#f2ede2', a_preta: '#3a3844', a_dourada: '#e0ac34', c_marrom: '#7a4a30', c_preto: '#33313c', c_vermelho: '#a8323a', c_azul: '#3a5a94', c_creme: '#e6d3b0', c_rosa: '#f08fb4', n_cinza: '#3a4058', n_madeira: '#7a4a26', n_carbono: '#22242c', n_branco: '#d9dde6', n_roxo: '#4a3278', n_dourado: '#b88a24', l_ambar: '#ffb13d', l_azul: '#46c8ff', l_verde: '#5dff8a', l_rosa: '#ff6fb8', l_arcoiris: 'linear-gradient(90deg,#ffd23a,#36e7ff,#ff5ad2)' };
-function prepararVitrine() { CB.preparar({ tema: 0, fora: false, chao: null, pilotos: [{ look: PERFIL.look, vis: LJ.visual(HG), kit: { ...meuKit() } }] }).then(ok => { if (ok && !PORTA.icones) { PORTA.icones = {}; for (const it of LJ.ITENS) if (it.slots) PORTA.icones[it.id] = CB.icone(it.id); if (fase === 'porta' && PORTA.aba === 'cockpit') { const y = $('telaPorta').scrollTop; $('portaLista').innerHTML = listaCockpit(); $('telaPorta').scrollTop = y; } } }, () => {}); }
-function cartaoCockpit(it) {
-  const n = LJ.nivel(HG, it.id), ic = PORTA.icones && PORTA.icones[it.id], fig = AMOSTRA[it.id] ? `<i class="amostra" style="background:${AMOSTRA[it.id]}"></i>` : ic ? `<img class="mimo" alt="" src="${ic}">` : '<i class="amostra"></i>';
-  const usa = it.slots && it.slots.some(s => HG.eq[s] === it.id), eq = it.equip ? HG.eq[it.equip] === it.id : usa, lados = s => ({ pend1: 'Esq.', pend2: 'Dir.', mimo: HG.eq.mimo === it.id ? 'Tirar' : 'Pôr' }[s]);
-  const bt = it.slots && n ? `<div class="lados">${it.slots.map(s => `<button class="btn ${HG.eq[s] === it.id ? 'laranja' : ''}" data-pend="${it.id}" data-slot="${s}">${lados(s)}</button>`).join('')}</div>` : botaoItem(it);
-  return `<div class="item ${n ? 'tem' : ''} ${eq ? 'eq' : ''}">${fig}<div class="info"><b>${esc(it.nome)}</b></div>${bt}</div>`;
+function desenharFicha() {
+  const it = LJ.porId[PORTA.sel], f = $('hgFicha'); f.hidden = !it; $('hgSelo').hidden = true; if (!it) return;
+  const n = LJ.nivel(HG, it.id), preco = LJ.precoProximo(HG, it.id), cosm = it.equip || it.slots, falta = preco != null && HG.cr < preco; $('hgSelo').hidden = !cosm || !!n;
+  let b; if (it.slots && n) b = `<div class="hgLados">${it.slots.map(s => `<button class="hgBt ${HG.eq[s] === it.id ? 'on' : ''}" aria-pressed="${HG.eq[s] === it.id}" data-pend="${it.id}" data-slot="${s}">${{ pend1: 'Esquerda', pend2: 'Direita', mimo: HG.eq.mimo === it.id ? 'Tirar' : 'Pôr no painel' }[s]}</button>`).join('')}</div>`;
+  else if (cosm && n) b = '<span class="hgUso">Em uso</span>'; else if (preco == null) b = '<span class="hgUso">No máximo</span>';
+  else b = `<button class="hgBt ${falta ? 'falta' : 'forte'}" data-comprar="${it.id}"><i></i>${falta ? `Faltam ${fmt(preco - HG.cr)}` : `${n ? 'Melhorar' : 'Comprar'} por ${fmt(preco)}`}</button>`;
+  const niv = it.niveis.length > 1 ? `Nível ${n} de ${it.niveis.length}. ` : ''; f.innerHTML = `<div class="tx"><b>${esc(it.nome)}</b><small>${niv}${esc(it.desc || (n ? '' : 'Só aparência, pra ver nas cenas do cockpit.'))}</small></div>${b}`;
 }
-function listaCockpit() {
-  const g = (nome, L) => `<div class="grupo">${nome}</div>` + L.map(cartaoCockpit).join('');
-  return g('PRA PENDURAR (UM DE CADA LADO)', LJ.ITENS.filter(i => i.slots && i.slots[0] === 'pend1')) + g('EM CIMA DO PAINEL', LJ.ITENS.filter(i => i.slots && i.slots[0] === 'mimo')) + LJ.GRUPOS_COCKPIT.map(([k, nome]) => g(nome.toUpperCase(), LJ.ITENS.filter(i => i.equip === k))).join('');
-}
-function listaVisual() {
-  return LJ.GRUPOS_VISUAIS.map(([g, nome]) => `<div class="grupo">${nome.toUpperCase()}</div>` + LJ.ITENS.filter(i => i.equip === g).map(cartao).join('')).join('');
-}
+// aba Cockpit: a cena de cima vira a cabine de verdade, já com o item que está sendo experimentado
+function prepararVitrine() { const v = kitVendo(); CB.preparar({ tema: 0, fora: false, chao: null, pilotos: [{ look: PERFIL.look, vis: v.vis, kit: { ...meuKit() } }] }).then(ok => { if (ok && !PORTA.icones) { PORTA.icones = {}; for (const it of LJ.ITENS) if (it.slots) PORTA.icones[it.id] = CB.icone(it.id); if (fase === 'porta' && PORTA.aba === 'cockpit') { const L = $('portaLista'), y = L.scrollTop; L.innerHTML = `<div class="vit">${itensDaVista().map(cartao).join('')}</div>`; L.scrollTop = y; } } }, () => {}); }
 // ---- aba Itens: o que os chefões deixaram. No hangar do menu dá pra gastar um deles e começar já na fase seguinte ----
 const DESENHO = {   // desenhinhos dos itens (viewBox 48)
   fortaleza: c => `<circle cx="24" cy="24" r="15" fill="#3a3f55"/><circle cx="24" cy="24" r="15" fill="none" stroke="${c}" stroke-width="3"/>${[0, 60, 120, 180, 240, 300].map(a => `<path d="M24 24 L20 11 L28 11Z" fill="${c}" transform="rotate(${a} 24 24)"/>`).join('')}<circle cx="24" cy="24" r="4.5" fill="#fff4dc"/>`,
@@ -2566,47 +2581,51 @@ const iconeItem = it => `<svg class="itemIc${it.extremo ? ' ele' : ''}" viewBox=
 function listaItens(camp) {
   const L = Object.values(CP.PASSES), tem = L.filter(i => HG.itens[i.id]), h = [];
   if (HG.itens.livre) {
-    const c = COMECO && COMECO.livre ? COMECO : { etapa: 1, clima: false, tema: null }, on = !!(COMECO && COMECO.livre), bt = (a, v, n, sel) => `<button class="btn ${sel ? 'sel' : ''}" data-liv="${a}" data-v="${v}">${n}</button>`;
-    h.push(`<div class="item tem ${on ? 'eq' : ''}">${iconeItem(CP.LIVRE)}<div class="info"><b>${CP.LIVRE.nome}</b><small>Nunca se gasta. Escolha a fase que quiser.</small></div>${camp ? '' : `<button class="btn ${on ? 'laranja' : ''}" data-liv="on" data-v="${on ? 0 : 1}">${on ? 'Ligada' : 'Ligar'}</button>`}</div>`);
-    if (on && !camp) h.push('<div class="grupo">CHEFÃO</div><div class="grade">' + CF.CHEFES.map((q, i) => bt('etapa', i + 1, CF.NOME[q], c.etapa === i + 1)).join('') + '</div>' + (c.etapa < ETAPAS ? '<div class="grupo">PAISAGEM</div><div class="grade">' + bt('tema', -1, 'Sorteada', c.tema == null) + A.TEMAS.slice(0, 5).map((t, i) => bt('tema', i, t.nome, c.tema === i)).join('') + '</div>' : '') + '<div class="grupo">CLIMA</div><div class="grade">' + bt('clima', 0, 'Normal', !c.clima) + bt('clima', 1, 'Extremo', c.clima) + '</div>');
+    const c = COMECO && COMECO.livre ? COMECO : { etapa: 1, clima: false, tema: null }, on = !!(COMECO && COMECO.livre), bt = (a, v, n, sel) => `<button class="${sel ? 'sel' : ''}" aria-pressed="${!!sel}" data-liv="${a}" data-v="${v}">${n}</button>`;
+    h.push(`<div class="itL ${on ? 'on' : ''}">${iconeItem(CP.LIVRE)}<div class="tx"><b>${CP.LIVRE.nome}</b><small>Nunca se gasta. Escolha a fase que quiser.</small></div>${camp ? '' : `<button class="hgBt ${on ? 'on' : 'forte'}" data-liv="on" data-v="${on ? 0 : 1}">${on ? 'Ligada' : 'Ligar'}</button>`}</div>`);
+    if (on && !camp) h.push('<div class="hgTt">Chefão</div><div class="opc">' + CF.CHEFES.map((q, i) => bt('etapa', i + 1, CF.NOME[q], c.etapa === i + 1)).join('') + '</div>' + (c.etapa < ETAPAS ? '<div class="hgTt">Paisagem</div><div class="opc">' + bt('tema', -1, 'Sorteada', c.tema == null) + A.TEMAS.slice(0, 5).map((t, i) => bt('tema', i, t.nome, c.tema === i)).join('') + '</div>' : '') + '<div class="hgTt">Clima</div><div class="opc">' + bt('clima', 0, 'Normal', !c.clima) + bt('clima', 1, 'Extremo', c.clima) + '</div>');
   }
-  h.push('<div class="grupo">ITENS DOS CHEFÕES</div>');
+  if (HG.itens.livre) h.push('<div class="hgTt">Itens dos chefões</div>');
   if (!tem.length) h.push('<p class="vazioItens">Cada chefão que você derruba deixa um item. Use aqui, antes de decolar, pra começar já na fase seguinte. Ele some quando é usado.</p>');
-  for (const i of tem) { const on = COMECO && COMECO.passe === i.id; h.push(`<div class="item tem ${on ? 'eq' : ''}">${iconeItem(i)}<div class="info"><b>${esc(i.nome)}${HG.itens[i.id] > 1 ? ` ×${HG.itens[i.id]}` : ''}</b><small>Começa na ${CP.rotulo(i.destino.etapa, i.destino.clima).toLowerCase()}</small></div>${camp ? '' : `<button class="btn ${on ? 'laranja' : ''}" data-passe="${i.id}">${on ? 'Vai usar' : 'Usar'}</button>`}</div>`); }
+  for (const i of tem) { const on = COMECO && COMECO.passe === i.id; h.push(`<div class="itL ${on ? 'on' : ''}">${iconeItem(i)}<div class="tx"><b>${esc(i.nome)}${HG.itens[i.id] > 1 ? ` ×${HG.itens[i.id]}` : ''}</b><small>Começa na ${CP.rotulo(i.destino.etapa, i.destino.clima).toLowerCase()}</small></div>${camp ? '' : `<button class="hgBt ${on ? 'on' : 'forte'}" data-passe="${i.id}">${on ? 'Vai usar' : 'Usar'}</button>`}</div>`); }
   if (tem.length && camp) h.push('<p class="vazioItens">Guardado! Vale pra próxima partida: abra o hangar pelo menu, escolha o item e decole.</p>');
   if (tem.length && !camp) h.push(`<p class="vazioItens">${M.code && !M.host ? 'Na sala, vale o item de quem criou a sala.' : 'O item só é gasto na hora de decolar.'}</p>`);
   return h.join('');
 }
 function listaNave() {
-  const combina = A.MODELOS[A.modeloDoBoneco(PERFIL.look)].nome;
-  return `<div class="grupo">MODELO</div><div class="grade"><button class="btn auto ${MEU_AVIAO.modelo === 'auto' ? 'sel' : ''}" data-m="auto">★ Combina com o boneco (${esc(combina)})</button>${Object.entries(A.MODELOS).map(([k, m]) => `<button class="btn ${MEU_AVIAO.modelo === k ? 'sel' : ''}" data-m="${k}">${m.nome}</button>`).join('')}</div>
-    <div class="grupo">COR</div><div class="cores">${Object.entries(A.CORES_AVIAO).map(([k, c]) => `<button class="cor ${MEU_AVIAO.cor === k ? 'sel' : ''}" data-c="${k}" aria-label="${c.nome}" style="background:linear-gradient(135deg, ${c.y} 0 30%, ${c.o} 30%)"></button>`).join('')}</div>`;
+  const auto = A.modeloDoBoneco(PERFIL.look), foto = m => fotoNave(A.aviao(m, MEU_AVIAO.cor, LJ.visual(HG))), nome = m => A.MODELOS[m].nome.replace(' (3D)', '');
+  const q = (k, m, n) => `<button class="pc ${MEU_AVIAO.modelo === k ? 'uso' : ''}" data-m="${k}" aria-pressed="${MEU_AVIAO.modelo === k}"><span class="fg"><img alt="" src="${foto(m)}"></span><span class="nm">${n}</span></button>`;
+  return `<div class="hgTt">Cor</div><div class="cores">${Object.entries(A.CORES_AVIAO).map(([k, c]) => `<button class="cor ${MEU_AVIAO.cor === k ? 'sel' : ''}" data-c="${k}" aria-label="${c.nome}" aria-pressed="${MEU_AVIAO.cor === k}" style="background:linear-gradient(115deg, ${c.y} 0 34%, ${c.o} 34%)"></button>`).join('')}</div>
+    <div class="hgTt">Modelo</div><div class="vit">${q('auto', auto, 'Combina com o piloto')}${Object.keys(A.MODELOS).map(k => q(k, k, esc(nome(k)))).join('')}</div>`;
 }
 function mudouVisual() {
   try { localStorage.setItem('rs_aviao', JSON.stringify(MEU_AVIAO)); } catch {}
   if (M.code) rede.atualizarEu(M.code, publico()).catch(() => {});
 }
-$('portaAbas').onclick = e => { const b = e.target.closest('[data-aba]'); if (!b) return; PORTA.aba = b.dataset.aba; desenharPortaUI(); };
-$('portaLista').onclick = e => {
+$('portaAbas').onclick = e => { const b = e.target.closest('[data-aba]'); if (!b) return; PORTA.aba = b.dataset.aba; PORTA.sel = null; desenharPortaUI(); };
+$('hgSubs').onclick = e => { const b = e.target.closest('[data-sub]'); if (!b) return; PORTA.sub[PORTA.aba] = b.dataset.sub; PORTA.sel = null; desenharPortaUI(); };
+$('portaLista').onclick = $('hgFicha').onclick = e => {
   const ps = e.target.closest('[data-passe]'), lv = e.target.closest('[data-liv]');
   if (ps || lv) {
     if (ps) COMECO = COMECO && COMECO.passe === ps.dataset.passe ? null : { passe: ps.dataset.passe };
     else { const a = lv.dataset.liv, v = +lv.dataset.v; if (a === 'on') COMECO = v ? { livre: true, etapa: 1, clima: false, tema: null } : null; else COMECO[a] = a === 'clima' ? !!v : a === 'tema' ? (v < 0 ? null : v) : v; }
-    som('item'); desenharComeco(); const y = $('telaPorta').scrollTop; desenharPortaUI(); $('telaPorta').scrollTop = y; return;
+    som('item'); desenharComeco(); desenharPortaUI(); return;
   }
-  const pe = e.target.closest('[data-pend]'); if (pe) { LJ.pendurar(HG, pe.dataset.pend, pe.dataset.slot); salvarHangar(); mudouVisual(); som('item'); const y = $('telaPorta').scrollTop; desenharPortaUI(); $('telaPorta').scrollTop = y; return; }
-  const m = e.target.closest('[data-m]'), c = e.target.closest('[data-c]'), comp = e.target.closest('[data-comprar]'), eq = e.target.closest('[data-equipar]');
+  const pe = e.target.closest('[data-pend]'); if (pe) { LJ.pendurar(HG, pe.dataset.pend, pe.dataset.slot); salvarHangar(); mudouVisual(); som('item'); desenharPortaUI(); return; }
+  const m = e.target.closest('[data-m]'), c = e.target.closest('[data-c]'), comp = e.target.closest('[data-comprar]'), pc = e.target.closest('[data-id]');
   if (m) { MEU_AVIAO = { ...MEU_AVIAO, modelo: m.dataset.m }; mudouVisual(); }
   else if (c) { MEU_AVIAO = { ...MEU_AVIAO, cor: c.dataset.c }; mudouVisual(); }
   else if (comp) {
     const id = comp.dataset.comprar, preco = LJ.precoProximo(HG, id);
     if (preco == null) return;
     if (HG.cr < preco) { toast(`Faltam ${fmt(preco - HG.cr)} créditos 💸`); return; }
-    LJ.comprar(HG, id); salvarHangar(); som('item'); toast(`${LJ.porId[id].nome}: comprado! ✨`);
+    LJ.comprar(HG, id); salvarHangar(); som('item'); H3.comemorar(); toast(`${LJ.porId[id].nome}: ${LJ.nivel(HG, id) > 1 ? 'melhorado' : 'comprado'}!`);
     if (LJ.porId[id].cat === 'visual' || LJ.porId[id].cat === 'cockpit' || LJ.porId[id].equip) mudouVisual();
-  } else if (eq) { LJ.equipar(HG, eq.dataset.equipar); salvarHangar(); mudouVisual(); }
+  } else if (pc) {   // tocar já experimenta; se é seu, já veste
+    const it = LJ.porId[pc.dataset.id]; PORTA.sel = it.id; if (it.equip && LJ.nivel(HG, it.id) && HG.eq[it.equip] !== it.id) { LJ.equipar(HG, it.id); salvarHangar(); mudouVisual(); som('item'); }
+  }
   else return;
-  const y = $('telaPorta').scrollTop; desenharPortaUI(); $('telaPorta').scrollTop = y;
+  desenharPortaUI();
 };
 $('btnPortaOk').onclick = () => {
   audio();
