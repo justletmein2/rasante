@@ -1,4 +1,4 @@
-// VISTA DE CIMA em 3D de verdade, no mesmo nível de arte da perseguição (?visao=2).
+// VISTA DE CIMA em 3D de verdade, no mesmo nível de arte da perseguição (ligada pra todos em 22/12/2026; ?visao=1 mostra a antiga).
 // Só a ARTE muda: relevo, posições e regras continuam vindo do jogo (alturas de arte.js, plano 192 x H, câmera de camera.js).
 // Mundo 3D: x = x do plano - W/2; y = altura (0 = água); z = -(distância percorrida). A câmera anda, o mapa fica parado.
 import * as N3 from './nave3d.js';
@@ -116,6 +116,8 @@ let W = 192, H = 340, nitidez = 3, chave = '', lixo = [], trechos = new Map(), c
 const minha = o => { lixo.push(o); return o; };
 export const setNitidez = q => { nitidez = q; };
 export const diag = () => ({ erroV, info: ren && ren.info.render, qual, trechos: trechos.size, peso: Object.entries(carimbos).map(([k, m]) => [k, m.count, m.count * m.geometry.index.count / 3 | 0]).sort((a, b) => b[2] - a[2]).slice(0, 9), chao: [...trechos.values()].reduce((s, q) => s + q.g.children.reduce((a, c) => a + c.geometry.attributes.position.count / 3, 0), 0) });
+// o celular não está dando conta nem na qualidade mais baixa (menos de uns 24 quadros por segundo durante 4 s)
+let tCansa = 0; export const cansou = () => { if (travada || qual > 0.6 || ms < 41) { tCansa = 0; return false; } const a = performance.now(); if (!tCansa) tCansa = a; return a - tCansa > 4000; };
 let travada = false; export const travarQualidade = q => { qual = q; travada = true; };
 
 export async function preparar() {

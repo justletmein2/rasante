@@ -150,7 +150,7 @@
   vértices e nós `Bocal` (onde sai a chama). `NOVOS` no jogo.js escolhe os arquivos.
 - CUIDADO ao testar dano aqui: sem placa de vídeo o jogo roda a 1-2 quadros/s, o `dt` é limitado e os tiros "ficam pra trás"; pra medir acerto, pule o `ren.render`.
 
-## Vista de cima em 3D (dez/2026, EM TESTE: só com `?visao=2`; `&paisagem=arquipelago|canion|fiorde|cidade|vulcao` começa direto nela)
+## Vista de cima em 3D (LIGADA PRA TODOS desde 22/12/2026; `?visao=1` mostra a antiga, `?visao=2` força a nova; se o celular não aguenta, `cansaDoFundo` desliga sozinha por 3 dias naquele aparelho, `rs_fundo_leve`; `&paisagem=arquipelago|canion|fiorde|cidade|vulcao` começa direto nela)
 
 - `public/js/cima3d.js`: desenha a vista de cima inteira em three.js com a MESMA câmera (camera.js) e as MESMAS alturas/posições (arte.js, `gerarPedacoHD(..., soDados)`), então
   nenhuma regra muda. Relevo = patamares com parede lapidada tirados do contorno das alturas (`montarTrecho`), paletas em `PAIS`, enfeites que não mudam regra em `enfeitar`,
@@ -158,7 +158,7 @@
 - `desenharCima` (jogo.js) monta a lista do quadro e desenha por cima, em 2D, tiros, itens, escudo, faíscas (`public/js/tiros2d.js`). Peças dos chefões vêm do próprio chefes.js (`CF.usar3D` coletando).
 - Modelos: `fonte/naves/inimigos.py` (inimigos e chefões novos `*2.glb`) e `fonte/cenario/mapa.py` (palmeiras, rochas, prédios...), depois `fonte/cenario/empacotar.py` junta tudo em
   `public/modelos/cima.bin` (as pastas mapa/ e inim/ são só intermediárias, fora do git). Painel novo: `body.hd` no fim do style.css.
-- Falta: vitrine do menu, porta-aviões e pilotos 3D (o Lucas quer os bonequinhos por último); medir FPS em celular de verdade antes de ligar pra todos.
+- Falta: vitrine do menu, porta-aviões e pilotos 3D (o Lucas quer os bonequinhos por último).
 - ALTITUDE (pedido do Lucas): na vista nova `CAM.ALT` = 66 (na antiga, 34; `altitude()` no jogo.js); chão com menos cor/contraste (fim do FRAG do cima3d.js), nuvens entre a nave e o chão,
   luz de borda em quem voa (`uVoo`). SEM contorno escuro nas naves: o Lucas não gosta (tirado também da perseguição; só os bonecos ainda têm).
 - Cidade vista de cima: `public/js/cidadecima.js` (shoppings, estádios, campos, quadras e bosques em `especial`; quase sem lagos, pra não parecer o Arquipélago; malha torta, quarteirões em polígono, lotes, pontes, parques, carros). Só arte: os tanques seguem nos lugares do jogo e o lote deles vira pracinha.

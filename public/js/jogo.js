@@ -18,7 +18,7 @@ import { TRECHO } from './espaco3d.js';
 const NOVOS = new URLSearchParams(location.search).get('arte') === '1' ? '' : '2';
 for (const [n, a] of [['naveb', 'nave_b'], ['jatoa', 'jato_a'], ['foguetec', 'foguete_c'], ['discob', 'disco_b'], ['droneb', 'drone_b'], ['monob', 'monomotor_b'], ['morcego', 'morcego']]) N3.carregar(n, `modelos/${a}${NOVOS}.glb`);
 N3.carregar('navec', 'modelos/nave_c.glb'); if (NOVOS) { N3.carregar('kamikaze', 'modelos/kamikaze.glb'); new FontFace('Chakra', 'url(estudo/chakra-700.woff2)').load().then(f => document.fonts.add(f)).catch(() => {}); }
-['fortaleza', 'tufao', 'serp_cabeca', 'serp_gomo', 'mae'].forEach(n => N3.carregar('c_' + n, `modelos/chefes/${n}${n === 'mae' || new URLSearchParams(location.search).get('visao') === '2' ? NOVOS : ''}.glb`));
+['fortaleza', 'tufao', 'serp_cabeca', 'serp_gomo', 'mae'].forEach(n => N3.carregar('c_' + n, `modelos/chefes/${n}${NOVOS}.glb`));
 import * as V3 from './cima3d.js';
 import * as T2 from './tiros2d.js';
 import * as NV from './nuvens.js';
@@ -47,11 +47,13 @@ const VEL = 24;                 // rolagem do chão (px/s)
 const RECORTES = { cidade: { tema: 3, etapa: 3 }, canion: { tema: 1, etapa: 4 }, fiorde: { tema: 2, etapa: 2 } }, RECORTE = RECORTES[PARAMS.get('recorte')] || null;
 // arte nova da perseguição (aprovada pelo Lucas em 22/12/2026): ligada pra todo mundo; ?arte=1 mostra a antiga
 const ARTE2 = PARAMS.get('arte') !== '1';
-// vista de cima em 3D (cima3d.js): em teste, só com ?visao=2
-const VISAO2 = PARAMS.get('visao') === '2', cimaHD = () => (VISAO2 || !!J && J.tema === 5) && V3.pronta();   // a fase do espaço só existe em 3D
+// vista de cima em 3D (cima3d.js): ligada pra todo mundo desde 22/12/2026. ?visao=1 mostra a antiga; ?visao=2 força a nova.
+// Se o celular não aguentar, ela se desliga sozinha (cansaDoFundo) e fica 3 dias na antiga naquele aparelho.
+const VISAO_ = PARAMS.get('visao'), LEVE = () => { try { return Date.now() - (+localStorage.getItem('rs_fundo_leve') || 0) < 3 * 864e5; } catch { return false; } };
+let VISAO2 = VISAO_ === '2' || (VISAO_ !== '1' && ARTE2 && !LEVE()); const cimaHD = () => (VISAO2 || !!J && J.tema === 5) && V3.pronta();   // a fase do espaço só existe em 3D
 if (VISAO2) V3.preparar();
 // ?visao=2&paisagem=canion : começa direto naquela paisagem (só pra ver a arte)
-const PAISAGEM = VISAO2 ? { arquipelago: 0, canion: 1, fiorde: 2, cidade: 3, vulcao: 4 }[PARAMS.get('paisagem')] ?? null : null;
+const PAISAGEM = PARAMS.has('paisagem') ? { arquipelago: 0, canion: 1, fiorde: 2, cidade: 3, vulcao: 4 }[PARAMS.get('paisagem')] ?? null : null;
 const durDe = etapa => (rede.LOCAL && +PARAMS.get('dur')) || (RECORTE ? 7 : etapa === 5 ? 138 : 96);
 let DUR = durDe(1); // segundos até o chefão (a fase do espaço é mais comprida)
 const ETAPAS = CP.ETAPAS; // a campanha está em campanha.js
@@ -233,6 +235,10 @@ function medirTela(q) {
   cv.style.imageRendering = q > C.CAM.Q ? 'auto' : '';
 }
 // na vista de cima nova o chão fica bem mais longe da nave: é isso que dá a sensação de altitude
+function cansaDoFundo() {
+  if (!VISAO2 || VISAO_ === '2' || !J || J.tema === 5 || !V3.cansou()) return; VISAO2 = false; try { localStorage.setItem('rs_fundo_leve', Date.now()); } catch {}
+  nitidezDaTela(); toast('Fundo mais leve ligado, pra não travar');
+}
 function altitude() { const a = cimaHD() ? 66 : 34; if (C.CAM.ALT !== a) { C.configurar(W, H, { ALT: a }); nuv = null; } }
 function nitidezDaTela() {
   altitude();
@@ -1614,6 +1620,7 @@ function desenharJogo0(dt) {
   // perseguição: cA = quanto da imagem 3D cobre a tela (0 = visão normal, 1 = só a cena 3D)
   const CK = camLigada() ? J.cam : null, cA = CK ? clamp(CK.k / 0.35, 0, 1) : 0;
   const vivos = ativos(t), p = J.p;
+  cansaDoFundo();
   if (cA < 1 && cimaHD() && desenharCima(t, S, tempo, dt, vivos)) { if (J.tema === 5) { poeiraDoBuraco(tempo); desenharRaios(tempo); } } else
   if (cA < 1 && J.tema === 5) desenharEspaco2D(vivos, tempo); else
   if (cA < 1) {   // mundo 2D (fica de fora quando a cena 3D cobre a tela toda)
