@@ -123,7 +123,7 @@ function padrao(tipo, i, semente, etapa) {
 // Nave-Mãe só leva dano com o núcleo aberto, então com 30% demorava minutos, e o Lucas achou a cidade repetitiva de tão longa)
 const PERDA_CH = { serpente: 0.17, mae: 0.10 };
 export const perda = (tipo, tema) => (PERDA_CH[tipo] || CFG.PERDA) * (tema === 3 ? 0.8 : 1);
-export const FACIL = { ESPERA: 4.2, PERIODO: 4.4, VOO: 2.1, AVISO_PERTO: 1.05, PERDA: 0.15 };
+export const FACIL = { ESPERA: 4.2, PERIODO: 4.4, VOO: 2.1, AVISO_PERTO: 1.05, PERDA: 0.35 };
 const facil = () => !!(D && D.facil), per = () => facil() ? FACIL.PERIODO : CFG.PERIODO, voo = () => facil() ? FACIL.VOO : CFG.VOO, avisoPerto = () => facil() ? FACIL.AVISO_PERTO : CFG.AVISO_PERTO;
 // primeiro uma bola no meio (saia do meio), depois a metade de um lado, depois a parte de baixo (suba), depois a de cima (desça)
 const LICOES = [[[0, 0, 1.5]], [[-0.8, 0, 1.3], [-0.15, 0, 1.3]], [[0.8, 0, 1.3], [0.15, 0, 1.3]], [[-0.7, -0.7, 1.2], [0, -0.7, 1.2], [0.7, -0.7, 1.2]], [[-0.7, 0.7, 1.2], [0, 0.7, 1.2], [0.7, 0.7, 1.2]]];

@@ -425,7 +425,7 @@ function gerarRoteiro(semente, etapa, n, facil = false, clima = false) {
   // chefão
   const chefe = TIPO.chefe;
   const qual = CF.chefeDaEtapa(etapa);
-  L.push({ id: `chefe${etapa}`, tipo: 'chefe', chefe: qual, t0: DUR, mov: 'chefe', hp: Math.ceil(CF.HP[qual] * hpM * (facil ? 0.85 : 1)), r: chefe.r, pts: chefe.pts, fogo: { p: 'chefe', ini: 3.2, per: 0.25, n: 99999 } });
+  L.push({ id: `chefe${etapa}`, tipo: 'chefe', chefe: qual, t0: DUR, mov: 'chefe', hp: Math.ceil(CF.HP[qual] * hpM * (facil ? 1.15 : 1)), r: chefe.r, pts: chefe.pts, fogo: { p: 'chefe', ini: 3.2, per: 0.25, n: 99999 } });
   for (const a of CF.ajudantes(qual, DUR, W)) add(a.tipo, a.t0, a.mov, { ...a, doChefe: `chefe${etapa}` });
   L.sort((a, b) => a.t0 - b.t0);
   for (const e of L) e.dur = duracao(e);
@@ -684,8 +684,18 @@ function vidaDe(e) {
   if (e.chefe === 'final' && J.fin) return FN.vida(J.fin, e.hp, d, tempoEtapa());
   return e.hp - d;
 }
+// Chefão não pode evaporar (26/12/2026: com o míssil no nível 4 o da etapa 1 caía em 8 s, antes de a perseguição começar aos 10 s).
+// 1) antes da perseguição ele não passa de METADE da vida (ela começa sozinha assim que ele cai pra CEDO); 2) na etapa 1, dano acima de um
+// ritmo (por segundo e por jogador) vale só uma parte: arma fraca não muda nada, arma forte ainda é melhor, mas não apaga o chefão.
+const CEDO = 0.7, PISO = 0.5, RITMO = { cima: [16, 0.35], perseguicao: [8, 0.03] };
+function danoNoChefe(e, d) {
+  if (J.facil && !J.treino) { const [r, resto] = RITMO[camLigada() ? 'perseguicao' : 'cima'], ag = performance.now(); J.folga = Math.min(r, (J.folga == null ? r : J.folga) + r * Math.max(0, ag - (J.folgaEm || ag)) / 1000); J.folgaEm = ag; const cheio = Math.min(d, J.folga); J.folga -= cheio; d = cheio + (d - cheio) * resto; }
+  const K = J.cam; if (K && K.prep && !K.acabou && K.tIni == null && !J.treino && e.chefe !== 'final') d = Math.max(0, Math.min(d, vidaDe(e) - e.hp * PISO));
+  return d;
+}
 function danificar(e, d) {
   if (J.mortos.has(e.id) || (e.chefe === 'final' && J.fin && J.fin.modo === 'corrida')) return;
+  if (e.tipo === 'chefe') d = danoNoChefe(e, d);
   J.meuDano[e.id] = (J.meuDano[e.id] || 0) + d;
   J.danoPend[e.id] = Math.round(J.meuDano[e.id] * 10) / 10;
   J.ultHit[e.id] = agoraMs();
@@ -1261,15 +1271,21 @@ function passoCamera(t) {
   if (FINAL_()) return passoCorrida(t);
   const K = J.cam; if (!K || J.treino || K.acabou || !TEMAS_PERSEGUICAO.has(J.tema)) return false;
   const ch = chefeDoRoteiro(); if (!ch) return false;
-  const tIni = ch.t0 + GATILHO, p = J.p;
+  const tIni0 = ch.t0 + GATILHO, p = J.p;
   // prepara a cena 3D no alerta do chefão, pra não engasgar na hora
-  if (!K.prep && t > ch.t0 - 4.5 && t < tIni) {
+  if (!K.prep && t > ch.t0 - 4.5 && t < tIni0) {
     K.prep = true; K.n = J.ids.length; PS.setTempos(CB.duracao(K.n));
     const seco = pulaMar(); SN.carregar(audio()); CB.preparar({ seco, tema: J.tema, chefe: ch.chefe || 'fortaleza', fora: true, chao: mapaFundo(ch.t0), eu: Math.max(0, J.ids.indexOf(J.eu)), pilotos: J.ids.map(uid => ({ look: uid === J.eu ? PERFIL.look : (M.players[uid] || {}).look, vis: visDe(uid), kit: { ...kitDe(uid) } })) }).then(ok => { K.cab = ok; }, e => { console.warn('cabine', e); });
     if (seco) K.acabou = true;   // sem mergulho: não tem perseguição (o cockpit fica pronto só pro golpe final, que é no céu)
     else PS.preparar({ facil: J.facil && J.tema === 0 && ARTE2, arte2: ARTE2, tema: J.tema, tipo: ch.chefe || 'fortaleza', semente: J.semente, etapa: J.etapa, naves: J.ids.map(uid => ({ uid, kit: kitDe(uid) })) })
       .then(ok => { if (J && J.cam === K) K.pronto = ok; });
   }
+  if (K.cedo == null && K.tIni == null && t < tIni0) {   // apanhou muito: a perseguição começa antes (no grupo o comandante marca a hora pra todos)
+    const mc = J.online && M.meta && M.meta.camChefe;
+    if (mc && mc.r === M.rodadaVista && mc.e === J.etapa && typeof mc.ini === 'number') K.cedo = Math.min(mc.ini, tIni0);
+    else if (K.pronto && t > ch.t0 + 3.4 && !J.mortos.has(ch.id) && vidaDe(ch) <= ch.hp * CEDO && (!J.online || M.host)) { K.cedo = Math.min(t + (J.online ? PS.CFG.LIDER : 0), tIni0); if (J.online) rede.atualizarMeta(M.code, { camChefe: { r: M.rodadaVista, e: J.etapa, ini: K.cedo } }).catch(() => {}); }
+  }
+  const tIni = K.cedo != null ? K.cedo : tIni0;
   if (t < tIni) return false;
   const morto = J.mortos.has(ch.id) || !!J.chefeMorto;
   if (K.tIni == null) {
@@ -1336,7 +1352,7 @@ function pilotosDaFenda() {
 function desenharFenda(t, tempo) {   // plano B: só aparece se o cockpit 3D não ligar neste aparelho
   const K = J && J.cam; if (!K || !K.pronto || J.treino || K.curta || K.cab) return;
   const ch = chefeDoRoteiro(); if (!ch) return;
-  const TP = PS.tempos(), tIni = ch.t0 + GATILHO, pil = pilotosDaFenda(), n = pil.length, extra = 0;
+  const TP = PS.tempos(), tIni = K.tIni != null ? K.tIni : ch.t0 + GATILHO, pil = pilotosDaFenda(), n = pil.length, extra = 0;
   let a = null, fala;
   if (K.tFim != null && t >= K.tFim) { a = t - K.tFim; fala = FALA.sai; if (a > TP.sai) return; a -= 0.25; }
   else if (!K.acabou) { a = t - tIni; fala = FALA.entra; if (a < 0 || a > TP.entra) return; a -= 0.25; }
@@ -2867,7 +2883,7 @@ async function iniciar() {
 iniciar();
 
 // pra testes automáticos
-window.__rs = { morrer, feito, pedirLento, tempoEtapa, get faixa() { return faixa; }, V3, andarBala, CB, get BONUS() { return BONUS; }, esquivar, get HG() { return HG; }, abrirPorta, CP, FN, get FO() { return BONUS; }, contar, comecarEtapa, get COMECO() { return COMECO; }, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, terminar, CV3, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
+window.__rs = { posChefe: () => { const c = chefeDoRoteiro(); return pos(c, tempoEtapa() - c.t0); }, morrer, feito, pedirLento, tempoEtapa, get faixa() { return faixa; }, V3, andarBala, CB, get BONUS() { return BONUS; }, esquivar, get HG() { return HG; }, abrirPorta, CP, FN, get FO() { return BONUS; }, contar, comecarEtapa, get COMECO() { return COMECO; }, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, terminar, CV3, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
 if (RECORTE) {
   setTimeout(() => toast('RECORTE DE TESTE: toque em Decolar · perseguição ' + ['no recife', 'no cânion', 'no fiorde', 'na cidade', 'no vulcão'][RECORTE.tema], 7000), 1500);
   // diagnóstico no canto: versão e se o 3D ligou (se falhar, mostra o motivo)

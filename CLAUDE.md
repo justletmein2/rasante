@@ -273,3 +273,9 @@
 - Duração: `perda(tipo, tema)` no perseguicao.js diz quanto da vida o chefão perde até acabar (Serpente 17%, Nave-Mãe 10%, outros 30%; cidade x0,8). Alvo: menos de 1 minuto com arma fraca. Medidor: `PS.mira()`, `diagCam().chefeX/chefeH`.
 - CÂMERA LENTA no raspão (`LENTO`, `pedirLento`, `somarLento`, `passoLento`, jogo.js): 0,5 s a 32% da velocidade, no máximo uma a cada 2 s (`PAUSA`). O relógio da etapa é de todos, então cada raspão atrasa o relógio de TODO mundo
   no mesmo tanto: `estado/{uid}.lm = [rodada, quantos]`, e `J.lento` entra na conta do `tempoEtapa`. Qualquer conta nova de tempo da etapa tem que usar `tempoEtapa()`, nunca `agoraMs() - J.inicio`.
+
+## Chefão que evaporava (26/12/2026)
+
+- O Lucas derrubou o chefão da etapa 1 antes da perseguição: 345 de vida contra 43/s do míssil nível 4, e a perseguição só vinha aos 10 s. Agora (`danoNoChefe`, `CEDO`, `PISO`, `RITMO`, jogo.js):
+  a perseguição começa quando ele cai pra 70% da vida OU aos 10 s (em grupo o comandante grava `meta.camChefe.ini`); antes dela ele não passa de 50%; na etapa 1 o dano acima de um ritmo por segundo vale só uma parte.
+  Vida da Fortaleza na etapa 1: 466. Perseguição do recife: 35% da vida (`FACIL.PERDA`), ~10 a 18 s de voo com qualquer arma. Luta inteira: ~36 s (arma no máximo com fúria) a ~60 s (arma inicial).
