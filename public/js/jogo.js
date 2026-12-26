@@ -425,7 +425,7 @@ function gerarRoteiro(semente, etapa, n, facil = false, clima = false) {
   // chefão
   const chefe = TIPO.chefe;
   const qual = CF.chefeDaEtapa(etapa);
-  L.push({ id: `chefe${etapa}`, tipo: 'chefe', chefe: qual, t0: DUR, mov: 'chefe', hp: Math.ceil(CF.HP[qual] * hpM * (facil ? 1.15 : 1)), r: chefe.r, pts: chefe.pts, fogo: { p: 'chefe', ini: 3.2, per: 0.25, n: 99999 } });
+  L.push({ id: `chefe${etapa}`, tipo: 'chefe', chefe: qual, t0: DUR, mov: 'chefe', hp: Math.ceil(CF.HP[qual] * hpM * (facil ? 1.23 : 1)), r: chefe.r, pts: chefe.pts, fogo: { p: 'chefe', ini: 3.2, per: 0.25, n: 99999 } });
   for (const a of CF.ajudantes(qual, DUR, W)) add(a.tipo, a.t0, a.mov, { ...a, doChefe: `chefe${etapa}` });
   L.sort((a, b) => a.t0 - b.t0);
   for (const e of L) e.dur = duracao(e);
@@ -1431,7 +1431,7 @@ function mapaFundo(t0) {
 }
 const cobre = C => Math.min(1, C.a / 0.20, (C.dur - C.a) / 0.28);   // quanto a cena tapa o jogo (entra e sai com um corte rápido)
 function desenharCena(C_, tempo, alfa) {
-  const { tipo, a } = C_, K = J.cam || {}, ch = chefeDoRoteiro(); if (tipo === 'golpe') CB.golpeEm(J.golpe.mar); if (!CB.desenhar(ctx, tipo, a, tempo, W, H, Math.min(QT, 2.6), alfa)) return;
+  const { tipo, a } = C_, K = J.cam || {}, ch = chefeDoRoteiro(); if (tipo === 'golpe') CB.golpeEm(J.golpe.mar); if (!CB.desenhar(ctx, tipo, a, tempo, W, H, Math.min(QT * PS.qualidade(), 2.6), alfa)) return;
   const [modo, u] = CB.trecho(tipo, a), s = K.sons || (K.sons = {}), toca = (k, som_, f) => { if (!s[tipo + k]) { s[tipo + k] = 1; som(som_, f); } };
   if (tipo === 'golpe') { const g_ = J.golpe; for (const [q, n, v, r] of [[0, 'lento', 0.95, 1], [0.05, 'explosao', 0.9, 0.7], [CB.ESTOURO, 'impacto', 1, 1], [CB.ESTOURO + 0.05, 'explosao', 1, 0.85], [CB.ESTOURO + 0.15, 'op/escapa_c', 0.9, 1]]) if (a >= q && !g_['s' + q]) { g_['s' + q] = 1; if (a - q < 0.35) sn(n, v, r); } }
   else if (SN.pronto()) sonsDaCena(tipo, modo, u, s);

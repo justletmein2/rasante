@@ -27,9 +27,9 @@ void main(){ vec3 p=position, nr=normal; mat4 M=modelMatrix;
  gl_Position=projectionMatrix*viewMatrix*w; }`;
 const FRAG = GLSL_MAR + `varying vec3 vC,vP,vN; varying vec4 vA; uniform vec3 uSolDir;
 void main(){ vec3 n=normalize(vN), V=cameraPosition-vP; float d=length(V); V/=d; if(!gl_FrontFacing) n=-n; int tp=int(vA.x+.5); vec3 an=abs(n), b=vC; float y=vP.y-uG;
- vec2 uv=an.y>.62?vP.xz:(an.x>an.z?vP.zy:vP.xy); float pin=texture2D(uTinta,uv*.17).r*.6+texture2D(uTinta,uv*.43).r*.4, mn=texture2D(uTinta,uv*.040+.3).g, m2=texture2D(uTinta,uv*.13).g;
+ vec2 uv=an.y>.62?vP.xz:(an.x>an.z?vP.zy:vP.xy); vec4 tA=texture2D(uTinta,uv*.17); float fk=1.-smoothstep(45.,75.,d), pin=tA.r*.6+.4*(fk>0.?mix(tA.r,texture2D(uTinta,uv*.43).r,fk):tA.r), m2=tA.g; // cada leitura desta textura pesa muito no celular: a miudinha só de perto
  if(tp==0){ // rocha azul-ardósia, com pinceladas largas e musgo só onde bate luz
-  float fi=texture2D(uTinta,uv*vec2(.08,.24)).g; b*=.80+pin*.34+(fi-.5)*.40; b=mix(b,vec3(.20,.36,.30),smoothstep(.58,.70,mn)*.35*(1.-an.y)); }
+  float mn=texture2D(uTinta,uv*.040+.3).g, fi=texture2D(uTinta,uv*vec2(.08,.24)).g; b*=.80+pin*.34+(fi-.5)*.40; b=mix(b,vec3(.20,.36,.30),smoothstep(.58,.70,mn)*.35*(1.-an.y)); }
  else if(tp==1){ // topo da laje: areia clara
   b*=.86+(pin-.5)*.30+vA.z*.16; b=mix(b,vec3(.34,.42,.34),smoothstep(.60,.70,m2)*.25); }
  else b*=1.+(pin-.5)*.30;
@@ -172,7 +172,23 @@ export function cenaDeSaida(T, minha, vao) {
     for (let z = -260; z < 420; z += 27) for (let j = 0; j < 4; j++, k++) { const R = 36 + r(k, 1) * 18, x = l * (52 + j * 40 + r(k, 2) * 16), h = 84 + r(k, 3) * 40, m = V.por('muro' + Math.floor(r(k, 4) * 6), x, -60, z + r(k, 6) * 14, [R, h, R], r(k, 5) * 6.28, [0.88, 0.92, 1]); if (j < 2) J.enfeitar(V, m, L[L.length - 1][0], 0, q => r(k, 10 + q), 22, 1.9); }
   }
   for (const [z, y, x, t] of [[64, 52, 0.4, 15], [86, 24, -0.5, 14], [101, 53, 0.2, 16]]) { const m = V.por('bloco1', x, y, z, [t, 8, 8], 0.2, [0.95, 0.95, 1]); J.enfeitar(V, m, 'bloco1', 0, q => r(Math.round(z), q), 14, 0.9); }
-  const por = {}; for (const [n, m, c] of L) (por[n] = por[n] || []).push([m, c]); const cr = new T.Color();
-  for (const n in por) { const im = new T.InstancedMesh(minha(J.MD[n].geo), J.mat, por[n].length); por[n].forEach(([m, c], i) => { im.setMatrixAt(i, m); im.setColorAt(i, cr.setRGB(...c)); }); im.frustumCulled = false; g.add(im); minha({ dispose: () => im.dispose() }); }
-  return { g, U: J.U, molhar: J.molhar };
+  // cada quadro só desenha o que a câmera vê, e o coral de longe na versão leve (26/12/2026: sem isso eram 3,6 milhões de triângulos por quadro
+  // e o celular do Lucas engasgava na saída; agora fica na faixa dos outros cenários)
+  const por = {}, cr = new T.Color(), PERTO = 36; for (const [n, m, c] of L) (por[n] = por[n] || []).push([m, c]); const F = [];
+  for (const n in por) { const Q_ = por[n], im = (nome) => { const q = new T.InstancedMesh(minha(J.MD[nome].geo), J.mat, Q_.length); q.setColorAt(0, cr.setRGB(1, 1, 1)); q.instanceMatrix.setUsage(T.DynamicDrawUsage); q.instanceColor.setUsage(T.DynamicDrawUsage); q.frustumCulled = false; q.count = 0; g.add(q); minha({ dispose: () => q.dispose() }); return q; };
+    const cant = /^canteiro/.test(n), M_ = new Float32Array(Q_.length * 16), C_ = new Float32Array(Q_.length * 3), E_ = new Float32Array(Q_.length * 4); J.MD[n].geo.computeBoundingSphere(); const bs = J.MD[n].geo.boundingSphere, v = new T.Vector3();
+    Q_.forEach(([m, c], i) => { M_.set(m.elements, i * 16); C_.set(c, i * 3); v.copy(bs.center).applyMatrix4(m); E_[i * 4] = v.x; E_[i * 4 + 1] = v.y; E_[i * 4 + 2] = v.z; E_[i * 4 + 3] = bs.radius * m.getMaxScaleOnAxis(); });
+    const pedra = /^(muro|bloco)/.test(n); F.push({ O_: pedra ? Uint16Array.from(Q_, (_, i) => i) : null, D_: pedra ? new Float32Array(Q_.length) : null, n: Q_.length, M_, C_, E_, a: im(n), b: cant ? im(n.replace('cant', 'long')) : null, lim: cant ? 210 : J.MD[n].longe || 1e9 }); }
+  const PV = new T.Matrix4(), pl = [];
+  function ver(cam) {
+    PV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const e = PV.elements, gx = g.position.x, gy = g.position.y, gz = g.position.z, cx = cam.position.x - gx, cy = cam.position.y - gy, cz = cam.position.z - gz; let k = 0;
+    for (const [i, s] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1]]) { const A = e[3] + s * e[i], B = e[7] + s * e[4 + i], C = e[11] + s * e[8 + i], D = e[15] + s * e[12 + i], l = Math.hypot(A, B, C) || 1; pl[k++] = A / l; pl[k++] = B / l; pl[k++] = C / l; pl[k++] = (D + A * gx + B * gy + C * gz) / l; }
+    for (const f of F) { let na = 0, nb = 0; const { E_, M_, C_, a, b } = f, O_ = f.O_, D_ = f.D_;
+      if (O_) { for (let i = 0; i < f.n; i++) D_[i] = Math.hypot(E_[i * 4] - cx, E_[i * 4 + 1] - cy, E_[i * 4 + 2] - cz) - E_[i * 4 + 3] * 0.5; O_.sort((p, q) => D_[p] - D_[q]); }   // pedra da frente primeiro: o que ela tapa nem chega a ser pintado
+      const am = a.instanceMatrix.array, ac = a.instanceColor.array, bm = b && b.instanceMatrix.array, bc = b && b.instanceColor.array;
+      for (let i_ = 0; i_ < f.n; i_++) { const i = O_ ? O_[i_] : i_, x = E_[i * 4], y = E_[i * 4 + 1], z = E_[i * 4 + 2], r = E_[i * 4 + 3], d = Math.hypot(x - cx, y - cy, z - cz) - r; if (d > f.lim) continue; let fora = false; for (let p = 0; p < 20; p += 4) if (pl[p] * x + pl[p + 1] * y + pl[p + 2] * z + pl[p + 3] < -r) { fora = true; break; } if (fora) continue;
+        const lg = b && d > PERTO, q = lg ? nb++ : na++, m = lg ? bm : am, c = lg ? bc : ac; for (let j = 0; j < 16; j++) m[q * 16 + j] = M_[i * 16 + j]; c[q * 3] = C_[i * 3]; c[q * 3 + 1] = C_[i * 3 + 1]; c[q * 3 + 2] = C_[i * 3 + 2]; }
+      for (const [o, n] of b ? [[a, na], [b, nb]] : [[a, na]]) { o.count = n; o.visible = n > 0; if (n) for (const [t, k] of [[o.instanceMatrix, 16], [o.instanceColor, 3]]) { t.clearUpdateRanges(); t.addUpdateRange(0, n * k); t.needsUpdate = true; } } }
+  }
+  return { g, U: J.U, molhar: J.molhar, ver };
 }

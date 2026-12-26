@@ -278,4 +278,6 @@
 
 - O Lucas derrubou o chefão da etapa 1 antes da perseguição: 345 de vida contra 43/s do míssil nível 4, e a perseguição só vinha aos 10 s. Agora (`danoNoChefe`, `CEDO`, `PISO`, `RITMO`, jogo.js):
   a perseguição começa quando ele cai pra 70% da vida OU aos 10 s (em grupo o comandante grava `meta.camChefe.ini`); antes dela ele não passa de 50%; na etapa 1 o dano acima de um ritmo por segundo vale só uma parte.
-  Vida da Fortaleza na etapa 1: 466. Perseguição do recife: 35% da vida (`FACIL.PERDA`), ~10 a 18 s de voo com qualquer arma. Luta inteira: ~36 s (arma no máximo com fúria) a ~60 s (arma inicial).
+  Vida da Fortaleza na etapa 1: ~499 (era 466; +7% a pedido do Lucas, 26/12). Perseguição do recife: 35% da vida (`FACIL.PERDA`), ~10 a 18 s de voo com qualquer arma. Luta inteira: ~36 s (arma no máximo com fúria) a ~60 s (arma inicial).
+- SAÍDA DEBAIXO D'ÁGUA travava (26/12/2026): desenhava 3,6 milhões de triângulos por quadro. Agora `ver(cam)` (`cenaDeSaida`, recife3d.js) só manda o que a câmera vê, com coral leve de longe (~180 a 265 mil).
+  As leituras da textura `uTinta` nas rochas são o que mais pesa no sombreado do recife (vale na perseguição também): não somar leituras à toa. As cenas do cockpit agora usam a mesma redução de nitidez da perseguição (`PS.qualidade()`).
