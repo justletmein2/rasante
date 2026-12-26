@@ -56,7 +56,7 @@ let sObsPrev = null, MAPA = null, REMAP = null, s0 = 0, CX = CIDADE;   // CX: n�
 const COR_CHEFE = { fortaleza: 0xffa22e, tufao: 0x36e7ff, serpente: 0x36e7ff, mae: 0xc45bff, trincheira: 0xff5a2e };
 const MODELO = { fortaleza: ['c_fortaleza', 54], tufao: ['c_tufao', 40], serpente: ['c_serp_cabeca', 19], mae: ['c_mae', 64] };
 // caixa (meia largura, meia altura) do chefão pra levar tiro, na perseguição
-const CAIXA = { fortaleza: [20, 7], tufao: [15, 7], serpente: [4.5, 4.5], mae: [24, 8] };
+const CAIXA = { fortaleza: [20, 7], tufao: [15, 7], serpente: [7, 6], mae: [24, 8] };
 
 const hh = (a, b, c = 0) => { let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 1440662683); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -119,6 +119,10 @@ function padrao(tipo, i, semente, etapa) {
 }
 // 1ª perseguição do jogo (Arquipélago, volta normal): ensina sozinha, sem nenhuma palavra. Poucos ataques, lentos e com aviso comprido;
 // e bater num arco só solta bolhas. Sem limite de tempo e sem trilha/guia no caminho: o Lucas achou demais (23/12/2026)
+// quanto da vida máxima o chefão perde até o estágio acabar (26/12/2026: medido com nave seguindo o chefão; a Serpente balança muito e a
+// Nave-Mãe só leva dano com o núcleo aberto, então com 30% demorava minutos, e o Lucas achou a cidade repetitiva de tão longa)
+const PERDA_CH = { serpente: 0.17, mae: 0.10 };
+export const perda = (tipo, tema) => (PERDA_CH[tipo] || CFG.PERDA) * (tema === 3 ? 0.8 : 1);
 export const FACIL = { ESPERA: 4.2, PERIODO: 4.4, VOO: 2.1, AVISO_PERTO: 1.05, PERDA: 0.15 };
 const facil = () => !!(D && D.facil), per = () => facil() ? FACIL.PERIODO : CFG.PERIODO, voo = () => facil() ? FACIL.VOO : CFG.VOO, avisoPerto = () => facil() ? FACIL.AVISO_PERTO : CFG.AVISO_PERTO;
 // primeiro uma bola no meio (saia do meio), depois a metade de um lado, depois a parte de baixo (suba), depois a de cima (desça)
@@ -502,7 +506,7 @@ function partesChefe(tipo, tc, tau, ZS, maeAberta) {
   const [x, y, z] = chefeAqui(tipo, tc, ZS), [hw, hh2] = CAIXA[tipo];
   if (tipo === 'mae') {
     const ab = maeAberta(tau);
-    return [{ x, y, z, hw, hh: hh2, mult: (bx, by) => !ab ? 0 : Math.hypot(bx - x, (by - y) * 2) < 8 ? 1.5 : 0.25, elipse: true }];
+    return [{ x, y, z, hw, hh: hh2, mult: (bx, by) => !ab ? 0 : Math.hypot(bx - x, (by - y) * 2) < 11 ? 1.5 : 0.25, elipse: true }];
   }
   const L = [{ x, y, z, hw, hh: hh2, mult: () => 1 }];
   if (tipo === 'serpente') for (let j = 1; j <= 10; j++) { const [gx, gy, gz] = gomoAqui(j, tc, ZS); L.push({ x: gx, y: gy, z: gz, hw: 3, hh: 3, mult: () => 0.3 }); }
@@ -590,7 +594,10 @@ export function rajadas(m, de, ate, cedo, avisa) {
     venC = s; avisa('curva', v > 0 ? 1 : -1, Math.min(1, a / (m.obst ? 0.85 : 1.25)), s);
   }
 }
-export const mapa = () => MAPA; export const diagCam = () => ({ s0, k: E ? 1 : 0, x: cam.position.x, y: cam.position.y, z: cam.position.z, d: camYaw.d, eu: euTela });
+export const mapa = () => MAPA; export const diagCam = () => ({ s0, k: E ? 1 : 0, x: cam.position.x, y: cam.position.y, z: cam.position.z, d: camYaw.d, eu: euTela, chefeX: chefeX / sl(), chefeH: (chefeY - ALT - altoChefe()) / ALTV_, tiros: tiros.length });
+let chefeX = 0, chefeY = 0;   // onde o chefão está pros lados (testes)
+// (testes) pra onde levar a nave pra um tiro reto acertar o chefão agora, contando a curva: [posição, erro que sobra]
+export function mira() { if (!MAPA || !E) return [0, 0]; const S = MAPA.S0 + andou((tPrev || 0) - E.tIni), D = distChefe(), v = velAtual(), tt = (D - 3) / Math.max(40, CFG.TIRO - v), b = MAPA.fr(S + D + v * tt), bx = b[0] - b[3] * chefeX, bz = b[1] + b[2] * chefeX; let m = [0, 1e9]; for (let u = -CFG.LAT; u <= CFG.LAT; u += 0.4) { const w = REMAP(u, 0, E.ZS - 3), sy = Math.sin(w[3]), cy = Math.cos(w[3]), dx = bx - w[0], dz = bz - w[2], e = Math.abs(dx * cy - dz * sy); if (e < m[1]) m = [u, e]; } return [m[0] / sl(), m[1]]; }
 const sl = () => lat / (W / 2 - 8);
 export const mapX = px => (px - W / 2) * sl();
 const KZ = () => CFG.DIST_CHEFE * 0.95 / Math.max(60, E.yFix - 20);
@@ -600,19 +607,23 @@ export const altura = h => ALT + h * ALTV_;
 // bomba: some com os ataques que estiverem no ar
 export function bomba(t) { if (E) limpezas.push(t); }
 
+const DESVIO = 0.75, MISSIL = { V: 255, ACEL: 420, VIDA: 3.2, FRENTE: 24 };   // V: velocidade final do míssil no mundo (as naves já andam a ~106: com os 144 de antes ele quase não alcançava o chefão)
 // tiros que o jogo criou no plano (lista2D) -> tiros 3D saindo do avião
 export function atirar(lista, ox, oy, h, meu) {
   if (!E) return;
   const s = sl(), X0 = mapX(ox), Y0 = altura(h);
+  // na curva, o tiro sai apontado pra onde a rua leva o chefão (senão quase tudo batia no prédio da esquina, 26/12/2026);
+  // quem mira pros lados continua sendo o jogador, e prédio no meio do caminho ainda para o tiro
+  let des = 0; if (MAPA && REMAP && MAPA.tipo !== 'trincheira') { const D_ = distChefe(), v = velAtual(), a = MAPA.ponto(s0, 0, 3), b = MAPA.ponto(s0, 0, D_ + v * (D_ - 3) / Math.max(60, CFG.TIRO - v)); let d = Math.atan2(-(b[0] - a[0]), -(b[1] - a[1])) - a[2]; d -= Math.round(d / 6.28318) * 6.28318; des = clamp(d, -DESVIO, DESVIO); }
   for (const b of lista) {
     if (b.tras || b.vy > 0) continue;   // tiro pra trás não tem o que acertar aqui
     const vz = b.tipo === 'm' ? -CFG.TIRO * 0.45 : b.tipo === 'z' ? -CFG.TIRO * 1.15 : -CFG.TIRO;
     // mantém o MESMO desenho da arma de antes da perseguição: o espaço entre as balas (em proporção à nave)
     // e o ângulo do leque (a mesma abertura do tiro no plano, não "achatada" pela escala)
     const ang = b.vx / Math.max(1, Math.abs(b.vy)), afast = NAVE_ / 15;
-    const T3 = { x: X0 + (b.x - ox) * afast, y: Y0 + (b.tipo === 'm' ? 0.6 : 0), z: E.ZS - 3 + (b.y - oy) * 0.3, vx: ang * -vz * (b.tipo === 'm' ? 0.6 : 1), vy: altoChefe() * -vz / distChefe(), vz, tipo: b.tipo, dmg: b.dmg, larg: b.larg || 0, fura: b.fura ? new Set() : null, guia: !!b.guia || b.tipo === 'm', vida: b.vida != null ? b.vida : 1.6, meu };
+    const T3 = { x: X0 + (b.x - ox) * afast, y: Y0 + (b.tipo === 'm' ? 0.6 : 0), z: E.ZS - 3 + (b.y - oy) * 0.3, vx: ang * -vz * (b.tipo === 'm' ? 0.6 : 1), vy: altoChefe() * -vz / distChefe(), vz, tipo: b.tipo, dmg: b.dmg, larg: b.larg || 0, fura: b.fura ? new Set() : null, guia: !!b.guia || b.tipo === 'm', vida: b.tipo === 'm' && MAPA ? MISSIL.VIDA : b.vida != null ? b.vida : 1.6, meu };
     if (MAPA && REMAP) {   // na cidade o tiro vai RETO no mundo (só o teleguiado faz curva): na esquina ele passa e explode nos prédios
-      const w = REMAP(T3.x, T3.y, T3.z), sy = Math.sin(w[3]), cy = Math.cos(w[3]), f = -T3.vz;
+      const w = REMAP(T3.x, T3.y, T3.z), sy = Math.sin(w[3] + des), cy = Math.cos(w[3] + des), f = -T3.vz;
       Object.assign(T3, { mundo: true, wx: w[0], wy: T3.y, wz: w[2], wvx: -sy * f + cy * T3.vx, wvz: -cy * f - sy * T3.vx, sG: s0 + (E.ZS - T3.z) });
     }
     tiros.push(T3);
@@ -684,7 +695,7 @@ export function atualizar(dt, S, cb) {
   }
   // chefão
   const ch = S.chefe;
-  const partes = ch && !ch.morto ? partesChefe(E.tipo, tc, ch.tau, ZS, S.maeAberta) : [];
+  const partes = ch && !ch.morto ? partesChefe(E.tipo, tc, ch.tau, ZS, S.maeAberta) : []; if (partes.length) { chefeX = partes[0].x; chefeY = partes[0].y; }
   const ajud = S.ajudantes.map(a => ({ e: a.e, x: mapX(a.x), z: mapZ(a.y), r: 2.4 }));
   for (let i = tiros.length - 1; i >= 0; i--) {
     const b = tiros[i];
@@ -699,8 +710,9 @@ export function atualizar(dt, S, cb) {
     if (b.mundo) {
       // anda reto no mundo; o teleguiado vira atrás do chefão
       if (b.guia && partes.length && REMAP) {
-        const a = partes[0], w = REMAP(a.x, a.y, a.z), dx = w[0] - b.wx, dz = w[2] - b.wz, l = Math.hypot(dx, dz) || 1, v = Math.hypot(b.wvx, b.wvz);
-        b.wvx += (dx / l * v - b.wvx) * Math.min(1, dt * 4); b.wvz += (dz / l * v - b.wvz) * Math.min(1, dt * 4); b.vy += clamp((a.y - b.wy) * 3 - b.vy, -60, 60) * dt * 3;
+        // segue a rua (mira um ponto logo à frente dela, não através dos prédios) e só no fim vai direto no chefão
+        const a = partes[0], falta = b.z - a.z, zA = Math.max(a.z, b.z - MISSIL.FRENTE), k = clamp(1 - (falta - MISSIL.FRENTE) / 60, 0.15, 1), w = REMAP(b.x + (a.x - b.x) * k, a.y, zA), dx = w[0] - b.wx, dz = w[2] - b.wz, l = Math.hypot(dx, dz) || 1, v = Math.min(MISSIL.V, Math.hypot(b.wvx, b.wvz) + MISSIL.ACEL * dt), g = Math.min(1, dt * 9);
+        b.wvx += (dx / l * v - b.wvx) * g; b.wvz += (dz / l * v - b.wvz) * g; b.vy += clamp((a.y - b.wy) * 3 - b.vy, -60, 60) * dt * 3;
       }
       b.wx += b.wvx * dt; b.wz += b.wvz * dt; b.wy += b.vy * dt;
       // onde ele está no "corredor" (pra conferir acerto no chefão e nos prédios)

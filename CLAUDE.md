@@ -263,4 +263,13 @@
 - `LZ.diamantes` (luzes.js): quem usa qualquer rastro personalizado ganha o jato com losangos de luz na cor do rastro (`DIAM`). Vale na vista de cima, na perseguição (menos no mar), nas cenas de fora do cockpit (`jatos`) e na aba Rastro do hangar.
   O rastro chega no desenho pela ficha da nave (`kit.vis.rastro`, posto no fim de `A.aviao`). Rastro novo = uma linha em `DIAM` também.
 - Cone de vapor (`criarCone`/`porCone`, cabine.js): na tomada `foguete` (a nave dispara pra cima, no fim da saída da perseguição), dura ~0,85 s. Ver: `estudo/cabine.html?tema=1&chefe=tufao&kv={"rastro":"cometa"}`.
-- Interior mapping na cidade: MEDIDO em 26/12 e não aplicado. Custou ~1 a 2,5% do quadro (software, sem placa de vídeo), mas quase não aparece: as janelas da fachada são miúdas e vistas de lado.
+- SALAS atrás do vidro (`public/js/salas.js`, interior mapping): só no que está de LUZ ACESA (pedido do Lucas): vitrines da rua (`VITRINE_F`, malha `M.s`) e andares acesos dos prédios de vidro (`FACHADA_F`, uTipo 1).
+  Técnica do Spider-Man de PS4 (sala já pronta numa figura; o shader só acha o ponto da caixa e lê uma vez). 16 salas desenhadas em `texSalas` (0-7 escritórios, 8-15 lojas), 13 ms uma vez só. Custo dentro do ruído da medição.
+
+## Perseguição: mira, duração e câmera lenta (26/12/2026, pedidos do Lucas)
+
+- Medido com a nave seguindo o chefão: na cidade quase nada acertava (tiro reto batia no prédio da esquina; míssil a 144 atrás de um chefão que foge a 106). Agora o tiro reto sai apontado pra onde a rua leva o chefão
+  (`des`/`DESVIO` em `atirar`), o míssil segue a rua e acelera até 255 (`MISSIL`), e a caixa de acerto da cabeça da Serpente ficou do tamanho do desenho.
+- Duração: `perda(tipo, tema)` no perseguicao.js diz quanto da vida o chefão perde até acabar (Serpente 17%, Nave-Mãe 10%, outros 30%; cidade x0,8). Alvo: menos de 1 minuto com arma fraca. Medidor: `PS.mira()`, `diagCam().chefeX/chefeH`.
+- CÂMERA LENTA no raspão (`LENTO`, `pedirLento`, `somarLento`, `passoLento`, jogo.js): 0,5 s a 32% da velocidade, no máximo uma a cada 2 s (`PAUSA`). O relógio da etapa é de todos, então cada raspão atrasa o relógio de TODO mundo
+  no mesmo tanto: `estado/{uid}.lm = [rodada, quantos]`, e `J.lento` entra na conta do `tempoEtapa`. Qualquer conta nova de tempo da etapa tem que usar `tempoEtapa()`, nunca `agoraMs() - J.inicio`.

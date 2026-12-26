@@ -1,3 +1,4 @@
+import { texSalas, GLSL_SALA } from './salas.js';
 import { texTinta } from './art3d.js';
 // Cidade à noite do estágio de perseguição: ruas tortas (ângulos e larguras variados), esquinas fechadas e
 // ruas laterais. O trajeto segue o meio das ruas; as esquinas tampam a visão (sem névoa, sem desenhar longe).
@@ -240,14 +241,16 @@ vec3 pintura(vec3 b,vec3 n,vec3 V){ vec2 uv=abs(n.y)>.6?vP.xz:(abs(n.x)>abs(n.z)
 vec3 noite(vec3 b,vec3 n){ float y=vP.y-uG; vec3 L=vec3(.50,.58,.74)*(.60+.30*n.y+.34*max(dot(n,normalize(vec3(-.55,.45,.7))),0.)); L+=vec3(1.05,.62,.27)*exp(-max(y,0.)*.115)*(.62+.38*(1.-abs(n.y))); L*=mix(1.,.78,smoothstep(18.,70.,y)); vec3 c=b*L*1.5; vec3 d=uChefe.xyz-vP; float l=length(d); c+=(b*.8+.05)*uChefeCor*max(dot(n,d/l)*.7+.3,0.)*pow(max(1.-l/uChefe.w,0.),2.); return c; }
 vec3 longe(vec3 c){ float d=length(cameraPosition-vP); return mix(c,vec3(.075,.135,.200),.42*(1.-exp(-d*.0052))); }
 `;
-const FACHADA_F = NF + `uniform float uTipo; void main(){ vec3 n=normalize(vN), V=normalize(cameraPosition-vP); vec3 b=pow(vC,vec3(1./2.2)); float esc=uTipo>.5?8.:16.; vec2 q=vU*esc, id=floor(q), f=fract(q), w=fwidth(q)*.8; float s=h21(id+floor(b.r*91.)), s2=h21(id*1.7+3.);
+// vitrine acesa: loja de verdade lá dentro, tingida pela cor da luz, com reflexo do vidro e moldura
+const VITRINE_F = NF + GLSL_SALA + `void main(){ vec3 n=normalize(vN), V=normalize(cameraPosition-vP); vec2 f=vec2(fract(vU.x),vU.y); float id=floor(vU.x); vec2 w=fwidth(vU); vec3 b=pow(vC,vec3(1./2.2)); vec3 c=sala(f,8.+mod(id,8.),vec3(4.4,2.9,4.2),n,V)*mix(vec3(1.12,1.04,.90),b*1.35,.35)*1.42; float fr=pow(1.-max(dot(V,n),0.),3.); c=mix(c,vec3(.16,.27,.34),.05+.26*fr); c+=vec3(.10,.12,.13)*smoothstep(.05,.0,abs(fract(f.x*.8+f.y*.5+.1)-.5)-.06)*.5; vec2 m=smoothstep(vec2(.018,.026)+w,vec2(.018,.026),min(f,1.-f)); float meio=1.-smoothstep(.006,.006+w.x*1.2,abs(f.x-.5)); c=mix(c,vec3(.075,.08,.095),max(max(m.x,m.y),meio)); gl_FragColor=vec4(longe(c),1.); }`;
+const FACHADA_F = NF + GLSL_SALA + `uniform float uTipo; void main(){ vec3 n=normalize(vN), V=normalize(cameraPosition-vP); vec3 b=pow(vC,vec3(1./2.2)); float esc=uTipo>.5?8.:16.; vec2 q=vU*esc, id=floor(q), f=fract(q), w=fwidth(q)*.8; float s=h21(id+floor(b.r*91.)), s2=h21(id*1.7+3.);
  float fino=1.-smoothstep(.25,.75,max(w.x,w.y)); vec3 c;
  if(uTipo<.5){ b=pintura(b*1.08+.012,n,V); vec2 a0=vec2(.24,.20), a1=vec2(.76,.80); vec2 in0=smoothstep(a0-w,a0+w,f)*(1.-smoothstep(a1-w,a1+w,f)); float jan=in0.x*in0.y; vec2 o0=smoothstep(a0-.07-w,a0-.07+w,f)*(1.-smoothstep(a1+.07-w,a1+.07+w,f)); float mold=o0.x*o0.y*(1.-jan);
   float pil=1.-smoothstep(.06-w.x,.06+w.x,min(f.x,1.-f.x)); float peit=(1.-smoothstep(.0,.05+w.y,abs(f.y-.11)))*step(.12,f.x)*step(f.x,.88); b*=1.+pil*.16*fino; vec3 par=noite(b,n); par*=1.-.18*(1.-smoothstep(.80,1.,f.y))*0.; par=mix(par,noite(b*.62,n),mold*fino); par=mix(par,noite(b*1.55+.02,n),peit*fino*.8);
   vec2 g=(f-a0)/(a1-a0); float cx=1.-smoothstep(.035,.035+w.x*2.,abs(g.x-.5)), cy=1.-smoothstep(.030,.030+w.y*2.,abs(g.y-.5)); float cruz=max(cx,cy)*fino;
   bool acesa=s<.24; vec3 vid; if(acesa){ vid=mix(vec3(.93,.64,.27),vec3(1.,.86,.52),smoothstep(.0,.9,g.y+(s2-.5)*.5)); vid*=.80+.30*s2; if(s2>.62) vid*=mix(1.,.72,step(g.y,.0)+step(.58+s2*.2,g.y)); vid=mix(vid,vid*.45,step(.8,s2)*step(abs(g.x-.3),.12)*step(g.y,.45)); } else { vid=mix(vec3(.045,.065,.095),vec3(.13,.18,.24),smoothstep(.2,1.1,g.y+g.x*.35)); vid+=noite(vec3(.06),n)*.3; }
   vid=mix(vid,acesa?vec3(.30,.18,.08):vec3(.055,.06,.075),cruz); c=mix(par,vid,jan); vec3 media=mix(noite(b,n),vec3(.40,.30,.16),.13); c=mix(media,c,mix(.35,1.,fino)); }
- else { float cx=1.-smoothstep(.04,.04+w.x,min(f.x,1.-f.x)), cy=1.-smoothstep(.07,.07+w.y,min(f.y,1.-f.y)); float and=h21(vec2(id.y,floor(b.g*77.))); bool ac=and<.20?s<.8:s<.05; vec3 R=reflect(-V,n); vec3 vid=mix(vec3(.05,.10,.15),vec3(.12,.25,.32),smoothstep(-.1,.7,R.y+(s-.5)*.22))*(.8+.4*s2); if(ac) vid=mix(vec3(.45,.72,.78),vec3(.95,.80,.52),step(.45,s2))*(.55+.35*f.y); c=mix(vid,noite(vec3(.13,.14,.16),n),max(cx,cy)*mix(.4,1.,fino)); }
+ else { float cx=1.-smoothstep(.04,.04+w.x,min(f.x,1.-f.x)), cy=1.-smoothstep(.07,.07+w.y,min(f.y,1.-f.y)); float and=h21(vec2(id.y,floor(b.g*77.))); bool ac=and<.20?s<.8:s<.05; vec3 R=reflect(-V,n); vec3 vid=mix(vec3(.05,.10,.15),vec3(.12,.25,.32),smoothstep(-.1,.7,R.y+(s-.5)*.22))*(.8+.4*s2); if(ac){ float g3=floor(id.x/3.), k=h21(vec2(g3,id.y+floor(b.g*77.))); vec3 sl=sala(vec2((id.x-g3*3.+f.x)/3.,f.y),floor(k*8.),vec3(7.8,3.2,5.6),n,V); float fr=pow(1.-max(dot(V,n),0.),3.); vid=mix(sl*mix(vec3(.88,1.10,1.14),vec3(1.20,1.02,.76),step(.45,k))*(.98+.25*s2),vid,.06+.34*fr); } c=mix(vid,noite(vec3(.13,.14,.16),n),max(cx,cy)*mix(.4,1.,fino)); }
  gl_FragColor=vec4(longe(c),1.); }`;
 const LISO_F = NF + `void main(){ vec3 n=normalize(vN), V=normalize(cameraPosition-vP); vec3 b=pintura(pow(vC,vec3(1./2.2))*1.12+.015,n,V); gl_FragColor=vec4(longe(noite(b,n)),1.); }`;
 const CALCADA_F = NF + `void main(){ vec3 V=normalize(cameraPosition-vP); vec2 g=abs(fract(vU/2.3)-.5), w=fwidth(vU/2.3); float j=max(smoothstep(.485-w.x,.485,g.x),smoothstep(.485-w.y,.485,g.y))*(1.-smoothstep(.2,.6,max(w.x,w.y))); vec3 b=pintura(vec3(.34,.325,.32)*(.86+.28*h21(floor(vU/2.3+.5))),vec3(0.,1.,0.),V); b*=1.-.45*j; gl_FragColor=vec4(longe(noite(b,vec3(0.,1.,0.))*.86),1.); }`;
@@ -281,10 +284,11 @@ export function criar(T, cena, sem, G, minha, novo = false) {
   cena.background = new T.Color(0x060a18);
 
   let U = null, matCalcada = null, matHalo = null;
+  let matVitrine = null;
   if (novo) {
-    U = { uTinta: { value: minha(texTinta(T)) }, uG: { value: G }, uT: { value: 0 }, uChefe: { value: new T.Vector4(0, -999, 0, 1) }, uChefeCor: { value: new T.Vector3() } };
+    U = { uSalas: { value: minha(texSalas(T)) }, uTinta: { value: minha(texTinta(T)) }, uG: { value: G }, uT: { value: 0 }, uChefe: { value: new T.Vector4(0, -999, 0, 1) }, uChefeCor: { value: new T.Vector3() } };
     const sh = (f, ex = {}) => minha(new T.ShaderMaterial({ uniforms: { ...U, ...ex }, vertexShader: NV, fragmentShader: f }));
-    matPredio = sh(FACHADA_F, { uTipo: { value: 0 } }); matVidro = sh(FACHADA_F, { uTipo: { value: 1 } }); matLiso = sh(LISO_F); matCalcada = sh(CALCADA_F);
+    matPredio = sh(FACHADA_F, { uTipo: { value: 0 } }); matVidro = sh(FACHADA_F, { uTipo: { value: 1 } }); matLiso = sh(LISO_F); matCalcada = sh(CALCADA_F); matVitrine = sh(VITRINE_F); matVitrine.side = 2;
     matHalo = minha(new T.MeshBasicMaterial({ map: matPoca.map, vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false, side: 2, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     chao.material = sh(ASFALTO_F.replace('attribute vec3 color', '')); chao.geometry.setAttribute('color', new T.Float32BufferAttribute(new Array(12).fill(1), 3));
     ceu.material.map = minha(ceuNoite(T, sem % 777)); ceu.material.map.repeat.set(2, 1); cena.background = new T.Color(0x16303f); matPoca.opacity = 0.5;
@@ -297,7 +301,7 @@ export function criar(T, cena, sem, G, minha, novo = false) {
   }
   const pedacos = new Map();
   function montarTrecho(k) {
-    const M = { p: Montador(), l: Montador(), z: Montador(), b: Montador(), poca: Montador(), f: Montador(), v: Montador(), c: Montador(), h: Montador() };
+    const M = { p: Montador(), l: Montador(), z: Montador(), b: Montador(), poca: Montador(), f: Montador(), v: Montador(), c: Montador(), h: Montador(), s: Montador() };
     const A = TR.nos[k], B = TR.nos[k + 1], len = Math.hypot(B[0] - A[0], B[1] - A[1]), d = [(B[0] - A[0]) / len, (B[1] - A[1]) / len];
     const meia = TR.meias[k], sA = TR.segS[k] - 160, sB = (TR.segS[k + 1] || TR.n) + 160;
     for (const m of Object.values(M)) m.ref(A[0], A[1], d[0], d[1]);
@@ -345,7 +349,7 @@ export function criar(T, cena, sem, G, minha, novo = false) {
     destrocos(M, k, len, meia);
     const g = new T.Group();
     const por = (m, mat) => { if (!m.vazio()) g.add(new T.Mesh(minha(m.geo(T)), mat)); };
-    por(M.p, matPredio); por(M.v, matVidro); por(M.l, matLiso); por(M.z, matLuz); por(M.b, matBrilho); por(M.poca, matPoca); por(M.f, matFaixa); if (novo) { por(M.c, matCalcada); por(M.h, matHalo); }
+    por(M.p, matPredio); por(M.v, matVidro); por(M.l, matLiso); por(M.z, matLuz); por(M.b, matBrilho); por(M.poca, matPoca); por(M.f, matFaixa); if (novo) { por(M.c, matCalcada); por(M.h, matHalo); por(M.s, matVitrine); }
     cena.add(g); pedacos.set(k, g);
   }
   // prédio com fachada pra rua (s = lado), de u0 a u1 ao longo da rua
@@ -373,7 +377,7 @@ export function criar(T, cena, sem, G, minha, novo = false) {
     if (ri(16) < 0.45) { M.l.caixa(cx - 1.6, cx + 1.6, yt + 1.1, yt + 3.6, cz - 1.6, cz + 1.6, hex('#2a2622')); M.l.prisma(cx, cz, 2.1, yt + 3.6, yt + 7.2, hex('#5a4434')); M.l.prisma(cx, cz, 0.4, yt + 7.2, yt + 8.4, hex('#3a2a20'), 6); }
     else if (ri(17) < 0.4) { M.l.caixa(cx - 0.15, cx + 0.15, yt + 1.1, yt + 12, cz - 0.15, cz + 0.15, hex('#55585e')); M.z.caixa(cx - 0.3, cx + 0.3, yt + 12, yt + 12.6, cz - 0.3, cz + 0.3, hex('#ff2a2a')); }
     const fora = -s, em = (a0, a1, y0, y1, d0, d1, c, mm = M.z) => mm.caixa(a0, a1, y0, y1, Math.min(zr + fora * d0, zr + fora * d1), Math.max(zr + fora * d0, zr + fora * d1), c);
-    for (let q = u0 + 1; q < u1 - 3; q += 5.2) { const c = LOJA[Math.floor(hh(q * 10, k, 3) * LOJA.length)]; if (hh(q, k, 4) < 0.8) em(q, q + 4, yb + 0.3, yb + 2.9, 0.21, 0.26, c.map(x => x * (0.55 + hh(q, k, 5) * 0.4))); }
+    for (let q = u0 + 1; q < u1 - 3; q += 5.2) { const c = LOJA[Math.floor(hh(q * 10, k, 3) * LOJA.length)]; if (hh(q, k, 4) < 0.8 && novo) { const zv = zr + fora * 0.26, a = fora > 0 ? q : q + 4, b = fora > 0 ? q + 4 : q, i = Math.floor(hh(q, k, 6) * 8); M.s.planoUV([[a, yb + 0.3, zv], [b, yb + 0.3, zv], [b, yb + 3.0, zv], [a, yb + 3.0, zv]], [[i + 0.0005, 0], [i + 0.9995, 0], [i + 0.9995, 1], [i + 0.0005, 1]], c, [0, 0, fora]); } else if (hh(q, k, 4) < 0.8) em(q, q + 4, yb + 0.3, yb + 2.9, 0.21, 0.26, c.map(x => x * (0.55 + hh(q, k, 5) * 0.4))); }
     if (ri(18) < 0.55) { const t0 = u0 + 0.5, t1 = Math.min(u1 - 0.5, t0 + 5 + ri(19) * 8); const ct = TOLDOS[Math.floor(ri(20) * TOLDOS.length)]; if (!novo) em(t0, t1, yb + 3.0, yb + 3.5, 0.2, 2.2, ct, M.l); else { const nl = Math.max(3, Math.round((t1 - t0) / 0.9)), P = (a, y, d) => [a, y, zr + fora * d]; for (let e = 0; e < nl; e++) { const a = t0 + (t1 - t0) * e / nl, b = t0 + (t1 - t0) * (e + 1) / nl, k = e % 2 ? ct.map(v => v * 0.55) : ct.map(v => Math.min(1, v * 1.7)), pts = [P(a, yb + 2.7, 2.6), P(b, yb + 2.7, 2.6), P(b, yb + 4.3, 0.15), P(a, yb + 4.3, 0.15)]; M.l.quad(fora > 0 ? pts : [pts[1], pts[0], pts[3], pts[2]], [k, k, k, k]); em(a, b, yb + 2.35, yb + 2.7, 2.55, 2.6, k, M.l); } } }
     if (andares > 7 && ri(21) < 0.35 && u1 - u0 > 9) {
       const e0 = u0 + 1 + ri(22) * (u1 - u0 - 9), e1 = e0 + 7, topo = Math.min(andares - 1, 20);

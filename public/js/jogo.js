@@ -635,7 +635,7 @@ function comecarEtapa(etapa, inicio, clima = J.clima) {
   if (etapa === ETAPAS) J.fin = FN.novo(DUR + FN.CHEGADA);
   J.roteiro = gerarRoteiro(J.semente, etapa, J.ids.length, J.facil, J.clima);
   J.cena = { semente: J.semente + etapa * 101, tema: J.tema, pedacos: new Map(), onPedaco: (k, p) => criarTerrestres(k, p) };
-  J.chao.clear(); J.mortos.clear(); J.itens.clear(); J.balasInim = []; J.crateras = []; J.quedas = []; J.ultPartes = null; J.avaria = 0; J.entrou = 0; J.golpe = null; J.dupla = null; J.apresenta = false; J.raspao = { n: 0, ate: 0, txt: 0, seg: 0, ult: 0 }; J.caiu = J.apanhou = J.bombou = false; J.p.pq = null; J.p.pqId = 0;
+  J.chao.clear(); J.mortos.clear(); J.itens.clear(); J.balasInim = []; J.crateras = []; J.quedas = []; J.ultPartes = null; J.avaria = 0; J.entrou = 0; J.golpe = null; J.dupla = null; J.apresenta = false; J.raspao = { n: 0, ate: 0, txt: 0, seg: 0, ult: 0 }; J.lento = J.lentoAlvo = 0; J.lentoEm = -1e9; J.p.lm = 0; for (const u in J.rem || {}) J.rem[u].lm = 0; J.caiu = J.apanhou = J.bombou = false; J.p.pq = null; J.p.pqId = 0;
   J.climaTipo = J.clima ? CL.climaDaEtapa(J.semente, etapa, J.tema) : null; J.avisouClima = false; J.raioVisto = 0;
   J.chefeMorto = 0; J.alertou = false; J.tUlt = null; J.fade = 1; J.mostrouEtapa = false;
   J.cam = {}; J.p.h = 0; PS.terminar();   // estágio de perseguição: zera a cada etapa
@@ -663,7 +663,14 @@ function criarTerrestres(k, p) {
   });
 }
 const agoraMs = () => (J && J.online ? rede.agora() : Date.now());
-const tempoEtapa = () => (agoraMs() - J.inicio) / 1000;
+const tempoEtapa = () => (agoraMs() - J.inicio - (J.lento || 0)) / 1000;
+// ---------- câmera lenta do raspão na perseguição (pedido do Lucas, 26/12/2026) ----------
+// O relógio da etapa é o mesmo pra todos, então a lentidão também tem que ser: cada raspão atrasa o relógio de TODO mundo no mesmo tanto.
+// J.lentoAlvo = atraso total combinado (soma dos raspões de todos); J.lento vai até lá aos poucos, e é essa subida que se vê como câmera lenta.
+const LENTO = { DUR: 500, K: 0.32, PAUSA: 2000 };   // ms de câmera lenta, velocidade durante ela, e intervalo mínimo entre duas
+function pedirLento() { const p = J.p, ag = performance.now(); if (!camLigada() || cenaNaTela || J.vit || J.lento < J.lentoAlvo || ag - (J.lentoEm || -1e9) < LENTO.PAUSA) return; p.lm = (p.lm || 0) + 1; J.envT = 0; somarLento(); }
+function somarLento() { let n = J.p.lm || 0; for (const uid of J.ids) if (uid !== J.eu && J.rem[uid]) n += J.rem[uid].lm || 0; const a = n * LENTO.DUR * (1 - LENTO.K); if (a > J.lentoAlvo) { J.lentoAlvo = a; J.lentoEm = performance.now(); } }
+function passoLento(dt) { if (!(J.lento < J.lentoAlvo)) return dt; const q = Math.min(J.lentoAlvo - J.lento, dt * 1000 * (1 - LENTO.K)); J.lento += q; return Math.max(0.001, dt - q / 1000); }
 const rolagem = t => t * VEL + (J && J.rolX || 0);   // rolX: o quanto o chão andou durante o treino
 const telaY = (wy, S) => S + H - wy;
 
@@ -1278,7 +1285,7 @@ function passoCamera(t) {
   }
   // fim do estágio (calculado mesmo por quem ficou sem 3D, pra o comandante sempre avisar)
   if (K.tFim == null) {
-    const perdeu = () => { const fc_ = J.facil && J.tema === 0 && ARTE2; return vidaDe(ch) <= K.hp0 - (fc_ ? PS.FACIL.PERDA : PS.CFG.PERDA) * ch.hp; };
+    const perdeu = () => { const fc_ = J.facil && J.tema === 0 && ARTE2; return vidaDe(ch) <= K.hp0 - (fc_ ? PS.FACIL.PERDA : PS.perda(ch.chefe || 'fortaleza', J.tema)) * ch.hp; };
     let fim = null;
     if (morto) fim = t;
     else if (J.online) {
@@ -1497,7 +1504,7 @@ function quadro(agora) {
   // o próximo quadro é pedido ANTES: se algo der erro num quadro, o jogo segue em vez de congelar
   requestAnimationFrame(quadro);
   try {
-    if (J && (fase === 'jogo' || fase === 'fimjogo')) { if (!J.pausa) atualizar(dt); if (CV3.lancando()) desenharConves(agora / 1000); else { if (!cvSome) esconderConves(); desenharJogo(dt); } }
+    if (J && (fase === 'jogo' || fase === 'fimjogo')) { if (!J.pausa) atualizar(passoLento(dt)); if (CV3.lancando()) desenharConves(agora / 1000); else { if (!cvSome) esconderConves(); desenharJogo(dt); } }
     else if (fase !== 'porta') { if (!CV3.falhou()) desenharConves(agora / 1000); }
     if (FPS) contarFps(agora);
   } catch (e) { console.error(e); try { ctx.restore(); ctx.globalAlpha = 1; } catch {} }
@@ -1682,7 +1689,7 @@ function atualizar(dt) {
   };
   moveBalas(J.balas, true);
   moveBalas(J.balasRem, false);
-  if (CC) PS.atualizar(dt, cenaPS(t, performance.now() / 1000), { danificar, som, pontos: n => { p.pts += n; }, acertouMe: () => { if (p.vivo && agoraMs() > p.inv) morrer(); }, vento: ventoDaParede, quase: lado => raspou(lado, p.x + lado * 9, p.y), arco: () => feito('agulha') });
+  if (CC) PS.atualizar(dt, cenaPS(t, performance.now() / 1000), { danificar, som, pontos: n => { p.pts += n; }, acertouMe: () => { if (p.vivo && agoraMs() > p.inv) morrer(); }, vento: ventoDaParede, quase: lado => { raspou(lado, p.x + lado * 9, p.y); pedirLento(); }, arco: () => feito('agulha') });
   passoDrama(t, dt); passoResgate(agora);
 
   // quem morreu (pelo dano somado de todo mundo)
@@ -1731,7 +1738,7 @@ function atualizar(dt) {
     J.envT -= dt; J.danoT -= dt;
     if (J.envT <= 0) {
       J.envT = 0.1;
-      rede.enviarEstado(M.code, { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, v: p.vivo ? 1 : 0, vi: p.vidas, pts: p.pts, a: ARMAS.indexOf(p.arma), n: p.nivel, bo: p.bombaN, k: p.kills, e: J.etapa, es: p.escudo ? 1 : 0, al: agora < p.alaAte ? 1 : 0, fu: agora < p.furiaAte ? 1 : 0, g: agora < p.giroAte ? 1 : 0, gd: p.giroDir, mn: p.giroTipo, ...(p.duN ? { du: p.duN, dc: p.duC } : {}), ...(p.pq ? { pq: RG.naRede(p.pq) } : {}), ...(p.rg ? { rg: p.rg } : {}), ...(CC ? { h: Math.round((p.h || 0) * 100) / 100 } : {}) }).catch(() => {});
+      rede.enviarEstado(M.code, { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, v: p.vivo ? 1 : 0, vi: p.vidas, pts: p.pts, a: ARMAS.indexOf(p.arma), n: p.nivel, bo: p.bombaN, k: p.kills, e: J.etapa, es: p.escudo ? 1 : 0, al: agora < p.alaAte ? 1 : 0, fu: agora < p.furiaAte ? 1 : 0, g: agora < p.giroAte ? 1 : 0, gd: p.giroDir, mn: p.giroTipo, ...(p.duN ? { du: p.duN, dc: p.duC } : {}), ...(p.pq ? { pq: RG.naRede(p.pq) } : {}), ...(p.rg ? { rg: p.rg } : {}), ...(p.lm ? { lm: [M.rodadaVista || 0, p.lm] } : {}), ...(CC ? { h: Math.round((p.h || 0) * 100) / 100 } : {}) }).catch(() => {});
     }
     if (J.danoT <= 0 && Object.keys(J.danoPend).length) { J.danoT = 0.15; rede.enviarDano(M.code, J.danoPend).catch(() => {}); J.danoPend = {}; }
   }
@@ -2523,6 +2530,7 @@ function recebeuPartida(k) {
       if (e.g && !r.g) r.giroIni = performance.now();
       if (e.du && e.du !== r.du) { if (r.du != null || e.du === 1) comecarDupla(uid, e.dc, false); r.du = e.du; } else if (r.du == null) r.du = e.du || 0;
       Object.assign(r, { tx: e.x, ty: e.y, v: e.v, vi: e.vi, pts: e.pts, arma: ARMAS[e.a] || 'laranja', nivel: e.n || 1, bo: e.bo, k: e.k, es: e.es, al: e.al, fu: e.fu, g: e.g, giroDir: e.gd || 1, mn: e.mn || 'giro', th: e.h || 0, e: e.e, pq: RG.daRede(e.pq) });
+      if (e.lm && e.e === J.etapa && e.lm[0] === (M.rodadaVista || 0) && e.lm[1] > (J.rem[uid].lm || 0)) { J.rem[uid].lm = e.lm[1]; somarLento(); }
       if (e.rg && e.rg[0] === J.eu && e.rg[1] === J.p.pqId && !J.p.vivo && !J.vit) { J.p.pqId = 0; resgatado(uid); }
     }
   } else if (k === 'pegos') {
@@ -2859,7 +2867,7 @@ async function iniciar() {
 iniciar();
 
 // pra testes automáticos
-window.__rs = { morrer, feito, get faixa() { return faixa; }, V3, andarBala, CB, get BONUS() { return BONUS; }, esquivar, get HG() { return HG; }, abrirPorta, CP, FN, get FO() { return BONUS; }, contar, comecarEtapa, get COMECO() { return COMECO; }, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, terminar, CV3, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
+window.__rs = { morrer, feito, pedirLento, tempoEtapa, get faixa() { return faixa; }, V3, andarBala, CB, get BONUS() { return BONUS; }, esquivar, get HG() { return HG; }, abrirPorta, CP, FN, get FO() { return BONUS; }, contar, comecarEtapa, get COMECO() { return COMECO; }, matarChefe: () => { const e = J.roteiro.find(x => x.tipo === 'chefe'); J.meuDano[e.id] = e.hp + 1; },  pular: (n, tema) => { comecarEtapa(n, agoraMs() + 300); if (tema != null) { J.tema = tema; J.cena.tema = tema; J.cena.pedacos.clear(); J.chao.clear(); } }, dar: tipo => pegar({ id: 'teste' + Math.random(), tipo, x: J.p.x, y: J.p.y, ph: 0 }), get J() { return J; }, set perfil(p) { PERFIL = { ...PERFIL, ...p }; }, get AV() { return AV; }, M, soltarBomba, pausar, terminar, CV3, get fase() { return fase; }, get cam() { return J && J.cam; }, PS };
 if (RECORTE) {
   setTimeout(() => toast('RECORTE DE TESTE: toque em Decolar · perseguição ' + ['no recife', 'no cânion', 'no fiorde', 'na cidade', 'no vulcão'][RECORTE.tema], 7000), 1500);
   // diagnóstico no canto: versão e se o 3D ligou (se falhar, mostra o motivo)
