@@ -3,6 +3,7 @@
 // -> a nave dispara pra cima, vista de fora -> câmera de GoPro na asa subindo até as nuvens, com o chefão furando as nuvens atrás.
 // O fundo é um desenho só, borrado de propósito (um shader de tela cheia que calcula céu, nuvens, chão e paredes a partir da altitude e da inclinação): leve pro celular.
 // Tudo é conta em cima do tempo da cena; só os penduricalhos e o balanço da cabeça são física de verdade, quadro a quadro.
+import * as LZ from './luzes.js';
 import * as N3 from './nave3d.js';
 import { palco, Malha, cor, mix, mixC, cl, ss, hh, ROCHA, MACIO, GELO } from './art3d.js';
 import { criarMassa, GLSL_CHAO } from './massa3d.js';
@@ -58,7 +59,7 @@ void main(){ vec3 d=normalize(vD); float h=uPos.y, bx=clamp(1.-h/160.,0.,1.); if
 
 // ---------- estado ----------
 let T = null, ren = null, P = null, cena = null, fora = null, cam = null, fundo = null, fundoF = null, U = null, ok = false, pedindo = null, D = null, dados = null, erroC = null;
-let massa = null, chefe = null, recife = null; const clar = [], fios = [];
+let massa = null, chefe = null, recife = null; const clar = [], fios = [], jatos = []; let cone = null;
 let pilotos = [], lixo = [], ap = null, mini = null, naveK = null, tUlt = null, chaveD = '', nQ = 0;
 const minha = o => { lixo.push(o); return o; }, Vv = (...a) => new T.Vector3(...a);
 // o hangar 3D (hangar3d.js) usa o mesmo renderizador, pra não abrir mais uma janela WebGL no celular
@@ -90,7 +91,7 @@ async function montarPiloto(q) {   // q = { look, vis (hangar), kit }
   let bib = null; if (v.mimo && v.mimo !== 'nenhum') { const m = criarBoneco(T, filtrar(dados.mimos, new RegExp('^b_' + v.mimo + '(_c)?$')), P, minha, {}, 1.1), o = new T.Group(); o.add(m.raiz); o.position.set(0.40, 1.12, 1.80); o.rotation.y = -0.25; o.scale.setScalar(0.80); g.add(o); bib = { o, x: 0, z: 0, vx: 0, vz: 0, cab: m.grupos['b_' + v.mimo + '_c'] || null, m }; }
   cena.add(g); return { g, b, c, cx, B, quad, tipo: L.tipo, pend, bib, luz: cor(lz[0]), cab: { x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0 }, q };
 }
-function limpar() { for (const o of lixo) try { o.dispose(); } catch {} lixo = []; pilotos = []; ap = mini = naveK = pedC = massa = chefe = null; D = null; }
+function limpar() { for (const o of lixo) try { o.dispose(); } catch {} lixo = []; pilotos = []; ap = mini = naveK = cone = pedC = massa = chefe = null; D = null; }
 // d = { tema, chao (canvas do mapa) ou null, pilotos: [{look, vis, kit, nome}], sai: true se vai precisar das cenas de fora }
 export async function preparar(d) {
   await iniciar(); if (!ok) return false; const ch = JSON.stringify([d.tema, !!d.seco, d.chefe, d.fora, d.eu, !!d.chao, d.pilotos.map(p => [p.look, p.vis, p.kit && [p.kit.m3d, p.kit.cor, p.kit.vis]])]); if (ch === chaveD && D) return true; limpar(); chaveD = ch;
@@ -101,7 +102,7 @@ export async function preparar(d) {
   const mf = minha(new T.ShaderMaterial({ uniforms: U, vertexShader: FUNDO_V, fragmentShader: FUNDO_F, depthTest: false, depthWrite: false })), pg = minha(new T.PlaneGeometry(2, 2)); fundo = new T.Mesh(pg, mf); fundo.frustumCulled = false; fundo.renderOrder = -10; cena.add(fundo);
   D = { ...d, t }; const L = []; for (const q of d.pilotos) L.push(await montarPiloto(q)); if (chaveD !== ch) return false; pilotos = L;
   if (d.fora) { fora = new T.Scene(); fundoF = fundo.clone(); fundoF.frustumCulled = false; fora.add(fundoF); await montarFora(d, t); }
-  tUlt = null; ren.setSize(64, 128, false); for (const p of pilotos) p.g.visible = true; pintarDentro(pose('fala', 0.5), 0, 0, 64, 128); if (d.fora && naveK) { pintarFuga(0.6, 0, 64, 128); pintarAsa(3.2, 0, 64, 128); clar.length = fios.length = 0; } return true;   // compila os shaders já aqui, pra não engasgar na hora
+  tUlt = null; ren.setSize(64, 128, false); for (const p of pilotos) p.g.visible = true; pintarDentro(pose('fala', 0.5), 0, 0, 64, 128); if (d.fora && naveK) { pintarFuga(0.6, 0, 64, 128); pintarAsa(3.2, 0, 64, 128); clar.length = fios.length = jatos.length = 0; } return true;   // compila os shaders já aqui, pra não engasgar na hora
 }
 
 // ---------- voo: inclinação da nave e altitude em cada instante de cada cena ----------
@@ -216,7 +217,7 @@ function montarAperto(tema, t, pal) {
 let pedC = null, oT = null, cT = null; const por = (m, x, y, z, s, r, g, b, e = 0) => { if (m.count >= m.instanceMatrix.count) return; oT = oT || new T.Object3D(); cT = cT || new T.Color(); oT.position.set(x, y, z); oT.rotation.set(e, e * 1.7, 0); oT.scale.set(s, s, s); oT.updateMatrix(); m.setMatrixAt(m.count, oT.matrix); m.setColorAt(m.count, cT.setRGB(r, g, b)); m.count++; }, fechar = m => { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; };
 function vestirNave(t) { const k = D.pilotos[D.eu || 0].kit || {}; N3.ajustarClone(naveK, { ...(k.vis || {}), cor: k.cor, cor2: k.cor2, tempo: t, piso: D.t.noite ? 0.26 : 0.10 }); naveK.raiz.traverse(o => { if (o.userData.vidro) o.visible = false; }); mini.b.animar(t); }
 function renderFora(w, h, d) { const F = fora.userData; F.sol.position.copy(d).multiplyScalar(60).add(naveK.g.position); F.sol.target.position.copy(naveK.g.position); ren.setViewport(0, 0, w, h); ren.clear(); ren.render(fora, cam); }
-function chamas(t, q0) { const a = Vv(0, 0, 0); if (recife && recife.g.visible) { for (const b of naveK.bocais) { b.getWorldPosition(a); const f = Vv(0, 0, -1).applyQuaternion(q0); clarao(a.x + f.x * 0.3, a.y + f.y * 0.3, a.z + f.z * 0.3, b.scale.x * 1.5, '#7feaff', 0.55); bolhasEm(7, 8 + b.id % 5, t, 2.2, (i, v, r) => [a.x + f.x * v * 9 + (r(1) - 0.5) * v * 1.4, a.y + f.y * v * 9 + (r(2) - 0.5) * v * 1.4 + v * v * 1.5, a.z + f.z * v * 9, (0.05 + r(3) * 0.16) * (0.6 + v), 0.8 * (1 - v)]); } return; } for (const b of naveK.bocais) { b.getWorldPosition(a); const f = Vv(0, 0, -1).applyQuaternion(q0); for (let i = 0; i < 6; i++) { const u = i / 6, s = b.scale.x * (0.42 - u * 0.30) * (0.9 + 0.2 * Math.sin(t * 50 + i)); por(ap.fa, a.x + f.x * u * 2.6, a.y + f.y * u * 2.6, a.z + f.z * u * 2.6, Math.max(0.03, s * 0.8), 1, 0.92 - u * 0.5, 0.65 - u * 0.55); } } }
+function chamas(t, q0) { const a = Vv(0, 0, 0); if (recife && recife.g.visible) { for (const b of naveK.bocais) { b.getWorldPosition(a); const f = Vv(0, 0, -1).applyQuaternion(q0); clarao(a.x + f.x * 0.3, a.y + f.y * 0.3, a.z + f.z * 0.3, b.scale.x * 1.5, '#7feaff', 0.55); bolhasEm(7, 8 + b.id % 5, t, 2.2, (i, v, r) => [a.x + f.x * v * 9 + (r(1) - 0.5) * v * 1.4, a.y + f.y * v * 9 + (r(2) - 0.5) * v * 1.4 + v * v * 1.5, a.z + f.z * v * 9, (0.05 + r(3) * 0.16) * (0.6 + v), 0.8 * (1 - v)]); } return; } const dia = (((D.pilotos[D.eu || 0].kit || {}).vis) || {}).rastro; for (const b of naveK.bocais) { b.getWorldPosition(a); const f = Vv(0, 0, -1).applyQuaternion(q0); if (LZ.temDiamantes(dia)) { const p = q => { const v = q.clone().project(cam); return v.z > 1 ? null : [v.x * 0.5 + 0.5, 0.5 - v.y * 0.5]; }, A_ = p(a), B_ = p(a.clone().addScaledVector(f, 3 + b.scale.x * 7)); if (A_ && B_) jatos.push([A_, B_, b.scale.x * 0.95 / (2 * a.distanceTo(cam.position) * Math.tan(cam.fov * Math.PI / 360)), dia, t]); } for (let i = 0; i < 6; i++) { const u = i / 6, s = b.scale.x * (0.42 - u * 0.30) * (0.9 + 0.2 * Math.sin(t * 50 + i)); por(ap.fa, a.x + f.x * u * 2.6, a.y + f.y * u * 2.6, a.z + f.z * u * 2.6, Math.max(0.03, s * 0.8), 1, 0.92 - u * 0.5, 0.65 - u * 0.55); } } }
 // debaixo d'água nada solta fogo: bolhas (anéis claros em 2D) no lugar das faíscas, e nuvem de areia
 function bolhasEm(n, sem, t, vel, f) { for (let i = 0; i < n; i++) { const v = (t * vel + hh(i, sem)) % 1, c = Math.floor(t * vel + hh(i, sem)), q = f(i, v, k => hh(i * 7 + k, c, sem)); if (q) clarao(q[0], q[1], q[2], q[3], '#d8fbff', q[4], 1); } }
 function raspaMar(t, u, x, y, z) {
@@ -262,6 +263,7 @@ function pintarClaroes(ctx, W, H) {
   for (const [L, c, add] of fios) { ctx.globalCompositeOperation = add ? 'lighter' : 'source-over'; ctx.strokeStyle = c; for (let i = 1; i < L.length; i++) { const a = L[i - 1], b = L[i]; if (!a || !b) continue; ctx.globalAlpha = ga * b[3]; ctx.lineWidth = Math.max(0.3, b[2] * H); ctx.beginPath(); ctx.moveTo(a[0] * W, a[1] * H); ctx.lineTo(b[0] * W, b[1] * H); ctx.stroke(); } }
   ctx.globalCompositeOperation = 'lighter';
   for (const [x, y, r0, c, a, anel] of clar) { const r = Math.max(1, r0 * H); ctx.globalAlpha = ga * Math.min(1, a); if (anel) { ctx.strokeStyle = c; ctx.lineWidth = Math.max(0.6, r * 0.07); ctx.beginPath(); ctx.ellipse(x * W, y * H, r, r * anel, 0, 0, 7); ctx.stroke(); } else { const g = ctx.createRadialGradient(x * W, y * H, 0, x * W, y * H, r); g.addColorStop(0, '#ffffff'); g.addColorStop(0.22, c); g.addColorStop(1, c + '00'); ctx.fillStyle = g; ctx.fillRect(x * W - r, y * H - r, r * 2, r * 2); } }
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = ga; for (const [a, b, l, tipo, t] of jatos) LZ.diamantes(ctx, [a[0] * W, a[1] * H], [b[0] * W, b[1] * H], Math.max(1, l * H), tipo, t);
   ctx.restore();
 }
 function luzFora(t, alvo, par = 0.12, q0 = new T.Quaternion(), ps = { alt: 200, nev: 0, par }) { const d = iluminar(ps, q0, t, D.t, pF.U, 'fora'), F = fora.userData; F.sol.intensity = F.sF * 0.9; F.hemi.intensity = F.hF; pF.sol.target.position.set(...alvo); pF.sol.position.copy(d).multiplyScalar(70).add(pF.sol.target.position); return d; }
@@ -301,6 +303,18 @@ function respingo(u, t) {
   for (let i = 0; i < 3; i++) clarao(X, NIVEL, Z, 5 + (e + 0.05) * (46 - i * 13), '#eafcff', (0.60 - e * 0.55) * (1 - i * 0.25), 0.22); clarao(X, NIVEL + 6, Z, 11, '#dffaff', 0.55 - e * 1.6);
   for (let i = 0; i < 160; i++) { const a = hh(i, 61) * 6.283, alto = i < 85, v = alto ? 5 + hh(i, 62) * 10 : 13 + hh(i, 62) * 13, vy = alto ? 34 + hh(i, 63) * 52 : 15 + hh(i, 63) * 22, y = NIVEL + vy * e - 34 * e * e; if (y < NIVEL - 0.5) continue; const s = (0.16 + hh(i, 64) ** 3 * 1.05) * (1 - e * 0.45), b = 0.72 + 0.28 * hh(i, 65); por(ap.fa, X + Math.cos(a) * v * e, y, Z + Math.sin(a) * v * e + vy * e * 0.12, Math.max(0.05, s), b * 0.93, b * 0.99, 1, i + t * 4); }
 }
+// cone de vapor (pedido do Lucas, 26/12/2026): perto da velocidade do som o ar em volta da nave condensa num instante, num leque de névoa
+// que nasce no meio da fuselagem, abre até passar das asas e acaba de repente atrás. k = 0..1 (some), ab = quanto abriu
+const CONE_V = 'attribute vec2 aS; varying vec2 vS; varying vec3 vN,vV; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); vS=aS; vN=normalize(normalMatrix*normal); vV=normalize(-p.xyz); gl_Position=projectionMatrix*p; }';
+const CONE_F = `uniform float uK,uT,uD; uniform vec3 uC; varying vec2 vS; varying vec3 vN,vV; float h(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5); } float r2(vec2 p,float m){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); float x1=mod(i.x+1.,m); return mix(mix(h(vec2(mod(i.x,m),i.y)),h(vec2(x1,i.y)),f.x),mix(h(vec2(mod(i.x,m),i.y+1.)),h(vec2(x1,i.y+1.)),f.x),f.y); }
+ void main(){ float a=vS.x, s=vS.y, risca=r2(vec2(a*44.,s*1.6-uT*5.),44.)*.55+r2(vec2(a*110.,s*3.-uT*9.),110.)*.45, nuv=r2(vec2(a*12.,s*3.5-uT*4.),12.); float beira=.80+.13*r2(vec2(a*26.,uT*7.),26.)+.07*r2(vec2(a*90.,uT*12.),90.); float d=smoothstep(.02,.42,s)*(1.-smoothstep(beira-.16,beira,s)); d*=.55+.50*smoothstep(.25,.85,risca)+.75*nuv*nuv; d*=mix(.55,1.25,smoothstep(.55,.92,s)); float f=1.-abs(dot(normalize(vN),normalize(vV))); d*=.72+.75*f*f; gl_FragColor=vec4(uC*(.86+.22*risca),clamp(d*uD*uK,0.,.92)); }`;
+function criarCone() {
+  const g = new T.Group(), NA = 72, NS = 22, U_ = { uK: { value: 0 }, uT: { value: 0 }, uC: { value: new T.Color(1, 1, 1) } };
+  for (const [R, z0, z1, exp, dens] of [[7.0, 1.9, -2.5, 0.62, 0.95], [5.0, 0.4, -2.2, 0.70, 0.60]]) { const pos = [], as = [], ix = []; for (let i = 0; i <= NA; i++) for (let j = 0; j <= NS; j++) { const a = i / NA * 6.28318, s = j / NS, r = 0.5 + (R - 0.5) * s ** exp; pos.push(Math.cos(a) * r, Math.sin(a) * r * 0.86, mix(z0, z1, s ** 1.5)); as.push(i / NA, s); if (i < NA && j < NS) { const q = i * (NS + 1) + j; ix.push(q, q + NS + 1, q + 1, q + 1, q + NS + 1, q + NS + 2); } }
+    const G_ = minha(new T.BufferGeometry()); G_.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); G_.setAttribute('aS', new T.Float32BufferAttribute(as, 2)); G_.setIndex(ix); G_.computeVertexNormals(); const m = new T.Mesh(G_, minha(new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { ...U_, uD: { value: dens } }, vertexShader: CONE_V, fragmentShader: CONE_F }))); m.frustumCulled = false; m.renderOrder = 20; g.add(m); }
+  g.visible = false; g.userData.U = U_; return g;
+}
+function porCone(k, ab, t) { if (!cone) { cone = criarCone(); naveK.g.add(cone); } cone.visible = k > 0.01; if (!cone.visible) return; const L = (naveK.meia || 4) / 4.4, U_ = cone.userData.U; cone.scale.set(L * ab, L * ab, 0.75 + 0.25 * ab); U_.uK.value = k; U_.uT.value = t; if (D.t.noite) U_.uC.value.setRGB(0.66, 0.74, 0.92); else U_.uC.value.setRGB(0.97, 0.98, 1); }
 function pintarFoguete(u, t, w, h) {
   const g = naveK.g, [x, y, z, ang] = viaFoguete(u), rola = -0.35 * ss(0.2, 0.6, u) + 6.283 * ss(0.55, 1.45, u); g.position.set(x, y, z); g.quaternion.setFromEuler(new T.Euler(-ang, 0.10, 0, 'YXZ')).multiply(new T.Quaternion().setFromAxisAngle(Vv(0, 0, 1), rola)); ap.g.visible = true;
   const perto = Math.exp(-(((u - 0.62) / 0.20) ** 2)), j = tremor(t, 0.05 + 0.55 * perto, 6); cam.aspect = w / h; cam.near = 0.3; cam.far = 1500; cam.up.set(0, 1, 0); cam.fov = mix(58, 70, perto); if (eMar()) { if (tSai == null) respingo(-9, t); const e = ss(0.12, 0.75, u - tSai); cam.position.set(17 + j[0], NIVEL + 7 + j[1], -26 + 4 * u); cam.lookAt(x, mix(NIVEL + 9, y + 2, e), mix(viaFoguete(tSai)[2], z, e)); } else { cam.position.set(12 + j[0], 41 + j[1], -40 + 4 * u); cam.lookAt(x, y + 2, z); } cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -309,6 +323,7 @@ function pintarFoguete(u, t, w, h) {
   if (g.visible) clarao(x + tr.x * 5, y + tr.y * 5, z + tr.z * 5, 5 + 1.5 * Math.sin(t * 60), '#ff9a3c', D.t.noite ? 0.55 : 0.32);
   // dois fios de vapor saindo das pontas das asas, e o jato no meio
   const F = [[], [], []]; for (let i = 0; i < 48; i++) { const a = u - 0.012 - i * 0.012; if (a < 0.10) break; const [px, py, pz, an] = viaFoguete(a), v = i / 48; if (M_ && py < NIVEL + 1) break; const ro = -0.35 * ss(0.2, 0.6, a) + 6.283 * ss(0.55, 1.45, a), e = Vv(1, 0, 0).applyAxisAngle(Vv(0, 0, 1), ro).applyAxisAngle(Vv(1, 0, 0), -an), at = Vv(0, 0, -1).applyAxisAngle(Vv(1, 0, 0), -an); for (const s of [-1, 1]) F[s < 0 ? 0 : 1].push([px + e.x * s * 4.4, py + e.y * s * 4.4, pz + e.z * s * 4.4, 0.22 + v * 0.9, 0.75 * (1 - v)]); F[2].push([px + at.x * 5, py + at.y * 5, pz + at.z * 5, 1.0 * (1 - v) ** 2 + 0.1, (D.t.noite ? 0.80 : 0.5) * (1 - v) ** 2]); }
+  { const i = M_ ? tSai + 0.10 : 0.34, v = u - i; porCone(ss(0, 0.14, v) * (1 - ss(0.62, 0.86, v)) * (0.90 + 0.10 * Math.sin(t * 83)), 0.35 + 0.65 * ss(0, 0.30, v) + 0.35 * ss(0.60, 0.86, v), t); }
   fio(F[0], '#e8ecf8'); fio(F[1], '#e8ecf8'); fio(F[2], '#ff8a2c', true);
   fechar(ap.fa); fechar(ap.po); renderFora(w, h, d); g.visible = true;
 }
@@ -363,7 +378,7 @@ export const trecho = (tipo, a) => { if (tipo === 'golpe') return ['golpe', a]; 
 export function desenhar(ctx, tipo, a, tempo, W, H, nit, alpha = 1) {
   if (!pronta() || !pilotos.length) return false; const w = Math.round(W * nit), h = Math.round(H * nit); if (ren.domElement.width !== w || ren.domElement.height !== h) ren.setSize(w, h, false);
   const dt = tUlt == null ? 0.016 : cl(tempo - tUlt, 0, 0.1); tUlt = tempo; nQ++; const [modo, u] = trecho(tipo, a);
-  clar.length = fios.length = 0; const deFora = { fuga: pintarFuga, aperto: pintarAperto, foguete: pintarFoguete, subida: pintarAsa, golpe: pintarGolpe }[modo];
+  if (cone) cone.visible = false; clar.length = fios.length = jatos.length = 0; const deFora = { fuga: pintarFuga, aperto: pintarAperto, foguete: pintarFoguete, subida: pintarAsa, golpe: pintarGolpe }[modo];
   if (deFora && naveK) deFora(u, tempo, w, h);
   else { const f = fala(tipo, a), n = pilotos.length; pilotos.forEach((p, i) => { const ui = Math.max(0, u - i * 0.10), ps = pose(modo, ui), G = forca(modo, ui); if (i === 0) zAc += ps.vel * dt * Math.cos(ps.cai); fisica(p, G, dt, ps.tr, tempo, i); aplicar(p, tempo, u, f && f.i === i, modo === 'alivio' ? Math.exp(-u * 0.9) : modo === 'mergulho' ? ss(0.3, 1, u) * (1 - ss(2.2, 2.7, u)) : 0, i); const y0 = Math.round(h * (n - 1 - i) / n), y1 = Math.round(h * (n - i) / n); pintarDentro(ps, tempo, i, w, y1 - y0, 0, y0); }); }
   ctx.save(); ctx.globalAlpha *= alpha; ctx.imageSmoothingEnabled = true; ctx.drawImage(ren.domElement, 0, 0, W, H); pintarClaroes(ctx, W, H); ctx.restore(); return true;

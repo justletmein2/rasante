@@ -827,8 +827,11 @@ export function aviao(modelo, cor, vis) {
     const img = suavizar(decorar(base, C, v));
     cacheAv.set(k, { img, flash: pintar(img, '#ffffff'), sombra: pintar(img, '#000000'), pad: PAD, cab: M.cab + PAD, vidro: M.vidro, helice: !!M.helice, semFogo: !!M.semFogo, fogoGrande: !!M.fogoGrande, rotores: M.rotores, raio: !!M.raio, cor: C.o, m3d: M.m3d, tam3d: M.tam3d || 1, cor2: C.y, vis: { pintura: v.pintura, emblema: v.emblema, peca: v.peca } });
   }
-  return cacheAv.get(k);
+  const r = v.rastro || 'nenhum', kr = k + '|' + r;   // o rastro não muda o desenho da nave, só o jato (diamantes de choque): a mesma arte, com a ficha certa
+  if (!cacheRas.has(kr)) { const b = cacheAv.get(k); cacheRas.set(kr, { ...b, vis: { ...(b.vis || {}), rastro: r } }); }
+  return cacheRas.get(kr);
 }
+const cacheRas = new Map();
 const EMBLEMAS = {
   asas: [['w.w', 'www', '.w.'], { w: '#ffd35c' }], caveira: [['www', 'k.k', '.w.'], { w: '#f6f1e4', k: '#14161c' }],
   estrela: [['.w.', 'www', '.w.'], { w: '#fff08a' }],

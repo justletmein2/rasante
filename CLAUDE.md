@@ -257,3 +257,10 @@
   Medalha nova = uma linha em `MEDALHAS` + o item com o visual + um `feito(...)`. Quem já tinha itens de chefão ganha as medalhas correspondentes (`normalizar`).
 - Salto quântico (`m_salto`): saiu da loja, é prêmio de completar o jogo (medalha Herói da Terra, pedido do Lucas). Quem já tinha comprado continua com ele (`compradoVale`).
 - Testes: `__rs.morrer()` e `__rs.feito('porumfio', 10)`.
+
+## Diamantes de choque e cone de vapor (26/12/2026, pedidos do Lucas)
+
+- `LZ.diamantes` (luzes.js): quem usa qualquer rastro personalizado ganha o jato com losangos de luz na cor do rastro (`DIAM`). Vale na vista de cima, na perseguição (menos no mar), nas cenas de fora do cockpit (`jatos`) e na aba Rastro do hangar.
+  O rastro chega no desenho pela ficha da nave (`kit.vis.rastro`, posto no fim de `A.aviao`). Rastro novo = uma linha em `DIAM` também.
+- Cone de vapor (`criarCone`/`porCone`, cabine.js): na tomada `foguete` (a nave dispara pra cima, no fim da saída da perseguição), dura ~0,85 s. Ver: `estudo/cabine.html?tema=1&chefe=tufao&kv={"rastro":"cometa"}`.
+- Interior mapping na cidade: MEDIDO em 26/12 e não aplicado. Custou ~1 a 2,5% do quadro (software, sem placa de vídeo), mas quase não aparece: as janelas da fachada são miúdas e vistas de lado.

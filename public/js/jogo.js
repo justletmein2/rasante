@@ -2100,6 +2100,7 @@ function desenharJato(uid, x, y, tempo, eu) {
   const k = kitDe(uid);
   if (k.m3d && N3.pronto(k.m3d)) {
     const r = ROT || {};
+    if (!k.semFogo && LZ.temDiamantes((k.vis || {}).rastro)) LZ.diamantes(ctx, [x, y + (r.dy || 0) + 8], [x, y + (r.dy || 0) + 27], 1.7, k.vis.rastro, tempo);
     N3.desenhar(ctx, k.m3d, x, y + (r.dy || 0), 21.6 * (r.esc || 1) * (k.tam3d || 1), { cor: k.cor, cor2: k.cor2, ...k.vis, roll: r.roll || 0, pitch: r.pitch || 0, tempo, fy: FY });
     if (eu && J && J.ids.length > 1) { ctx.fillStyle = k.cor; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 9, 3, 1); }
     return;

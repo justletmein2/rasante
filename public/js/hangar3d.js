@@ -1,5 +1,6 @@
 // Hangar do porta-aviões em 3D: a nave flutuando na plataforma, o piloto do lado e a porta aberta pro pôr do sol.
 // Usa o renderizador do cockpit (cabine.js) e os mesmos bonecos e naves do jogo. A câmera muda conforme a aba; arrastar gira a nave, tocar no piloto faz ele reagir.
+import * as LZ from './luzes.js';
 import * as N3 from './nave3d.js';
 import * as CB from './cabine.js';
 import { palco, Malha, cor, mix, cl, ss, hh, MACIO } from './art3d.js';
@@ -116,6 +117,10 @@ function rastro(ctx, tipo, W, H, t, dt) {   // desenhado em 2D por cima, saindo 
   for (let i = fumos.length - 1; i >= 0; i--) { const f = fumos[i]; f.a += dt / f.m; if (f.a >= 1) { fumos.splice(i, 1); continue; } f.p.addScaledVector(f.v, dt); const pr = proj(f.p), k = H / 340, x = pr[0] + (f.s == null ? 0 : (f.s ? 1 : -1) * Math.sin(f.a * 9 - t * 5) * 13 * k), y = pr[1], r = f.r * k * (tipo === 'fumaca' ? 5 + f.a * 13 : tipo === 'faiscas' ? 2.6 * (1 - f.a) + .5 : tipo === 'coracoes' ? 6.5 : tipo === 'cometa' ? 7.5 * (1 - f.a) + .6 : tipo === 'fita' ? 3.6 : 6 + f.a * 4); ctx.globalAlpha = (1 - f.a) * (tipo === 'fumaca' ? .42 : .95); ctx.fillStyle = f.c; if (tipo === 'coracoes') N3.desenharEmblema(ctx, 'coracao', x, y, r); else { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); } }
   ctx.globalAlpha = 1;
 }
+function jato(ctx, tipo, W, H, t) {   // o jato com os diamantes de choque, na cor do rastro
+  if (!LZ.temDiamantes(tipo)) return; const v = V(0, 0, 0), pr = p => { v.copy(p).project(cam); return [(v.x * .5 + .5) * W, (.5 - v.y * .5) * H]; }, tras = V(0, 0, 1).transformDirection(nave.e.matrixWorld), s = V(0, 0, 0);
+  for (const b of nave.K.bocais || []) { const p = b.getWorldPosition(V(0, 0, 0)); b.getWorldScale(s); const a = pr(p), c = pr(p.clone().addScaledVector(tras, 1.5 + s.x * 3.4)), l = Math.abs(pr(p.clone().add(V(0, s.x * .8, 0)))[1] - a[1]); LZ.diamantes(ctx, a, c, Math.max(1, l), tipo, t); }
+}
 // aba = qual câmera usar; o = { manobra, rastro, folga: pedaço de baixo coberto pela interface (0..1) }
 export function desenhar(ctx, w, h, t, aba, o = {}) {
   if (!pronta()) return false; const dt = tUlt == null ? .016 : cl(t - tUlt, 0, .1); tUlt = t;
@@ -132,6 +137,6 @@ export function desenhar(ctx, w, h, t, aba, o = {}) {
   prato.material.opacity = .65 + .3 * Math.sin(t * 2.4); P.U.uT.value = t; for (const q of [eu, ...amigos]) if (q.b.contorno) { q.b.contorno.uniforms.uTela.value.set(w, h); q.b.contorno.uniforms.uPx.value = Math.max(1, h / 340 * 1.1); }
   ren.setViewport(0, 0, w, h); ren.setClearColor(0x15142a, 1); ren.clear(); ren.render(cena, cam); ctx.imageSmoothingEnabled = true; ctx.drawImage(ren.domElement, 0, 0, w, h);
   const c1 = V(eu.g.position.x, 1.6, eu.g.position.z).project(cam), c2 = V(eu.g.position.x, 3.1, eu.g.position.z).project(cam); telaEu = [c1.x * .5 + .5, .5 - c1.y * .5, Math.abs(c2.y - c1.y) * .5];
-  if (nave && aba === 'rastro') { nave.g.updateMatrixWorld(true); rastro(ctx, o.rastro, w, h, t, dt); } else fumos = [];
+  if (nave && aba === 'rastro') { nave.g.updateMatrixWorld(true); rastro(ctx, o.rastro, w, h, t, dt); jato(ctx, o.rastro, w, h, t); } else fumos = [];
   return true;
 }

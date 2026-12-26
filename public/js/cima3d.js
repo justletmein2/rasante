@@ -337,7 +337,7 @@ export function desenhar(ctx, E, alpha = 1) {
   ctx.save(); ctx.globalAlpha *= alpha; ctx.imageSmoothingEnabled = true; ctx.drawImage(ren.domElement, 0, 0, W, H);
   // chamas dos motores das naves do time
   const v = tmp.v, tela = (o, x, y, z) => { v.set(x, y, z); o.localToWorld(v); return C.proj(v.x + W / 2, v.z - Zc, v.y); };
-  for (const [n] of vistas) { n.K.raiz.updateMatrixWorld(true); for (const b of n.K.bocais) { const w = b.getWorldPosition(new T.Vector3()); n.K.raiz.worldToLocal(w); const r = b.scale.x, a = tela(n.K.raiz, w.x, w.y, w.z), e = tela(n.K.raiz, w.x, w.y, w.z + n.larg * (0.26 + r * 0.7) * (1 + 0.12 * Math.sin(t * 41 + b.id))); LZ.chama(ctx, a, e, Math.max(0.7, r * 1.9)); } }
+  for (const [n, nv] of vistas) { const dia = ((nv.kit || {}).vis || {}).rastro; n.K.raiz.updateMatrixWorld(true); for (const b of n.K.bocais) { const w = b.getWorldPosition(new T.Vector3()); n.K.raiz.worldToLocal(w); const r = b.scale.x, a = tela(n.K.raiz, w.x, w.y, w.z), e = tela(n.K.raiz, w.x, w.y, w.z + n.larg * (0.26 + r * 0.7) * (1 + 0.12 * Math.sin(t * 41 + b.id))); LZ.chama(ctx, a, e, Math.max(0.7, r * 1.9)); if (LZ.temDiamantes(dia)) LZ.diamantes(ctx, a, [a[0] + (e[0] - a[0]) * 1.9, a[1] + (e[1] - a[1]) * 1.9], Math.max(0.8, r * 2.3), dia, t); } }
   ctx.restore(); return true;
 }
 let cimaV = null; const CIMAv = () => cimaV || (cimaV = new T.Vector3(0, 1, 0));
