@@ -31,6 +31,11 @@ export function linhaDoChao(sy) {
   const hg = hp + CAM.ALT, tt = hg / -dz, Yf = tt * (sa * F + ca * ys);
   return [yRef - (Yf - Y0), tt * W];
 }
+// ponto da tela -> ponto do plano de voo que aparece ali (o contrário do proj; é o que põe a nave debaixo do mouse)
+export function planoDeVoo(sx, sy) {
+  const ys = H / 2 - sy, tt = hp / Math.max(ca * F - sa * ys, F * 0.05);
+  return [W / 2 + (sx - W / 2) * tt, yRef - (tt * (sa * F + ca * ys) - Y0)];
+}
 // coisas "deitadas" (vistas de cima) ficam um pouco achatadas com o ângulo
 export const achata = () => ca * 0.55 + 0.45;
 // névoa da distância (0 perto, até ~0,6 bem longe)

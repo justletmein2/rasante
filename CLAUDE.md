@@ -281,3 +281,8 @@
   Vida da Fortaleza na etapa 1: ~499 (era 466; +7% a pedido do Lucas, 26/12). Perseguição do recife: 35% da vida (`FACIL.PERDA`), ~10 a 18 s de voo com qualquer arma. Luta inteira: ~36 s (arma no máximo com fúria) a ~60 s (arma inicial).
 - SAÍDA DEBAIXO D'ÁGUA travava (26/12/2026): desenhava 3,6 milhões de triângulos por quadro. Agora `ver(cam)` (`cenaDeSaida`, recife3d.js) só manda o que a câmera vê, com coral leve de longe (~180 a 265 mil).
   As leituras da textura `uTinta` nas rochas são o que mais pesa no sombreado do recife (vale na perseguição também): não somar leituras à toa. As cenas do cockpit agora usam a mesma redução de nitidez da perseguição (`PS.qualidade()`).
+
+## Mouse no PC (27/12/2026, pedido do Lucas)
+
+- A nave segue o cursor sem segurar botão; esquerdo esquiva, direito bomba (`RATO`, `alvoDoRato`, jogo.js; `C.planoDeVoo` = contrário do `proj`). Vento/buraco negro/esquiva viram uma diferença nave-cursor que some só
+  conforme o mouse anda: mouse parado não pode anular empurrão. Na perseguição a posição do cursor na caixa vira lado + altura (`p.h`). Toque e teclado seguem como antes.

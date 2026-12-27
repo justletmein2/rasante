@@ -1193,7 +1193,7 @@ function passoCorrida(t) {
   if (!K.on && F.ok && PS.pronto() && u < dur - 2) { K.on = true; K.k = 1; K.tIni = F.ini; K.tFim = F.ini + TR.ENTRA + TR.FASES[F.fase].corre; K.yFix = H - 74; J.balasInim = []; J.balas = []; J.balasRem = []; p.y = K.yFix; p.h = 0; if (J.toques) { J.toques.alvoX = J.toques.alvoY = null; J.toques.py = K.yFix; } PS.comecar({ tIni: F.ini, yFix: K.yFix }); J.clarao = 1; }
   if (K.on && PS.falhou()) { K.on = false; F.ok = false; }
   const uc = u - TR.ENTRA - TR.FASES[F.fase].corre; K.cine = K.on && (u < TR.ENTRA || uc > 0); K.uc = uc;
-  if (K.on && u > TR.ENTRA && K.banF !== F.fase) { K.banF = F.fase; banner(`GERADOR ${F.fase + 1} DE 3`, 'arraste pros lados e pra cima/baixo', 2200); }
+  if (K.on && u > TR.ENTRA && K.banF !== F.fase) { K.banF = F.fase; banner(`GERADOR ${F.fase + 1} DE 3`, TOQUE ? 'arraste pros lados e pra cima/baixo' : 'mexa pros lados e pra cima/baixo', 2200); }
   if (uc > 0.45 && F.tiroF !== F.fase) { F.tiroF = F.fase; som('giro'); } if (uc > 1.7 && F.boomF !== F.fase) { F.boomF = F.fase; sn('explosao', 1); J.tremer = 0.8; }
   if (K.on && somLigado) SN.ronco(audio(), 0.34, 0.95 + 0.16 * F.fase + (uc > 3.3 ? 0.3 : 0), 4200, kitDe(J.eu).m3d);
   return K.on;
@@ -1311,7 +1311,7 @@ function passoCamera(t) {
     } else if (perdeu()) fim = t;
     if (fim != null) { K.tFim = Math.max(fim, tIni); K.curta = morto || vidaDe(ch) <= 0; }
   }
-  if (K.on && !K.avisou && K.tFim == null && t > tIni + PS.tempos().entra) { K.avisou = true; if (!(J.facil && J.tema === 0)) banner('PERSEGUIÇÃO!', 'arraste pros lados e pra cima/baixo', 2200); }
+  if (K.on && !K.avisou && K.tFim == null && t > tIni + PS.tempos().entra) { K.avisou = true; if (!(J.facil && J.tema === 0)) banner('PERSEGUIÇÃO!', TOQUE ? 'arraste pros lados e pra cima/baixo' : 'mexa pros lados e pra cima/baixo', 2200); }
   K.k = PS.janela(t, K.tIni, K.tFim, K.curta);
   const acabou = K.tFim != null && t >= K.tFim + (K.curta ? PS.CURTA : PS.tempos().sai);
   if (acabou || (K.on && PS.falhou())) {   // câmera de volta (ou o 3D caiu no meio): segue a luta normal
@@ -2344,6 +2344,7 @@ function sairDaPartida() {
 // =====================================================================
 const caixa = $('caixa');
 caixa.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') return;   // o mouse tem o jeito dele, logo abaixo
   if (!J || fase !== 'jogo' || e.target.closest('button')) return;
   audio();
   const r = caixa.getBoundingClientRect(), k = W / r.width;
@@ -2364,12 +2365,43 @@ caixa.addEventListener('pointermove', e => {
   if (J.p.y !== ny) T.py = J.p.y - (e.clientY - T.fy) * T.k * s;
 });
 ['pointerup', 'pointercancel'].forEach(ev => caixa.addEventListener(ev, e => { if (J && J.toques && J.toques.id === e.pointerId) J.toques = null; }));
+// ---------- mouse (27/12/2026, pedido do Lucas: sem precisar segurar botão) ----------
+// A nave vai pra onde o cursor está. O que empurra a nave (vento, buraco negro, esquiva) vira uma diferença entre ela e o cursor,
+// que só some conforme o mouse anda: com o mouse parado o empurrão vale igual ao do dedo.
+const RATO = { on: false, x: null, y: null };
+const jogandoAgora = () => !!J && fase === 'jogo' && !J.pausa;
+function alvoDoRato(cx, cy, cam) {
+  const r = caixa.getBoundingClientRect(), u = (cx - r.left) / r.width, v = (cy - r.top) / r.height;
+  if (cam) return [clamp(W / 2 + (u - 0.5) * W * 1.15, 8, W - 8), clamp((0.5 - v) * 2.8, -1, 1)];   // perseguição: lado e altura
+  const [x, y] = C.planoDeVoo(clamp(u, 0, 1) * W, clamp(v, 0, 1) * H); return [clamp(x, 8, W - 8), clamp(y, 14, H - 12)];
+}
+addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') RATO.on = false; }, true);
+addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  const ax = RATO.x, ay = RATO.y, d = ax == null ? 0 : Math.hypot(e.clientX - ax, e.clientY - ay); RATO.on = true; RATO.x = e.clientX; RATO.y = e.clientY;
+  caixa.style.cursor = jogandoAgora() ? 'none' : '';
+  if (!d || !jogandoAgora() || !J.p.vivo || (J.vit && J.vit.sai)) return;
+  const p = J.p, cam = camLigada(), A0 = alvoDoRato(ax, ay, cam), A1 = alvoDoRato(e.clientX, e.clientY, cam);
+  const resto = Math.max(0, 1 - d / caixa.getBoundingClientRect().height * 9), v0 = cam ? p.h || 0 : p.y;
+  const nx = clamp(A1[0] + (p.x - A0[0]) * resto, 8, W - 8), nv = cam ? clamp(A1[1] + (v0 - A0[1]) * resto, -1, 1) : clamp(A1[1] + (v0 - A0[1]) * resto, 14, H - 12);
+  const dx = nx - p.x, dy = cam ? (v0 - nv) / PS.CFG.KH : nv - p.y;
+  if (Math.abs(dx) > 0.6) p.ultDir = Math.sign(dx);
+  if (Math.hypot(dx, dy) > 1) { p.ultDx = dx; p.ultDy = dy; }
+  if (cam) p.h = nv;
+  if (J.gelo) { J.toques = { rato: true, px: nx, py: p.y, alvoX: A1[0], alvoY: cam ? J.cam.yFix : A1[1] }; return; }   // no gelo ela vai atrás, escorregando
+  J.toques = null; p.x = nx; if (!cam) p.y = nv;
+});
+addEventListener('mousedown', e => {   // esquerdo esquiva, direito solta a bomba
+  if (!RATO.on || !jogandoAgora() || (e.target.closest && e.target.closest('button, a, input'))) return;
+  audio(); if (e.button === 0) esquivar(); else if (e.button === 2) soltarBomba(); e.preventDefault();
+});
+addEventListener('contextmenu', e => { if (jogandoAgora()) e.preventDefault(); });
 $('btnBomba').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); soltarBomba(); });
 $('btnGiro').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); esquivar(); });
 addEventListener('keydown', e => {
   if (!J || fase !== 'jogo') return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd'].includes(k)) { J.teclas[k] = true; e.preventDefault(); audio(); }
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd'].includes(k)) { J.teclas[k] = true; if (J.toques && J.toques.rato) J.toques = null; e.preventDefault(); audio(); }
   else if (k === 'x' || k === ' ' || k === 'b') { soltarBomba(); e.preventDefault(); }
   else if (k === 'Shift' || k === 'c' || k === 'z') { esquivar(); e.preventDefault(); }
   else if ((k === 'p' || k === 'Escape') && !J.online) pausar(!J.pausa);
@@ -2421,11 +2453,11 @@ const jaFez = k => { try { return !!localStorage.getItem(k); } catch { return tr
 const marcar = k => { try { localStorage.setItem(k, '1'); } catch {} };
 const TOQUE = matchMedia('(pointer: coarse)').matches;
 const PASSOS = [
-  { tit: 'MOVER', txt: TOQUE ? 'Arraste o dedo em qualquer lugar da tela: a nave vai junto. Experimente voar pra todo lado!' : 'Use as setas (ou W A S D) pra voar pra todo lado.', feito: T => T.dist > 160 },
+  { tit: 'MOVER', txt: TOQUE ? 'Arraste o dedo em qualquer lugar da tela: a nave vai junto. Experimente voar pra todo lado!' : 'Mexa o mouse: a nave vai atrás dele, sem precisar segurar botão. Ou use as setas (ou W A S D).', feito: T => T.dist > 160 },
   { tit: 'ATIRAR', txt: 'Você não precisa apertar nada pra atirar: a nave atira sozinha o tempo todo. Seu trabalho é se posicionar embaixo dos inimigos e fugir dos tiros.', feito: T => T.tempo > 4.5 },
-  { tit: 'ESQUIVAR', txt: TOQUE ? 'Toque no botão azul ↻. A nave dá um giro rápido pro lado e, durante o giro, nada acerta ela. Atravesse esses tiros rosa girando! Depois o botão leva uns 2 segundos pra recarregar.' : 'Aperte Shift (ou C). A nave dá um giro rápido pro lado e, durante o giro, nada acerta ela. Atravesse esses tiros rosa girando! Depois leva uns 2 segundos pra recarregar.',
+  { tit: 'ESQUIVAR', txt: TOQUE ? 'Toque no botão azul ↻. A nave dá um giro rápido pro lado e, durante o giro, nada acerta ela. Atravesse esses tiros rosa girando! Depois o botão leva uns 2 segundos pra recarregar.' : 'Clique com o botão esquerdo (ou aperte Shift). A nave dá um giro rápido pro lado e, durante o giro, nada acerta ela. Atravesse esses tiros rosa girando! Depois leva uns 2 segundos pra recarregar.',
     botao: 'btnGiro', tiros: 'mira', feito: T => T.giros >= 2 },
-  { tit: 'BOMBA', txt: (TOQUE ? 'Toque no botão vermelho B. ' : 'Aperte X (ou espaço). ') + 'A bomba explode a tela toda: apaga todos os tiros inimigos e machuca todo mundo que estiver nela, inclusive o chefão. Você tem poucas, então guarde pra quando apertar!',
+  { tit: 'BOMBA', txt: (TOQUE ? 'Toque no botão vermelho B. ' : 'Clique com o botão direito (ou aperte espaço). ') + 'A bomba explode a tela toda: apaga todos os tiros inimigos e machuca todo mundo que estiver nela, inclusive o chefão. Você tem poucas, então guarde pra quando apertar!',
     botao: 'btnBomba', tiros: 'anel', feito: T => T.bombas >= 1 && T.depois > 1.5 },
   { tit: 'ITENS', txt: 'Os aviões VERMELHOS soltam itens. A letra da arma troca de cor sozinha: laranja = Leque, azul = Laser, verde = Míssil. Pegar a mesma cor deixa a arma mais forte. Também tem B (bomba), + (vida), S (escudo), A (ajudantes) e F (fúria).', ok: true },
 ];
