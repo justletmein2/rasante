@@ -5,7 +5,8 @@ const ell = (x, cx, cy, rx, ry, s) => { x.fillStyle = s; x.beginPath(); x.ellips
 const brilho = (x, cx, cy, r, c, a = 'cc') => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, c + a); g.addColorStop(0.4, c + '55'); g.addColorStop(1, c + '00'); x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2); };
 // gota comprida apontando pra cima (y=0)
 const gota = (x, cx, y0, y1, w, s) => { x.fillStyle = s; x.beginPath(); x.moveTo(cx, y0); x.bezierCurveTo(cx + w * 1.15, y0 + (y1 - y0) * 0.22, cx + w, y0 + (y1 - y0) * 0.55, cx, y1); x.bezierCurveTo(cx - w, y0 + (y1 - y0) * 0.55, cx - w * 1.15, y0 + (y1 - y0) * 0.22, cx, y0); x.fill(); };
-export const leque = () => tela('leque', 64, 128, x => { x.save(); x.scale(1, 2); brilho(x, 32, 28, 32, '#ff8a2a', '99'); x.restore(); gota(x, 32, 14, 116, 12, '#ff7a1e'); gota(x, 32, 18, 92, 8.5, '#ffc24a'); gota(x, 32, 22, 70, 5.2, '#fffbe6'); });
+const clarear = (c, k) => '#' + [1, 3, 5].map(i => { const v = parseInt(c.slice(i, i + 2), 16); return Math.round(v + (255 - v) * k).toString(16).padStart(2, '0'); }).join('');
+export const leque = cor => tela('leque' + (cor || ''), 64, 128, x => { x.save(); x.scale(1, 2); brilho(x, 32, 28, 32, cor || '#ff8a2a', '99'); x.restore(); gota(x, 32, 14, 116, 12, cor || '#ff7a1e'); gota(x, 32, 18, 92, 8.5, cor ? clarear(cor, 0.5) : '#ffc24a'); gota(x, 32, 22, 70, 5.2, '#fffbe6'); });
 export const laser = () => tela('laser', 64, 64, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, 0); [[0, '#2f8cff00'], [0.2, '#2f8cff66'], [0.34, '#46b4ff'], [0.42, '#d6f4ff'], [0.5, '#ffffff'], [0.58, '#d6f4ff'], [0.66, '#46b4ff'], [0.8, '#2f8cff66'], [1, '#2f8cff00']].forEach(([p, c]) => g.addColorStop(p, c)); x.fillStyle = g; x.fillRect(0, 0, w, h); });
 const FORMAS = {
   orbe(x, c) { brilho(x, 48, 48, 46, c, 'aa'); ell(x, 48, 48, 25, 25, '#2a0a24'); ell(x, 48, 48, 22, 22, c); ell(x, 48, 48, 11, 11, '#ffc4e6'); ell(x, 47, 46, 6.5, 6.5, '#ffffff'); },

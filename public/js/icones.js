@@ -4,6 +4,7 @@ export const ICONE = {
   medalhas: T('<circle cx="12" cy="15.500" r="5.800"/><path d="M8.500 10.500L5 3h4.500l2.500 5 2.500-5H19l-3.500 7.500"/><path d="M12 12.800l.9 1.800 2 .3-1.400 1.400.3 2-1.800-.9-1.800.9.3-2-1.400-1.400 2-.3z" stroke-width="1.200"/>'),
   nave: T('<path d="M12 2.5l2.2 7.2 7.3 5.6v2.6l-7-1.6-.7 3.2 1.9 1.7H8.300l1.900-1.700-.7-3.200-7 1.600v-2.600l7.300-5.600z"/>'),
   itens: T('<path d="M12 3l8 4.400v9.200L12 21l-8-4.400V7.400z"/><path d="M4 7.400l8 4.500 8-4.500M12 11.900V21"/>'),
+  armas: T('<path d="M13 2.500L5 13.500h5.500L9.500 21.500 19 9.500h-6z"/>'),
   ataque: T('<circle cx="12" cy="12" r="6.500"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'),
   defesa: T('<path d="M12 2.800l7.500 2.700v6c0 4.700-3.100 8-7.500 9.700-4.400-1.700-7.500-5-7.500-9.700v-6z"/>'),
   manobra: T('<path d="M20 12a8 8 0 1 1-2.600-5.900"/><path d="M20.500 2.500v4.700h-4.700"/>'),
@@ -14,6 +15,14 @@ const G = d => `<svg viewBox="0 0 48 48" aria-hidden="true">${d}</svg>`, L = '#f
 const bala = (x, y, k = 1, c = A) => `<path transform="translate(${x} ${y}) scale(${k})" d="M0-10C4-6 5-2 5 2v8h-10V2c0-4 1-8 5-12z" fill="${c}"/><path transform="translate(${x} ${y}) scale(${k})" d="M-5 6h10v4H-5z" fill="${L}"/>`;
 const navinha = (x, y, k = 1, g = 0, c = C, o = 1) => `<path opacity="${o}" transform="translate(${x} ${y}) rotate(${g}) scale(${k})" d="M0-11L3-3l9 7v3L3 5l1 5h-8l1-5-9 2V4l9-7z" fill="${c}"/>`;
 const FIG = {
+  w_laranja: navinha(24, 38, .7) + [-38, -19, 0, 19, 38].map(g => `<g transform="rotate(${g} 24 38)">${bala(24, 12, .55)}</g>`).join(''),
+  w_azul: navinha(24, 38, .7) + `<path d="M18.500 26V3h11v23z" fill="#46b4ff"/><path d="M22 26V3h4v23z" fill="#fff"/>`,
+  w_verde: navinha(24, 38, .7) + `<path d="M12 30C5 20 9 12 16 9M36 30c7-10 3-18-4-21" fill="none" stroke="#5dff8a" stroke-width="3" stroke-dasharray="4 4"/><path d="M16 3l7 5-8 5zM32 3l-7 5 8 5z" fill="#5dff8a"/>`,
+  w_raio: `<path d="M8 43L18 28l-5-3L25 13" fill="none" stroke="#ffe92e" stroke-width="4.500" stroke-linejoin="round"/><path d="M25 13l5 8 9-3-4 10 8 5" fill="none" stroke="#ffe92e" stroke-width="3.500" stroke-linejoin="round"/>${[[25, 12], [38, 18], [42, 34]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="${V}"/><circle cx="${x}" cy="${y}" r="2" fill="${C}"/>`).join('')}`,
+  w_chama: navinha(24, 41, .6) + `<path d="M24 33C10 27 9 15 18 3c1 5 4 6 6 8 2-3 3-5 3-9 11 9 13 24-3 31z" fill="${V}"/><path d="M24 33c-8-4-9-11-3-18 1 3 2 4 4 5 1-2 2-3 2-5 6 6 6 14-3 18z" fill="${A}"/><path d="M24 33c-4-3-4-6-1-10 4 3 5 7 1 10z" fill="#fff"/>`,
+  w_bumerangue: `<path d="M9 40C13 20 20 8 24 8s11 12 15 32l-8 1c-2-12-5-18-7-18s-5 6-7 18z" fill="#22b8dc"/><path d="M14 38c3-15 8-25 10-25" fill="none" stroke="#c6fbff" stroke-width="3" stroke-linecap="round"/><path d="M41 22a18 18 0 0 0-9-14M7 22a18 18 0 0 1 7-12" fill="none" stroke="${C}" stroke-width="2.500" stroke-linecap="round" stroke-dasharray="4 4"/>`,
+  w_ricochete: `<path d="M5 4v40M43 4v40" stroke="${E}" stroke-width="5"/><path d="M22 44L8 32 40 19 18 6" fill="none" stroke="#ffbe2e" stroke-width="4" stroke-linejoin="round"/><path d="M12 3l9 1-5 7z" fill="#ffbe2e"/><circle cx="9" cy="32" r="3.500" fill="#fff"/><circle cx="39" cy="19" r="3.500" fill="#fff"/>`,
+  w_elo: `<path d="M10 28h28" stroke="#7f9cff" stroke-width="10" opacity=".45"/><path d="M10 28h28" stroke="#fff" stroke-width="3.500"/><path d="M12 15c8-7 16-7 24 0" fill="none" stroke="#b9ccff" stroke-width="3" stroke-linecap="round"/>` + navinha(9, 29, .75) + navinha(39, 29, .75, 0, A),
   calibre: bala(24, 26, 1.75), cadencia: bala(12, 32, .85) + bala(24, 24, 1) + bala(36, 16, .85) + `<path d="M8 12h10M8 18h6M34 36h8M30 42h8" stroke="${Z}" stroke-width="3" stroke-linecap="round"/>`,
   lateral: navinha(24, 33, 1) + `<path d="M15 24L6 8M33 24l9-16" stroke="${A}" stroke-width="5" stroke-linecap="round"/><path d="M24 18V6" stroke="${L}" stroke-width="5" stroke-linecap="round"/>`,
   traseiro: `<circle cx="24" cy="24" r="19" fill="none" stroke="${Z}" stroke-width="3" opacity=".5"/><circle cx="24" cy="24" r="12.500" fill="none" stroke="${Z}" stroke-width="4"/><path d="M24 14l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="${A}"/>`,

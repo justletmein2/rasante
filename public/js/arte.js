@@ -291,6 +291,11 @@ export const ITENS = {
   laranja: { cor: '#ff6a1a', claro: '#ffd27a', letra: 'L' },
   azul: { cor: '#2f9bff', claro: '#bfe6ff', letra: 'Z' },
   verde: { cor: '#2fbf5a', claro: '#b6ffc8', letra: 'M' },
+  raio: { cor: '#e0b800', claro: '#fff27a', letra: 'R' },
+  chama: { cor: '#a8330f', claro: '#ffd9a8', letra: 'C' },
+  bumerangue: { cor: '#0a86a8', claro: '#8ff2ff', letra: 'U' },
+  ricochete: { cor: '#9a6a1c', claro: '#ffd98a', letra: 'Q' },
+  elo: { cor: '#7484b8', claro: '#e6ecff', letra: 'E' },
   bomba: { cor: '#e8344e', claro: '#ffc0c8', letra: 'B' },
   vida: { cor: '#f2c21b', claro: '#fff6b0', letra: '+' },
   escudo: { cor: '#18c2e8', claro: '#bff3ff', letra: 'S' },
@@ -306,6 +311,11 @@ const LETRAS = {
   S: ['111', '1..', '111', '..1', '111'],
   A: ['.1.', '1.1', '111', '1.1', '1.1'],
   F: ['111', '1..', '11.', '1..', '1..'],
+  R: ['11.', '1.1', '11.', '1.1', '1.1'],
+  C: ['111', '1..', '1..', '1..', '111'],
+  U: ['1.1', '1.1', '1.1', '1.1', '111'],
+  Q: ['111', '1.1', '1.1', '111', '..1'],
+  E: ['111', '1..', '11.', '1..', '111'],
 };
 export function itens() {
   const o = {};

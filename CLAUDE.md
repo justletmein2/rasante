@@ -286,3 +286,11 @@
 
 - A nave segue o cursor sem segurar botão; esquerdo esquiva, direito bomba (`RATO`, `alvoDoRato`, jogo.js; `C.planoDeVoo` = contrário do `proj`). Vento/buraco negro/esquiva viram uma diferença nave-cursor que some só
   conforme o mouse anda: mouse parado não pode anular empurrão. Na perseguição a posição do cursor na caixa vira lado + altura (`p.h`). Toque e teclado seguem como antes.
+
+## Armas novas e escolha das 3 (29/12/2026, escolhidas pelo Lucas; a "bomba-chiclete" ele NÃO quis)
+
+- `public/js/armas.js`: números, jeito de andar e desenho de Raio em cadeia, Lança-chamas, Bumerangue, Ricochete e Elo. `NOMES` vai pela rede como número: arma nova entra SÓ no fim da lista.
+  Acerto: `raioEmCadeia`, `passoElo`, `elos`, `moveBalas` (jogo.js); na perseguição `atirar`/`atualizar`/`tiroNovo` (perseguicao.js; lá o raio e a chama são tiros largos e o bumerangue acerta dobrado de uma vez).
+- Hangar, aba Armas (`w_*` na loja.js, `HG.armas` = sempre 3, `LJ.levar`). `roda()` = o que passa na letra do item (cada pessoa vê as dela).
+- ELO só existe com 2+ pessoas na partida (pedido do Lucas): sozinho ele dá lugar a uma clássica, e quem fica sozinho no meio da partida troca na hora (`emGrupo`). O feixe queima e corta tiros nos dois aparelhos; a onda pra frente é o que alcança chefão.
+- Medido (robô, etapa 2, abates nv1/nv4): leque 85/137, laser 101/133, míssil 93/143, raio 106/139, chamas 125/143, ricochete 79/142. Chamas é a mais forte de perto.

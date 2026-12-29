@@ -2,11 +2,13 @@
 // Tudo comprado é permanente e fica salvo no aparelho e no perfil (vale em qualquer celular logado).
 
 import { normalizarItens } from './campanha.js';
+import { NOMES, PADRAO } from './armas.js';
 import { MEDALHAS, normalizarMedalhas, juntarMedalhas, premiar } from './medalhas.js';
 export const CATEGORIAS = [
   { id: 'nave', nome: 'Nave' },
   { id: 'medalhas', nome: 'Medalhas' },
   { id: 'itens', nome: 'Itens' },
+  { id: 'armas', nome: 'Armas' },
   { id: 'ataque', nome: 'Ataque' },
   { id: 'defesa', nome: 'Defesa' },
   { id: 'manobra', nome: 'Manobras' },
@@ -17,6 +19,15 @@ const ESTETICO = new Set(['visual', 'cockpit']);   // o que é só aparência nu
 
 // niveis: preço de cada nível. equip: grupo em que só um fica equipado.
 export const ITENS = [
+  { id: 'w_laranja', cat: 'armas', arma: 'laranja', nome: 'Leque', desc: 'Muitos tiros abertos na frente da nave', niveis: [0] },
+  { id: 'w_azul', cat: 'armas', arma: 'azul', nome: 'Laser', desc: 'Reto e rápido, atravessa os inimigos', niveis: [0] },
+  { id: 'w_verde', cat: 'armas', arma: 'verde', nome: 'Míssil', desc: 'Persegue o inimigo mais perto', niveis: [0] },
+  { id: 'w_elo', cat: 'armas', arma: 'elo', nome: 'Elo', desc: 'Só em grupo: um feixe entre você e o parceiro queima quem encostar e corta tiros', niveis: [1500] },
+  { id: 'w_raio', cat: 'armas', arma: 'raio', nome: 'Raio em cadeia', desc: 'Salta de um inimigo pro outro. Ótimo contra bandos', niveis: [2000] },
+  { id: 'w_bumerangue', cat: 'armas', arma: 'bumerangue', nome: 'Bumerangue', desc: 'Acerta na ida e na volta. Pegue de volta pra jogar de novo na hora', niveis: [2000] },
+  { id: 'w_ricochete', cat: 'armas', arma: 'ricochete', nome: 'Ricochete', desc: 'Quica nas bordas e fica mais forte a cada batida', niveis: [2500] },
+  { id: 'w_chama', cat: 'armas', arma: 'chama', nome: 'Lança-chamas', desc: 'O maior dano do jogo, mas só de pertinho', niveis: [3000] },
+
   { id: 'calibre', cat: 'ataque', nome: 'Calibre reforçado', desc: '+12% de dano por nível', niveis: [800, 1800, 3500] },
   { id: 'cadencia', cat: 'ataque', nome: 'Gatilho rápido', desc: 'Atira 8% mais rápido por nível', niveis: [900, 2000, 4000] },
   { id: 'lateral', cat: 'ataque', nome: 'Canhões laterais', desc: 'Dois tiros extras, abertos pros lados', niveis: [2500] },
@@ -89,7 +100,8 @@ const cabeEm = (it, g) => !!it && (it.equip === g || !!(it.slots && it.slots.inc
 export const TEMPORADA = 2;
 export const VAZIO = () => ({
   v: TEMPORADA, cr: 0, total: 0, itens: {}, med: {},
-  tem: { m_giro: 1, p_lisa: 1, r_nenhum: 1, e_nenhum: 1, x_nenhum: 1, a_vermelha: 1, c_marrom: 1, n_cinza: 1, l_ambar: 1, k_dados: 1, b_pato: 1 },
+  armas: [...PADRAO],
+  tem: { w_laranja: 1, w_azul: 1, w_verde: 1, m_giro: 1, p_lisa: 1, r_nenhum: 1, e_nenhum: 1, x_nenhum: 1, a_vermelha: 1, c_marrom: 1, n_cinza: 1, l_ambar: 1, k_dados: 1, b_pato: 1 },
   eq: { manobra: 'm_giro', pintura: 'p_lisa', rastro: 'r_nenhum', emblema: 'e_nenhum', peca: 'x_nenhum', almofada: 'a_vermelha', couro: 'c_marrom', painel: 'n_cinza', luz: 'l_ambar', pend1: 'k_dados', pend2: '', mimo: 'b_pato' },
 });
 export function normalizar(h) {
@@ -99,7 +111,7 @@ export function normalizar(h) {
   const out = { v: TEMPORADA, cr: num(h.cr), total: num(h.total), itens: normalizarItens(h.itens), med: normalizarMedalhas(h.med), tem: { ...v.tem }, eq: { ...v.eq } }; if (h.mar === 0 || h.mar === 1) out.mar = h.mar;   // escolha da pessoa sobre a perseguição debaixo d'água
   for (const [k, n] of Object.entries(h.tem || {})) if (porId[k] && !(antiga && !ESTETICO.has(porId[k].cat))) if (!porId[k].med || porId[k].compradoVale) out.tem[k] = Math.max(out.tem[k] || 0, Math.min(porId[k].niveis.length, Math.max(0, Math.floor(+n || 0))));
   { const I = out.itens, ja = k => { out.med[k] = 1; }; if (Object.keys(I).length) ja('primeira'); if (I.n5 || I.livre) ja('espaco'); if (I.livre) ja('heroi'); }   // façanhas de antes das medalhas existirem
-  premiar(out);
+  premiar(out); if (Array.isArray(h.armas)) { const L = [...new Set(h.armas)].filter(a => NOMES.includes(a) && out.tem['w_' + a]); out.armas = [...L, ...PADRAO.filter(a => !L.includes(a))].slice(0, 3); }   // sempre 3, só das que a pessoa tem
   for (const [g, id] of Object.entries(h.eq || {})) if (cabeEm(porId[id], g) && out.tem[id]) out.eq[g] = id; else if (id === '' && ['pend1', 'pend2', 'mimo'].includes(g)) out.eq[g] = '';
   return out;
 }
@@ -122,6 +134,7 @@ export function comprar(h, id) {
 }
 // penduricalho: põe naquele lado; se já está lá, tira
 export function pendurar(h, id, slot) { const it = porId[id]; if (!cabeEm(it, slot) || !nivel(h, id)) return false; h.eq[slot] = h.eq[slot] === id ? '' : id; return true; }
+export function levar(h, arma, pos) { if (!nivel(h, 'w_' + arma) || h.armas.includes(arma) || !(pos in h.armas)) return false; h.armas = h.armas.map((a, i) => i === pos ? arma : a); return true; }
 export function equipar(h, id) { const it = porId[id]; if (!it || !it.equip || !nivel(h, id)) return false; h.eq[it.equip] = id; return true; }
 
 // o que os upgrades fazem no jogo

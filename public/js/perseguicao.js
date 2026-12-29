@@ -13,6 +13,7 @@ import * as C from './camera.js';
 import * as CI from './cidade3d.js';
 import * as CA from './canion3d.js';
 import * as LZ from './luzes.js';
+import * as AR from './armas.js';
 import * as DR from './drama.js';
 import * as M3 from './mundo3d.js';
 import * as GA from './garganta.js';
@@ -526,6 +527,7 @@ function montarPools() {
     aviso: inst(minha(new T.RingGeometry(0.72, 1, 28)), basic({ transparent: true, opacity: 0.9, depthWrite: false, side: T.DoubleSide }), 90),
     avisoBarra: inst(minha(new T.PlaneGeometry(1, 1)), basic({ transparent: true, opacity: 0.28, depthWrite: false, side: T.DoubleSide }), 20),
     tiro: inst(caixa, basic({ fog: true }), 420), tiroHalo: inst(geoH, brilho(maciez ? { ...maciez, opacity: 0.6 } : { opacity: 0.32 }), 420),
+    fogo: inst(minha(new T.PlaneGeometry(2, 2)), basic({ map: texturaCanvas(64, 64, x => { const g = x.createRadialGradient(32, 34, 0, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.92)'); g.addColorStop(0.7, 'rgba(225,215,205,.5)'); g.addColorStop(1, 'rgba(190,180,170,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }), transparent: true, depthWrite: false }), 360),   // labaredas do lança-chamas
     ajCorpo: inst(arte2() ? minha(new T.IcosahedronGeometry(0.62, 0)) : caixa, minha(new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true })), 30),
     ajAsa: inst(caixa, minha(new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true })), 30),
     ajLuz: inst(esf2, basic({ fog: true }), 30),
@@ -617,11 +619,15 @@ export function atirar(lista, ox, oy, h, meu) {
   let des = 0; if (MAPA && REMAP && MAPA.tipo !== 'trincheira') { const D_ = distChefe(), v = velAtual(), a = MAPA.ponto(s0, 0, 3), b = MAPA.ponto(s0, 0, D_ + v * (D_ - 3) / Math.max(60, CFG.TIRO - v)); let d = Math.atan2(-(b[0] - a[0]), -(b[1] - a[1])) - a[2]; d -= Math.round(d / 6.28318) * 6.28318; des = clamp(d, -DESVIO, DESVIO); }
   for (const b of lista) {
     if (b.tras || b.vy > 0) continue;   // tiro pra trás não tem o que acertar aqui
-    const vz = b.tipo === 'm' ? -CFG.TIRO * 0.45 : b.tipo === 'z' ? -CFG.TIRO * 1.15 : -CFG.TIRO;
+    const vz = b.tipo === 'm' ? -CFG.TIRO * 0.45 : b.tipo === 'z' ? -CFG.TIRO * 1.15 : b.tipo === 'r' ? -CFG.TIRO * 2.2 : -CFG.TIRO;
+    if (b.dono) b.dono.bum[b.mao] = performance.now() + 850;   // bumerangue: aqui a ida e a volta viram um acerto só, dobrado
     // mantém o MESMO desenho da arma de antes da perseguição: o espaço entre as balas (em proporção à nave)
     // e o ângulo do leque (a mesma abertura do tiro no plano, não "achatada" pela escala)
     const ang = b.vx / Math.max(1, Math.abs(b.vy)), afast = NAVE_ / 15;
-    const T3 = { x: X0 + (b.x - ox) * afast, y: Y0 + (b.tipo === 'm' ? 0.6 : 0), z: E.ZS - 3 + (b.y - oy) * 0.3, vx: ang * -vz * (b.tipo === 'm' ? 0.6 : 1), vy: altoChefe() * -vz / distChefe(), vz, tipo: b.tipo, dmg: b.dmg, larg: b.larg || 0, fura: b.fura ? new Set() : null, guia: !!b.guia || b.tipo === 'm', vida: b.tipo === 'm' && MAPA ? MISSIL.VIDA : b.vida != null ? b.vida : 1.6, meu };
+    const T3 = { x: X0 + (b.x - ox) * afast, y: Y0 + (b.tipo === 'm' ? 0.6 : 0), z: E.ZS - 3 + (b.y - oy) * 0.3, vx: ang * -vz * (b.tipo === 'm' ? 0.6 : 1), vy: altoChefe() * -vz / distChefe(), vz, tipo: b.tipo, dmg: b.dmg, larg: b.tipo === 'r' ? 46 : b.tipo === 'c' ? 18 : b.larg || 0, fura: b.fura ? new Set() : null, guia: !!b.guia || b.tipo === 'm', vida: b.tipo === 'm' && MAPA ? MISSIL.VIDA : b.tipo === 'c' || b.tipo === 'q' ? 1.6 : b.vida != null ? b.vida : 1.6, meu, cor: b.cor, quica: b.quica || 0, saltos: b.saltos || 0, meia: 0, sem: b.sem || Math.random() };
+    if (b.tipo === 'c') T3.dmg *= 0.5;   // o chefão nunca está de pertinho aqui: o jato vai longe, mas perde força
+    if (b.tipo === 'b') T3.dmg *= 2;
+    if (b.tipo === 'e') { T3.x = mapX(b.x); T3.y = altura(b.h || 0); T3.meia = Math.abs(b.dx) * s; }
     if (MAPA && REMAP) {   // na cidade o tiro vai RETO no mundo (só o teleguiado faz curva): na esquina ele passa e explode nos prédios
       const w = REMAP(T3.x, T3.y, T3.z), sy = Math.sin(w[3] + des), cy = Math.cos(w[3] + des), f = -T3.vz;
       Object.assign(T3, { mundo: true, wx: w[0], wy: T3.y, wz: w[2], wvx: -sy * f + cy * T3.vx, wvz: -cy * f - sy * T3.vx, sG: s0 + (E.ZS - T3.z) });
@@ -721,26 +727,29 @@ export function atualizar(dt, S, cb) {
       const f = MAPA.fr(mel); b.sG = mel;
       b.x = (b.wx - f[0]) * -f[3] + (b.wz - f[1]) * f[2]; b.y = b.wy; b.z = ZS - (mel - sNow);
       const lim = MAPA.parede ? MAPA.parede(mel, b.y) : MAPA.meia(mel) + CI.CID.CALC;
-      if (Math.abs(b.x) > lim) { fora = true; if (impactos < 4) { impactos++; quebrarJanela(Math.sign(b.x) * lim, b.y, b.z, cb, true); } }
+      if (Math.abs(b.x) > lim && b.quica > 0) {   // ricochete: devolve a parte da velocidade que ia pra parede
+        const nx = -f[3], nz = f[2], v = b.wvx * nx + b.wvz * nz; if (v * b.x > 0) { b.wvx -= 2 * v * nx; b.wvz -= 2 * v * nz; b.quica--; b.dmg *= 1.25; } b.x = Math.sign(b.x) * lim * 0.98; b.wx = f[0] - f[3] * b.x; b.wz = f[1] + f[2] * b.x; faisca(b.x, b.y, b.z, '#ffe6a0', 3); if (b.meu && cb.som) cb.som('tim');
+      } else if (Math.abs(b.x) > lim) { fora = true; if (impactos < 4) { impactos++; quebrarJanela(Math.sign(b.x) * lim, b.y, b.z, cb, true); } }
     } else { b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; }
     fora = fora || b.vida <= 0 || b.z < ZS - CFG.DIST_CHEFE - 70;
     if (!fora) {
       for (const pt of partes) {
         if (!(z0 > pt.z && b.z <= pt.z)) continue;
         if (b.fura && b.fura.has(pt)) continue;
-        const dx = b.x - pt.x, dy = b.y - pt.y, lx = pt.hw + (b.larg || 0) * 0.12;
+        const dx = b.x - pt.x, dy = b.y - pt.y, lx = pt.hw + (b.larg || 0) * 0.12 + (b.meia || 0);
         const dentro = pt.elipse ? Math.hypot(dx / lx, dy / pt.hh) < 1 : Math.abs(dx) < lx && Math.abs(dy) < pt.hh;
         if (!dentro) continue;
         if (pt.torre) { if (b.meu) { pt.torre.hp -= b.dmg; if (pt.torre.hp <= 0 && pt.torre.viva) { pt.torre.viva = false; estouro(pt.x, pt.y, pt.z, 1.6, '#ffb347'); if (cb.som) cb.som('boom', 0.8); if (cb.pontos) cb.pontos(150); } } faisca(b.x, b.y, pt.z + 1, '#fff3a8', 2); fora = true; break; }
-        const m = pt.mult(b.x, b.y);
+        const fo = (b.meia || 0) + ('rce'.includes(b.tipo) ? (b.larg || 0) * 0.12 : 0), m = pt.mult(b.x + clamp(pt.x - b.x, -fo, fo), b.y);   // tiro largo: vale a parte dele que pega mais no meio
         if (b.meu && m > 0 && ch && ch.e) cb.danificar(ch.e, b.dmg * m);
         faisca(b.x, b.y, pt.z + 1, m > 0.5 ? '#fff3a8' : '#9aa3b4', b.meu ? 3 : 2);
+        if (b.saltos && b.meu) for (const a of [...ajud].sort((p, q) => Math.hypot(p.x - b.x, p.z - pt.z) - Math.hypot(q.x - b.x, q.z - pt.z)).slice(0, b.saltos)) { cb.danificar(a.e, b.dmg * 0.7); faisca(a.x, b.y, a.z, '#fff7a8', 4); }   // o raio salta pros ajudantes
         if (b.fura && m > 0) b.fura.add(pt); else { fora = true; break; }
       }
     }
     if (!fora && b.meu) {
       for (const a of ajud) {
-        if (!(z0 > a.z && b.z <= a.z) || Math.abs(b.x - a.x) > a.r + (b.larg || 0) * 0.12) continue;
+        if (!(z0 > a.z && b.z <= a.z) || Math.abs(b.x - a.x) > a.r + (b.larg || 0) * 0.12 + (b.meia || 0)) continue;
         if (b.fura) { if (b.fura.has(a.e)) continue; b.fura.add(a.e); cb.danificar(a.e, b.dmg); }
         else { cb.danificar(a.e, b.dmg); faisca(b.x, b.y, a.z, '#fff3a8', 3); fora = true; break; }
       }
@@ -1072,9 +1081,10 @@ function posicionar(S, dist) {
   }
   fechar(P.orbe, no); fechar(P.halo, nh); fechar(P.barra, nb); fechar(P.barraHalo, nb); fechar(P.aviso, nv); fechar(P.avisoBarra, nvb);
   // tiros (os seus e os dos amigos)
-  let nt = 0; nHalo = 0; const quente = mar() ? 0xfff6d8 : 0xffc46a, morno = mar() ? 0xb8e4e8 : 0xb07a3a;
+  let nt = 0; nHalo = 0; nFogo = 0; const quente = mar() ? 0xfff6d8 : 0xffc46a, morno = mar() ? 0xb8e4e8 : 0xb07a3a;
   for (const b of tiros) {
-    if (nt >= 420) break;
+    if (nt >= 410) break;
+    if ('rcbqe'.includes(b.tipo) || b.cor) { nt = tiroNovo(b, nt, bend, S.tempo); continue; }
     if (b.mundo) {
       const q = yawQ(Math.atan2(b.wvx, b.wvz)), cr = b.meu ? (b.tipo === 'z' ? 0x8fd3ff : b.tipo === 'm' ? 0x9dffb0 : quente) : (b.tipo === 'z' ? 0x3f7fbf : b.tipo === 'm' ? 0x4f9f6a : morno);
       const [sx, sy, sz] = b.tipo === 'z' ? [0.25 + b.larg * 0.14, 0.3 + b.larg * 0.05, 26] : b.tipo === 'm' ? [0.45, 0.45, 1.8] : [0.35, 0.35, 3];
@@ -1087,7 +1097,7 @@ function posicionar(S, dist) {
     else if (b.tipo === 'm') por(P.tiro, nt++, x, b.y, b.z, 0.45, 0.45, 1.8, b.meu ? 0x9dffb0 : 0x4f9f6a);
     else por(P.tiro, nt++, x, b.y, b.z, 0.35, 0.35, 3, b.meu ? quente : morno);
   }
-  fechar(P.tiro, nt); fechar(P.tiroHalo, nHalo);
+  fechar(P.tiro, nt); fechar(P.tiroHalo, nHalo); fechar(P.fogo, nFogo);
   if (P.bolha) {   // água fervendo no caminho dos tiros: cada bolha nasce onde o tiro passou e fica ali, crescendo e subindo
     let nB = 0; const PAS = 5.5, lim = tiros.length > 70 ? 7 : 13;
     for (const b of tiros) { if (!b.mundo) continue; const vh = Math.hypot(b.wvx, b.wvz, b.vy) || 1; b.rB = b.rB || Math.floor(Math.random() * 999) + 1; if (b.wx0 == null) { b.wx0 = b.wx; b.wy0 = b.wy; b.wz0 = b.wz; b.an = 0; } const an = Math.hypot(b.wx - b.wx0, b.wy - b.wy0, b.wz - b.wz0), q0 = Math.floor(an / PAS);
@@ -1102,7 +1112,24 @@ function posicionar(S, dist) {
 
 const placaCor = (im, i, x, y, z, r) => { P.v.set(x, y, z); P.s.set(r, r, 1); P.m.compose(P.v, cam.quaternion, P.s); im.setMatrixAt(i, P.m); };
 const placa = (im, i, x, y, z, r, c) => por(im, i, x, y, z, r, r, 1, c, cam.quaternion, true);
-let nHalo = 0;
+let nHalo = 0, nFogo = 0;
+// tiros das armas novas (armas.js) no cenário 3D
+const numCor = {}; const num = c => numCor[c] ?? (numCor[c] = parseInt(c.slice(1), 16));
+function tiroNovo(b, nt, bend, tempo) {
+  const w = !!b.mundo, x = w ? b.wx : bend(b.x, b.z), y = w ? b.wy : b.y, z = w ? b.wz : b.z, vx = w ? b.wvx : 0, vz = w ? b.wvz : -1, q = w ? yawQ(Math.atan2(vx, vz)).clone() : null, a = b.meu ? 0.9 : 0.5, cor = AR.cor(b), fraco = b.meu ? 1 : 0.6;
+  const bloco = (dx, dy, dz, sx, sy, sz, c, qq = q) => { P.cor.setHex(num(c)).multiplyScalar(fraco); const l = Math.hypot(vx, vz) || 1, ux = vx / l, uz = vz / l; por(P.tiro, nt++, x + ux * dz - uz * dx, y + dy, z + uz * dz + ux * dx, sx, sy, sz, P.cor.clone(), qq, w); };
+  const halo = (r, c, dy = 0) => { if (nHalo < 420) placa(P.tiroHalo, nHalo++, x, y + dy, z, r, num(c)); brilhos.push([x, y, z, r * 0.5, c, a]); };
+  if (b.tipo === 'c') {   // jato contínuo: labaredas coladas do tiro até o anterior (debaixo d'água é água fervendo)
+    const id = 1.6 - b.vida, vel = w ? Math.hypot(b.wvx, b.wvz) : -b.vz, l = Math.hypot(vx, vz) || 1, ux = vx / l, uz = vz / l, frio = mar();
+    for (let j = 13; j >= 0 && nFogo < 360; j--) { const t = id - j * 0.0051; if (t < 0) continue; const u = clamp(t / 0.42, 0, 1), s = b.sem * 40 + j * 1.7, k = 0.1 + u * 1.5, r = 0.85 + Math.sqrt(u) * 2.5 + u * 1.3, c = frio ? (u < 0.25 ? '#ffffff' : u < 0.6 ? '#a8f2ff' : '#4fc4ee') : AR.calor(u * 2.1 + (hh(j, Math.floor(b.sem * 99), 5) - 0.5) * 0.4), d = (id - t) * vel;
+      P.cor.setHex(num(c)).multiplyScalar(b.meu ? 1 : 0.75); placa(P.fogo, nFogo++, x - ux * d + Math.sin(s) * k, y - b.vy * (id - t) + Math.cos(s * 1.3) * k, z - uz * d + Math.sin(s * 0.7) * k, r, P.cor); }
+    const u = clamp(id / 0.42, 0, 1); halo(2.4 + u * 4.5, frio ? '#7fe9ff' : AR.calor(0.4 + u)); return nt;
+  }
+  if (b.tipo === 'e') { const m = Math.max(1, b.meia); bloco(0, 0, 0, m * 2, 0.16, 0.7, '#ffffff'); bloco(0, 0, -0.6, m * 2.1, 0.5, 0.35, '#7f9cff'); for (const k of [-1, 0, 1]) { const l = Math.hypot(vx, vz) || 1; if (nHalo < 420) placa(P.tiroHalo, nHalo++, x - vz / l * k * m, y, z + vx / l * k * m, 2.2, 0x9fb6ff); } return nt; }
+  if (b.tipo === 'b') { const g = tempo * 21 + b.sem * 6; for (const s of [-1, 1]) { const an = g + s * 0.62; bloco(Math.sin(an) * 1.15, 0, Math.cos(an) * 1.15, 0.65, 0.3, 2.9, '#6ff0ff', (P.qB || (P.qB = new T.Quaternion())).setFromAxisAngle(qYaw.eixo, (w ? Math.atan2(vx, vz) : Math.PI) + an).clone()); } halo(2.8, cor); return nt; }
+  if (b.tipo === 'r') { for (let j = 0; j < 5; j++) bloco((Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.6, -j * 3.4, 0.24, 0.24, 4.2, j ? '#ffe92e' : '#ffffff'); halo(3.6, cor); return nt; }
+  bloco(0, 0, 0, 0.36, 0.36, b.tipo === 'q' ? 3.6 : 3, b.tipo === 'q' ? '#ffd36a' : cor); halo(2.5, cor); return nt;
+}
 function brilhaTiro(b, x, y, z, vx, vz) {
   const a = b.meu ? 0.8 : 0.4, cor = b.tipo === 'z' ? '#3fa8ff' : b.tipo === 'm' ? '#5dff8a' : mar() ? '#a8f4ff' : '#ff9a2e';
   if (b.tipo === 'z') { const l = Math.hypot(vx, vz) || 1, ux = vx / l * 13, uz = vz / l * 13; riscos.push([[x - ux, y, z - uz], [x + ux, y, z + uz], 0.4 + (b.larg || 4) * 0.12, cor, a]); }
